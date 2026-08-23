@@ -16,6 +16,7 @@ import {
   sendTextMessage,
   submitFormalOffer,
   counterOffer as apiCounterOffer,
+  counterBid,
   acceptOffer as apiAcceptOffer,
   rejectOffer as apiRejectOffer,
   confirmContract as apiConfirmContract,
@@ -98,14 +99,14 @@ export const NegotiationScreen: React.FC = () => {
     const numQty = parseFloat(counterQty) || 200;
     const newTotal = `₹${(numPrice * numQty).toLocaleString('en-IN')}`;
 
+    const bidId = selectedItem?.id || selectedItem?.listingId || 'bid-1001';
     try {
-      await apiCounterOffer(token, apiBaseUrl, threadId, 'msg-02', {
+      await counterBid(token, apiBaseUrl, String(bidId), {
         pricePerUnit: numPrice,
         quantity: numQty,
-        note: counterNote.trim() || undefined,
       });
     } catch (err: any) {
-      console.warn('[NegotiationScreen] counterOffer API note:', err.message);
+      console.warn('[NegotiationScreen] counterBid API note:', err.message);
     }
 
     setMessages(m => [

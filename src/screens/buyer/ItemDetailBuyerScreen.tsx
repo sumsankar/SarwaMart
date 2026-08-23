@@ -15,7 +15,7 @@ import { SegTabs } from '../../components/ui/SegTabs';
 import { PlaceBidModal } from '../../components/ui/PlaceBidModal';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
-import { counterOffer as apiCounterOffer, sendTextMessage, rejectOffer as apiRejectOffer, acceptOffer as apiAcceptOffer, getBidsForListing, getMyBids } from '../../services/negotiationService';
+import { counterOffer as apiCounterOffer, counterBid, sendTextMessage, rejectOffer as apiRejectOffer, acceptOffer as apiAcceptOffer, getBidsForListing, getMyBids } from '../../services/negotiationService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
@@ -235,16 +235,24 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     const numQty = parseFloat(counterQtyInput) || 100;
     const totalStr = `₹${(numPrice * numQty).toLocaleString('en-IN')}`;
 
+    const targetBidId = targetBidForCounter?.id || selectedBidForModal?.id;
     try {
-      const threadId = selectedBidForModal?.threadId || 'thread-1004';
-      const msgId = selectedBidForModal?.id || 'msg-01';
-      await apiCounterOffer(token, apiBaseUrl, threadId, msgId, {
-        pricePerUnit: numPrice,
-        quantity: numQty,
-        note: counterNoteInput.trim() || undefined,
-      });
+      if (targetBidId) {
+        await counterBid(token, apiBaseUrl, String(targetBidId), {
+          pricePerUnit: numPrice,
+          quantity: numQty,
+        });
+      } else {
+        const threadId = selectedBidForModal?.threadId || 'thread-1004';
+        const msgId = selectedBidForModal?.id || 'msg-01';
+        await apiCounterOffer(token, apiBaseUrl, threadId, msgId, {
+          pricePerUnit: numPrice,
+          quantity: numQty,
+          note: counterNoteInput.trim() || undefined,
+        });
+      }
     } catch (err: any) {
-      console.warn('[ItemDetailBuyerScreen] apiCounterOffer note:', err.message);
+      console.warn('[ItemDetailBuyerScreen] counterBid API error:', err.message);
     }
 
     if (selectedBidForModal) {
@@ -265,6 +273,9 @@ export const ItemDetailBuyerScreen: React.FC = () => {
 
     setShowCounterModal(false);
     showToast(`Counter offer submitted at ${newPriceStr}`, 'success');
+
+    // Reload bids from API once counter is placed
+    fetchNegotiations();
   };
 
   const handleRejectBid = async (bid: any) => {

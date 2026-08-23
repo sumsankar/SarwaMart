@@ -81,6 +81,11 @@ export interface OfferPayload {
   note?: string;
 }
 
+export interface CounterBidPayload {
+  pricePerUnit: number;
+  quantity: number;
+}
+
 export interface SettleDownpaymentPayload {
   transactionId: string;
   paymentMethod: string;
@@ -317,6 +322,52 @@ export async function submitFormalOffer(
     throw new Error(`Failed to submit formal offer (${res.status}): ${errText}`);
   }
   return await res.json();
+}
+
+// Counter a Bid (Seller or Buyer) - POST /api/v1/bids/{id}/counter
+export async function counterBid(
+  token: string | null,
+  apiBaseUrl: string,
+  bidId: string,
+  payload: CounterBidPayload
+) {
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const url = getApiUrl(`/api/v1/bids/${bidId}/counter`, apiBaseUrl);
+  const bodyData = {
+    pricePerUnit: Number(payload.pricePerUnit),
+    quantity: Number(payload.quantity),
+  };
+
+  console.log(`[negotiationService] 🚀 POST /api/v1/bids/${bidId}/counter to ${url}`, bodyData);
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(bodyData),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    console.warn(`[negotiationService] ❌ POST /api/v1/bids/${bidId}/counter status ${res.status}:`, errText);
+    throw new Error(`Failed to place counter bid (${res.status}): ${errText}`);
+  }
+
+  const contentType = res.headers.get('content-type');
+  if (contentType && contentType.includes('application/json')) {
+    return await res.json();
+  }
+  const text = await res.text();
+  return text ? { message: text } : { success: true };
 }
 
 // 8. Counter an Existing Offer - PUT /api/v1/negotiation/thread/{threadId}/offer/{messageId}/counter

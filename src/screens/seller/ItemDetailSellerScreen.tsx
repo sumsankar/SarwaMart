@@ -14,7 +14,7 @@ import { SegTabs } from '../../components/ui/SegTabs';
 import { T } from '../../constants/tokens';
 import { bidsForItem, ItemBid } from '../../constants/mockData';
 import { useAppStore } from '../../store/appStore';
-import { counterOffer as apiCounterOffer, sendTextMessage, rejectOffer as apiRejectOffer, acceptOffer as apiAcceptOffer } from '../../services/negotiationService';
+import { counterOffer as apiCounterOffer, counterBid, sendTextMessage, rejectOffer as apiRejectOffer, acceptOffer as apiAcceptOffer, getBidsForListing } from '../../services/negotiationService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
@@ -266,16 +266,24 @@ export const ItemDetailSellerScreen: React.FC = () => {
     const numQty = parseFloat(counterQtyInput) || 100;
     const totalStr = `₹${(numPrice * numQty).toLocaleString('en-IN')}`;
 
+    const targetBidId = targetBidForCounter?.id || selectedBidForModal?.id;
     try {
-      const threadId = selectedBidForModal?.threadId || 'thread-1004';
-      const msgId = selectedBidForModal?.id || 'msg-01';
-      await apiCounterOffer(token, apiBaseUrl, threadId, msgId, {
-        pricePerUnit: numPrice,
-        quantity: numQty,
-        note: counterNoteInput.trim() || undefined,
-      });
+      if (targetBidId) {
+        await counterBid(token, apiBaseUrl, String(targetBidId), {
+          pricePerUnit: numPrice,
+          quantity: numQty,
+        });
+      } else {
+        const threadId = selectedBidForModal?.threadId || 'thread-1004';
+        const msgId = selectedBidForModal?.id || 'msg-01';
+        await apiCounterOffer(token, apiBaseUrl, threadId, msgId, {
+          pricePerUnit: numPrice,
+          quantity: numQty,
+          note: counterNoteInput.trim() || undefined,
+        });
+      }
     } catch (err: any) {
-      console.warn('[ItemDetailSellerScreen] apiCounterOffer note:', err.message);
+      console.warn('[ItemDetailSellerScreen] counterBid API error:', err.message);
     }
 
     if (selectedBidForModal) {
@@ -296,6 +304,9 @@ export const ItemDetailSellerScreen: React.FC = () => {
 
     setShowCounterModal(false);
     showToast(`Counter offer sent at ${newPriceStr}`, 'success');
+
+    // Reload bids from API once counter is placed
+    fetchNegotiations();
   };
 
   const handleRejectBid = async (bid: any) => {
@@ -364,43 +375,28 @@ export const ItemDetailSellerScreen: React.FC = () => {
     fetchListingDetail();
   }, [selectedItem?.id, selectedItem?.listingId]);
 
-  // GET bids/negotiations for this listing: GET /api/v1/listings/{id}/negotiation
+  // GET bids/negotiations for this listing: GET /api/v1/bids/listing/{id}
+  const fetchNegotiations = React.useCallback(async () => {
+    const listingId = selectedItem?.id || selectedItem?.listingId;
+    if (!listingId) return;
+
+    setLoadingBids(true);
+    try {
+      const data = await getBidsForListing(token, apiBaseUrl, String(listingId));
+      console.log('[ItemDetailSellerScreen] GET negotiation bids success payload:', data);
+      const list = extractNegotiationList(data);
+      setApiBids(list.map((raw, idx) => mapNegotiationToBid(raw, idx, selectedItem)));
+    } catch (err) {
+      console.warn('[ItemDetailSellerScreen] Error fetching negotiation bids:', err);
+      setApiBids(null);
+    } finally {
+      setLoadingBids(false);
+    }
+  }, [selectedItem?.id, selectedItem?.listingId, selectedItem, token, apiBaseUrl]);
+
   useEffect(() => {
-    const fetchNegotiations = async () => {
-      const listingId = selectedItem?.id || selectedItem?.listingId;
-      if (!listingId) return;
-
-      setLoadingBids(true);
-      try {
-        const activeToken = token ||
-          (await AsyncStorage.getItem('sm_access_token')) ||
-          (await AsyncStorage.getItem('sm_auth_token'));
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
-
-        const url = getApiUrl(`/api/v1/listings/${listingId}/negotiation`, apiBaseUrl);
-        console.log(`[ItemDetailSellerScreen] 🚀 GET NEGOTIATION BIDS: ${url}`);
-        const res = await fetch(url, { headers });
-
-        if (res.ok) {
-          const data = await res.json();
-          console.log('[ItemDetailSellerScreen] GET negotiation bids success payload:', data);
-          const list = extractNegotiationList(data);
-          setApiBids(list.map((raw, idx) => mapNegotiationToBid(raw, idx, selectedItem)));
-        } else {
-          console.warn(`[ItemDetailSellerScreen] GET negotiation bids returned status ${res.status}`);
-          setApiBids(null);
-        }
-      } catch (err) {
-        console.warn('[ItemDetailSellerScreen] Error fetching negotiation bids:', err);
-        setApiBids(null);
-      } finally {
-        setLoadingBids(false);
-      }
-    };
-
     fetchNegotiations();
-  }, [selectedItem?.id, selectedItem?.listingId]);
+  }, [fetchNegotiations]);
 
   const bids = useMemo(() => {
     if (apiBids && apiBids.length > 0) return apiBids;

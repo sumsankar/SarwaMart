@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
@@ -10,21 +10,62 @@ import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
-import { MY_BIDS, SELLER_ITEMS } from '../../constants/mockData';
+import { MY_BIDS, SELLER_ITEMS, BuyerBidItem } from '../../constants/mockData';
 import { useAppStore } from '../../store/appStore';
+import { getMyBids } from '../../services/negotiationService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
-type MyBid = (typeof MY_BIDS)[number];
+type MyBid = BuyerBidItem;
 
 const findItem = (itemId: number | string) => SELLER_ITEMS.find(i => String(i.id) === String(itemId));
 
 export const MyBidsScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
-  const { setSelectedItem } = useAppStore();
+  const { setSelectedItem, token, apiBaseUrl } = useAppStore();
   const [seg, setSeg] = useState('All');
+  const [bidsList, setBidsList] = useState<BuyerBidItem[]>(MY_BIDS);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const filtered = seg === 'All' ? MY_BIDS : MY_BIDS.filter(b => b.status.toLowerCase() === seg.toLowerCase());
+  const fetchUserBids = useCallback(async () => {
+    try {
+      const data = await getMyBids(token, apiBaseUrl);
+      if (Array.isArray(data) && data.length > 0) {
+        const mapped = data.map((b: any, idx: number) => ({
+          id: b.id || idx + 100,
+          itemId: b.listingId || b.itemId || idx,
+          item: b.itemName || b.title || b.item || 'Listing Item',
+          seller: b.sellerName || b.seller || 'Seller',
+          price: b.priceDisplay || `₹${b.pricePerUnit || b.priceNum || 0}/kg`,
+          priceNum: Number(b.pricePerUnit || b.priceNum || 0),
+          qty: b.qtyDisplay || `${b.quantityRequested || b.quantity || 100} kg`,
+          status: b.status || 'pending',
+          time: b.time || b.placedAt || 'Just now',
+          placedAt: b.placedAt || b.time || 'Just now',
+          img: b.img || '🐟',
+          exchanges: Number(b.exchanges || 0),
+        }));
+        setBidsList(mapped);
+      } else {
+        setBidsList([...MY_BIDS]);
+      }
+    } catch (err) {
+      console.warn('[MyBidsScreen] getMyBids note:', err);
+      setBidsList([...MY_BIDS]);
+    }
+  }, [token, apiBaseUrl]);
+
+  useEffect(() => {
+    fetchUserBids();
+  }, [fetchUserBids]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchUserBids();
+    setRefreshing(false);
+  }, [fetchUserBids]);
+
+  const filtered = seg === 'All' ? bidsList : bidsList.filter(b => b.status.toLowerCase() === seg.toLowerCase());
 
   const openItem = (bid: MyBid) => {
     const item = findItem(bid.itemId);
@@ -42,7 +83,10 @@ export const MyBidsScreen: React.FC = () => {
         {filtered.length} {filtered.length === 1 ? 'bid' : 'bids'}
       </Text>
 
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView
+        contentContainerStyle={styles.list}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={T.navy} />}
+      >
         {filtered.map(bid => {
           const item = findItem(bid.itemId);
           return (
