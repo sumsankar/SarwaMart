@@ -101,6 +101,7 @@ export type ItemBidStatus = 'pending' | 'negotiating' | 'countered' | 'seller_co
 interface ListingBid {
   id: string;
   bidId?: string;
+  negotiationMessagesCount?: number;
   buyerName: string;
   anonymizedBuyer?: string;
   sellerName?: string;
@@ -346,9 +347,12 @@ const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string):
     raw.buyerInfo?.name || 
     `Buyer #${shortId(raw.buyerId || raw.userId, idx)}`;
 
+  const msgCount = Number(raw.negotiationMessagesCount ?? raw.negotiation_messages_count ?? raw.messageCount ?? raw.messagesCount ?? raw.exchanges ?? raw.threadCount ?? (hasCounter ? 1 : 0));
+
   return {
     id: String(raw.id ?? raw.negotiationId ?? raw.bidId ?? raw.uuid ?? idx),
     bidId: bidIdVal,
+    negotiationMessagesCount: msgCount,
     buyerName: buyerNameVal,
     anonymizedBuyer: anonymizedName || buyerNameVal,
     sellerName: sellerNameVal,
@@ -365,7 +369,7 @@ const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string):
     time: raw.time || raw.placedAt || raw.createdAt || raw.createdOn || '',
     placedAt: raw.placedAt || raw.createdAt || raw.createdOn || raw.time || 'Just now',
     status: mappedStatus,
-    exchanges: Number(raw.exchanges ?? raw.messageCount ?? raw.threadCount ?? (hasCounter ? 1 : 0)),
+    exchanges: msgCount,
     counterPrice: counterPriceDisplay,
     counterPriceNum: counterPriceNum || undefined,
     counterQty: counterQtyDisplay,

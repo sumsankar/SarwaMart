@@ -143,6 +143,7 @@ export interface ItemBid {
   threadId?: string;
   bidId?: string;
   raw?: any;
+  negotiationMessagesCount?: number;
   itemId: number;
   buyerName: string;
   anonymizedBuyer?: string;

@@ -297,6 +297,7 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
 
   const rawRealId = raw.id ?? raw.bidId ?? raw.negotiationId ?? raw.uuid;
   const rawThreadId = raw.threadId || raw.thread_id || raw.negotiationThreadId || raw.negotiation_thread_id;
+  const msgCount = Number(raw.negotiationMessagesCount ?? raw.negotiation_messages_count ?? raw.messageCount ?? raw.messagesCount ?? raw.exchanges ?? raw.threadCount ?? (hasCounter ? 1 : 0));
 
   return {
     id: idx + 1,
@@ -304,6 +305,8 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     threadId: rawThreadId ? String(rawThreadId) : (rawRealId ? String(rawRealId) : undefined),
     bidId: bidIdVal || undefined,
     raw,
+    negotiationMessagesCount: msgCount,
+    exchanges: msgCount,
     itemId: Number(item?.id) || 0,
     buyerName: buyerNameVal,
     anonymizedBuyer: anonymizedBuyerVal || undefined,
@@ -319,7 +322,6 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     note: raw.note || raw.message || raw.comment || '',
     time: raw.time || raw.placedAt || raw.createdAt || '',
     status: mappedStatus,
-    exchanges: Number(raw.exchanges ?? raw.messageCount ?? raw.threadCount ?? (hasCounter ? 1 : 0)),
     counterPrice: counterPriceDisplay,
     counterPriceNum: counterPriceNum || undefined,
     counterQty: counterQtyDisplay,
@@ -1351,10 +1353,30 @@ const BidCard: React.FC<BidCardProps> = ({ bid, startingPriceNum, onView, onAcce
 
         {bid.note ? <Text style={styles.bNote} numberOfLines={1}>{bid.note}</Text> : null}
 
-        {/* Actions Grid with getBidActionPermissions */}
+        {/* Actions Grid based on negotiationMessagesCount */}
         {(() => {
           const perms = getBidActionPermissions(bid, '', 'Seller');
+          const msgCount = Number(bid.negotiationMessagesCount ?? bid.exchanges ?? (bid.counterPrice ? 1 : 0));
 
+          // If negotiationMessagesCount > 0, thread messages already exist.
+          // Show View Thread & Messages button to view history in modal popup.
+          if (msgCount > 0) {
+            return (
+              <View style={styles.bActionsGrid}>
+                <TouchableOpacity 
+                  style={[styles.actionBtn, styles.negotiateBtn, { flex: 1, flexDirection: 'row', gap: 6, justifyContent: 'center' }]} 
+                  onPress={onView} 
+                  activeOpacity={0.85}
+                  accessibilityLabel="View Thread & Messages"
+                >
+                  <Icon name="msgCircle" size={16} color={T.navy} />
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: T.navy }}>View Thread & Messages</Text>
+                </TouchableOpacity>
+              </View>
+            );
+          }
+
+          // If negotiationMessagesCount === 0, show action buttons directly on the card
           return (
             <View style={styles.bActionsGrid}>
               {perms.canAccept && (
