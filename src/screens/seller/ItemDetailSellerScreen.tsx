@@ -14,7 +14,7 @@ import { SegTabs } from '../../components/ui/SegTabs';
 import { T } from '../../constants/tokens';
 import { bidsForItem, ItemBid } from '../../constants/mockData';
 import { useAppStore } from '../../store/appStore';
-import { counterOffer as apiCounterOffer, counterBid, sendTextMessage, rejectOffer as apiRejectOffer, acceptOffer as apiAcceptOffer, getBidsForListing, getBidHistory, acceptBidApi, declineBidApi, getBidActionPermissions } from '../../services/negotiationService';
+import { counterOffer as apiCounterOffer, counterBid, sendTextMessage, rejectOffer as apiRejectOffer, acceptOffer as apiAcceptOffer, getBidsForListing, getBidHistory, getThreadMessages, getNegotiationThread, acceptBidApi, declineBidApi, getBidActionPermissions } from '../../services/negotiationService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
@@ -339,19 +339,35 @@ export const ItemDetailSellerScreen: React.FC = () => {
     }
 
     try {
-      const historyRaw = await getBidHistory(token, apiBaseUrl, String(bid.id));
-      const historyItems = extractNegotiationList(historyRaw);
+      let threadId = bid.threadId || bid.thread_id || bid.negotiationThreadId || bid.id;
 
-      if (historyItems.length > 0) {
-        msgs = historyItems.map((item: any, idx: number) => {
-          const itemType = String(item.type || item.actionType || '').toLowerCase();
+      if (!bid.threadId && !bid.thread_id && bid.id) {
+        try {
+          const threadRes = await getNegotiationThread(token, apiBaseUrl, 1, String(bid.id));
+          if (threadRes?.id || threadRes?.threadId) {
+            threadId = threadRes.id || threadRes.threadId;
+          }
+        } catch (tErr) {
+          console.log('[ItemDetailSellerScreen] getNegotiationThread note:', tErr);
+        }
+      }
+
+      console.log(`[ItemDetailSellerScreen] 🚀 Calling GET /api/v1/negotiation/thread/${threadId}/messages?page=1&pageSize=100`);
+      const threadMsgsRaw = await getThreadMessages(token, apiBaseUrl, String(threadId), 1, 100);
+      console.log(`[ItemDetailSellerScreen] 📥 Response from GET thread messages:`, JSON.stringify(threadMsgsRaw, null, 2));
+
+      const rawItems = extractNegotiationList(threadMsgsRaw);
+
+      if (rawItems.length > 0) {
+        msgs = rawItems.map((item: any, idx: number) => {
+          const itemType = String(item.type || item.actionType || item.messageType || '').toLowerCase();
           const senderRoleRaw = String(item.senderRole || item.role || item.from || (itemType.includes('seller') ? 'seller' : 'buyer')).toLowerCase();
           const isSellerRole = senderRoleRaw.includes('seller');
           const roleLabel = isSellerRole ? 'Seller' : 'Buyer';
 
-          const itemPriceNum = Number(item.pricePerUnit ?? item.priceNum ?? item.price ?? item.counterPricePerUnit ?? 0);
-          const itemQtyNum = Number(item.quantity ?? item.quantityRequested ?? item.qty ?? item.counterQuantity ?? 0);
-          const itemTotalNum = Number(item.totalAmount ?? (itemPriceNum * itemQtyNum)) || 0;
+          const itemPriceNum = safeParseNumber(item.pricePerUnit ?? item.priceNum ?? item.price ?? item.counterPricePerUnit ?? 0);
+          const itemQtyNum = safeParseNumber(item.quantity ?? item.quantityRequested ?? item.qty ?? item.counterQuantity ?? 0);
+          const itemTotalNum = safeParseNumber(item.totalAmount ?? (itemPriceNum * itemQtyNum));
           const uom = formatUom(selectedItem?.uom || selectedItem?.unit || 'kg');
 
           if (itemType.includes('counter') || itemType.includes('offer') || itemType.includes('bid') || itemPriceNum > 0) {
@@ -391,8 +407,64 @@ export const ItemDetailSellerScreen: React.FC = () => {
           };
         });
       }
-    } catch (err) {
-      console.warn('[ItemDetailSellerScreen] getBidHistory note:', err);
+    } catch (err: any) {
+      console.warn('[ItemDetailSellerScreen] getThreadMessages note:', err?.message || err);
+      try {
+        const historyRaw = await getBidHistory(token, apiBaseUrl, String(bid.id));
+        const historyItems = extractNegotiationList(historyRaw);
+
+        if (historyItems.length > 0) {
+          msgs = historyItems.map((item: any, idx: number) => {
+            const itemType = String(item.type || item.actionType || '').toLowerCase();
+            const senderRoleRaw = String(item.senderRole || item.role || item.from || (itemType.includes('seller') ? 'seller' : 'buyer')).toLowerCase();
+            const isSellerRole = senderRoleRaw.includes('seller');
+            const roleLabel = isSellerRole ? 'Seller' : 'Buyer';
+
+            const itemPriceNum = safeParseNumber(item.pricePerUnit ?? item.priceNum ?? item.price ?? item.counterPricePerUnit ?? 0);
+            const itemQtyNum = safeParseNumber(item.quantity ?? item.quantityRequested ?? item.qty ?? item.counterQuantity ?? 0);
+            const itemTotalNum = safeParseNumber(item.totalAmount ?? (itemPriceNum * itemQtyNum));
+            const uom = formatUom(selectedItem?.uom || selectedItem?.unit || 'kg');
+
+            if (itemType.includes('counter') || itemType.includes('offer') || itemType.includes('bid') || itemPriceNum > 0) {
+              const pStr = itemPriceNum > 0 ? `₹${itemPriceNum.toLocaleString('en-IN')}/${uom}` : (item.priceDisplay || bid.price);
+              const qStr = itemQtyNum > 0 ? `${itemQtyNum.toLocaleString('en-IN')} ${uom}` : (item.qtyDisplay || bid.qty);
+              const tStr = itemTotalNum > 0 ? `₹${itemTotalNum.toLocaleString('en-IN')}` : bid.totalAmount;
+              const noteText = item.note || item.message || item.text || item.comment || '';
+
+              return {
+                id: String(item.id || idx),
+                type: 'offer',
+                title: itemType.includes('counter') ? `${roleLabel} Counter Offer` : `${roleLabel} Offer`,
+                price: pStr,
+                qty: qStr,
+                total: tStr,
+                time: item.timestamp || item.createdOn || item.createdAt || item.time || 'Just now',
+                senderRole: isSellerRole ? 'seller' : 'buyer',
+                note: noteText,
+              };
+            }
+
+            if (itemType.includes('accept') || itemType.includes('decline') || itemType.includes('reject') || itemType === 'system') {
+              return {
+                id: String(item.id || idx),
+                type: 'system',
+                text: item.text || item.message || item.note || `Bid ${itemType}`,
+                time: item.timestamp || item.createdOn || item.createdAt || 'Just now',
+              };
+            }
+
+            return {
+              id: String(item.id || idx),
+              type: 'bubble',
+              from: isSellerRole ? 'seller' : 'buyer',
+              text: item.text || item.message || item.body || item.note || 'Message received',
+              time: item.timestamp || item.createdOn || item.createdAt || 'Just now',
+            };
+          });
+        }
+      } catch (hErr) {
+        console.warn('[ItemDetailSellerScreen] getBidHistory fallback note:', hErr);
+      }
     }
 
     setModalMessages(msgs);

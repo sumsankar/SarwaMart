@@ -365,6 +365,7 @@ export async function fetchThreadMessages(
   pageSize: number = 100
 ) {
   const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/messages?page=${page}&pageSize=${pageSize}`, apiBaseUrl);
+  console.log(`[negotiationService] 🚀 GET /api/v1/negotiation/thread/${threadId}/messages?page=${page}&pageSize=${pageSize}`);
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -373,8 +374,11 @@ export async function fetchThreadMessages(
     const errText = await res.text();
     throw new Error(`Failed to fetch thread messages (${res.status}): ${errText}`);
   }
-  return await res.json();
+  const data = await res.json();
+  console.log(`[negotiationService] 📥 Response from GET thread messages:`, JSON.stringify(data, null, 2));
+  return data;
 }
+export const getThreadMessages = fetchThreadMessages;
 
 // 6. Send Text Message - POST /api/v1/negotiation/thread/{threadId}/message
 export async function sendTextMessage(
