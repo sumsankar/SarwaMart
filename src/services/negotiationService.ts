@@ -600,22 +600,50 @@ export async function counterOffer(
   messageId: string,
   offer: OfferPayload
 ) {
-  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/offer/${messageId}/counter`, apiBaseUrl);
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const cleanThreadId = String(threadId).replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+  const cleanMessageId = String(messageId).replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+
+  const url = getApiUrl(`/api/v1/negotiation/thread/${cleanThreadId}/offer/${cleanMessageId}/counter`, apiBaseUrl);
+
+  const bodyData = {
+    pricePerUnit: Number(offer.pricePerUnit),
+    quantity: Number(offer.quantity ?? 1),
+    ...(offer.note ? { note: String(offer.note).trim() } : {}),
+  };
+
+  console.log(`[negotiationService] 🚀 PUT /api/v1/negotiation/thread/${cleanThreadId}/offer/${cleanMessageId}/counter`, bodyData);
 
   const res = await fetch(url, {
     method: 'PUT',
     headers,
-    body: JSON.stringify(offer),
+    body: JSON.stringify(bodyData),
   });
+
   if (!res.ok) {
     const errText = await res.text();
+    console.warn(`[negotiationService] ❌ PUT /api/v1/negotiation/thread/${cleanThreadId}/offer/${cleanMessageId}/counter failed status ${res.status}:`, errText);
     throw new Error(`Failed to counter offer (${res.status}): ${errText}`);
   }
-  return await res.json();
+
+  const contentType = res.headers.get('content-type');
+  if (contentType && contentType.includes('application/json')) {
+    const data = await res.json();
+    console.log(`[negotiationService] 📥 Response from PUT counter offer:`, JSON.stringify(data, null, 2));
+    return data;
+  }
+  const text = await res.text();
+  return text ? { message: text } : { success: true };
 }
 
 // 9. Accept Offer (with Partial Quantity Confirmation) - PUT /api/v1/negotiation/thread/{threadId}/offer/{messageId}/accept

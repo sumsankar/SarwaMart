@@ -469,24 +469,40 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     const numQty = parseFloat(counterQtyInput) || 100;
     const totalStr = `₹${(numPrice * numQty).toLocaleString('en-IN')}`;
 
-    const targetBidId = targetBidForCounter?.id || selectedBidForModal?.id;
+    const targetObj = targetBidForCounter || selectedBidForModal;
+    
+    // Clean raw thread & offer IDs
+    const rawCandidateThreadId = targetObj?.threadId || targetObj?.thread_id || targetObj?.negotiationThreadId || targetObj?.realId || targetObj?.raw?.threadId || targetObj?.raw?.id || targetObj?.raw?.bidId || targetObj?.id;
+    let cleanThreadId = String(rawCandidateThreadId || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+
+    const activeMessages = modalMessages && modalMessages.length > 0 ? modalMessages : [];
+    const latestOfferMsg = [...activeMessages].reverse().find(m => m.type === 'offer' || m.isLatestOffer);
+    const rawOfferMsgId = latestOfferMsg?.id || targetObj?.realId || targetObj?.raw?.id || targetObj?.raw?.bidId || targetObj?.id || '1';
+    let cleanOfferId = String(rawOfferMsgId).replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+
+    console.log(`[ItemDetailBuyerScreen] 🚀 Submitting counter offer: threadId=${cleanThreadId}, offerId=${cleanOfferId}, price=${numPrice}, qty=${numQty}`);
+
     try {
-      if (targetBidId) {
-        await counterBid(token, apiBaseUrl, String(targetBidId), {
+      // Primary API: PUT /api/v1/negotiation/thread/{threadId}/offer/{messageId}/counter
+      await apiCounterOffer(token, apiBaseUrl, cleanThreadId, cleanOfferId, {
+        pricePerUnit: numPrice,
+        quantity: numQty,
+        note: counterNoteInput.trim() || undefined,
+      });
+      showToast('Counter offer sent successfully', 'success');
+    } catch (err1: any) {
+      console.warn('[ItemDetailBuyerScreen] PUT thread counter error, trying bid counter fallback:', err1?.message || err1);
+      try {
+        const fallbackBidId = String(targetObj?.realId || targetObj?.raw?.id || targetObj?.raw?.bidId || targetObj?.id || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+        await counterBid(token, apiBaseUrl, fallbackBidId, {
           pricePerUnit: numPrice,
           quantity: numQty,
         });
-      } else {
-        const threadId = selectedBidForModal?.threadId || 'thread-1004';
-        const msgId = selectedBidForModal?.id || 'msg-01';
-        await apiCounterOffer(token, apiBaseUrl, threadId, msgId, {
-          pricePerUnit: numPrice,
-          quantity: numQty,
-          note: counterNoteInput.trim() || undefined,
-        });
+        showToast('Counter offer sent successfully', 'success');
+      } catch (err2: any) {
+        console.error('[ItemDetailBuyerScreen] Fallback counter bid error:', err2?.message || err2);
+        showToast(`Failed to send counter offer: ${err1?.message || err2?.message || 'Error'}`, 'error');
       }
-    } catch (err: any) {
-      console.warn('[ItemDetailBuyerScreen] counterBid API error:', err.message);
     }
 
     if (selectedBidForModal) {
