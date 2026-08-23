@@ -91,6 +91,7 @@ export interface BuyerBidItem {
   counterPrice?: string;
   counterPriceNum?: number;
   counterQty?: string;
+  counterQtyNum?: number;
   counterTotal?: string;
   counterBy?: string;
   counterNote?: string;
@@ -382,6 +383,7 @@ export interface ItemBid {
   counterPrice?: string;
   counterPriceNum?: number;
   counterQty?: string;
+  counterQtyNum?: number;
   counterTotal?: string;
   counterBy?: string;
   counterNote?: string;

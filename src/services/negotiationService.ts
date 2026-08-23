@@ -17,7 +17,7 @@ export const getApiUrl = (endpoint: string, base: string) => {
 
 // Financial & Business Logic Constants
 export const SERVICE_CHARGE_PERCENT = 2.5;
-export const DOWNPAYMENT_STANDARD_PERCENT = 15;
+export const DOWNPAYMENT_STANDARD_PERCENT = 10;
 export const DOWNPAYMENT_ENTERPRISE_PERCENT = 30;
 export const DOWNPAYMENT_TIMER_SECONDS = 3600; // 1 Hour Timer
 
@@ -52,11 +52,108 @@ export function calculateDealMetrics(
   };
 }
 
+export interface BidActionPermissions {
+  canAccept: boolean;
+  canCounter: boolean;
+  canReject: boolean;
+  canPayDownpayment: boolean;
+  counterButtonText: string;
+  statusMessage: string;
+}
+
+export function getBidActionPermissions(
+  bid: {
+    status?: string;
+    buyerId?: string;
+    sellerId?: string;
+    latestOfferSenderId?: string;
+    senderRole?: string;
+    counterBy?: string;
+  } | null | undefined,
+  currentUserId: string = '',
+  userRole: 'Buyer' | 'Seller' | 'Admin' = 'Buyer'
+): BidActionPermissions {
+  if (!bid) {
+    return {
+      canAccept: false,
+      canCounter: false,
+      canReject: false,
+      canPayDownpayment: false,
+      counterButtonText: 'Counter Offer',
+      statusMessage: 'No active bid',
+    };
+  }
+
+  const rawStatus = String(bid.status || 'Pending').trim();
+  const statusClean = rawStatus.toLowerCase().replace(/[^a-z]/g, '');
+
+  // Terminal states - no negotiation actions allowed
+  if (['accepted', 'partiallyaccepted', 'declined', 'rejected', 'expired', 'cancelled', 'settled', 'sold'].includes(statusClean)) {
+    const isAccepted = statusClean === 'accepted' || statusClean === 'partiallyaccepted';
+    return {
+      canAccept: false,
+      canCounter: false,
+      canReject: false,
+      canPayDownpayment: isAccepted && userRole === 'Buyer',
+      counterButtonText: 'Counter Offer',
+      statusMessage: isAccepted ? 'Awaiting Downpayment' : rawStatus,
+    };
+  }
+
+  // Determine if the current user sent the latest active offer
+  let isLatestOfferOwn = false;
+
+  if (bid.latestOfferSenderId && currentUserId) {
+    isLatestOfferOwn = String(bid.latestOfferSenderId).toLowerCase() === String(currentUserId).toLowerCase();
+  } else if (bid.counterBy) {
+    const counterByClean = String(bid.counterBy).toLowerCase();
+    isLatestOfferOwn = (userRole.toLowerCase() === counterByClean);
+  } else if (bid.senderRole) {
+    isLatestOfferOwn = (userRole.toLowerCase() === String(bid.senderRole).toLowerCase());
+  } else if (statusClean === 'pending' || statusClean === 'open') {
+    // For pending bid, Buyer is the sender of the initial bid
+    isLatestOfferOwn = userRole === 'Buyer';
+  } else if (statusClean.includes('sellercounter')) {
+    isLatestOfferOwn = userRole === 'Seller';
+  } else if (statusClean.includes('buyercounter')) {
+    isLatestOfferOwn = userRole === 'Buyer';
+  }
+
+  if (isLatestOfferOwn) {
+    // Current user placed the latest offer/counter -> Must wait for counterparty
+    return {
+      canAccept: false,
+      canCounter: false,
+      canReject: false,
+      canPayDownpayment: false,
+      counterButtonText: 'Counter Offer',
+      statusMessage: 'Awaiting Counterparty Response',
+    };
+  } else {
+    // Current user received the latest offer/counter -> Can Accept, Counter Again, or Reject
+    const isCounterState = statusClean.includes('counter') || statusClean === 'negotiating';
+    return {
+      canAccept: true,
+      canCounter: true,
+      canReject: true,
+      canPayDownpayment: false,
+      counterButtonText: isCounterState ? 'Counter Again' : 'Counter Offer',
+      statusMessage: 'Response Required',
+    };
+  }
+}
+
 export interface PlaceBidPayload {
   listingId: string;
   pricePerUnit: number;
   quantityRequested: number;
   note?: string;
+}
+
+export interface DirectPurchasePayload {
+  listingId: string;
+  pricePerUnit: number;
+  quantity: number;
 }
 
 export interface AdminPlaceBidPayload {
@@ -192,7 +289,9 @@ export async function getMyBids(token: string | null, apiBaseUrl: string, listin
     const errText = await res.text();
     throw new Error(`Failed to fetch my bids (${res.status}): ${errText}`);
   }
-  return await res.json();
+  const data = await res.json();
+  console.log(`[negotiationService] 📥 Response from /api/v1/bids/mine${query}:`, JSON.stringify(data, null, 2));
+  return data;
 }
 
 // 2. Submit Bid on Behalf of Buyer (Admin) - POST /api/v1/admin/bids
@@ -617,6 +716,70 @@ export async function expireDeal(
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`Failed to expire deal (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 15. Direct Purchase (Buy Now) - POST /api/v1/direct-purchases
+export async function placeDirectPurchase(
+  token: string | null,
+  apiBaseUrl: string,
+  payload: DirectPurchasePayload
+) {
+  const url = getApiUrl('/api/v1/direct-purchases', apiBaseUrl);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to execute direct purchase (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 16. Get Buyer Top Requests - GET /api/v1/requests/mine/top
+export async function getTopBuyerRequests(token: string | null, apiBaseUrl: string) {
+  const url = getApiUrl('/api/v1/requests/mine/top', apiBaseUrl);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to fetch top requests (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 17. Get Seller Top Listings - GET /api/v1/listings/mine/top
+export async function getTopSellerListings(token: string | null, apiBaseUrl: string) {
+  const url = getApiUrl('/api/v1/listings/mine/top', apiBaseUrl);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to fetch top listings (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 18. Get Listing Negotiation Context - GET /api/v1/listings/{id}/negotiation
+export async function getListingNegotiation(token: string | null, apiBaseUrl: string, listingId: string) {
+  const url = getApiUrl(`/api/v1/listings/${listingId}/negotiation`, apiBaseUrl);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to fetch listing negotiation (${res.status}): ${errText}`);
   }
   return await res.json();
 }

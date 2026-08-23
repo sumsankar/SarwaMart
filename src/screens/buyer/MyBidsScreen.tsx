@@ -27,36 +27,83 @@ export const MyBidsScreen: React.FC = () => {
   const [bidsList, setBidsList] = useState<BuyerBidItem[]>(MY_BIDS);
   const [refreshing, setRefreshing] = useState(false);
 
+  const extractNegotiationList = (payload: any): any[] => {
+    if (!payload) return [];
+    if (Array.isArray(payload)) return payload;
+    if (typeof payload === 'object') {
+      if (Array.isArray(payload.items)) return payload.items;
+      if (Array.isArray(payload.data)) return payload.data;
+      if (Array.isArray(payload.negotiations)) return payload.negotiations;
+      if (Array.isArray(payload.bids)) return payload.bids;
+      if (Array.isArray(payload.content)) return payload.content;
+      if (payload.id || payload.listingId || payload.pricePerUnit || payload.status) {
+        return [payload];
+      }
+    }
+    return [];
+  };
+
   const fetchUserBids = useCallback(async () => {
     try {
       const data = await getMyBids(token, apiBaseUrl);
-      if (Array.isArray(data) && data.length > 0) {
-        const mapped = data.map((b: any, idx: number) => {
-          const counterPriceNum = Number(b.counterPricePerUnit || b.counterPriceNum || b.counterPrice || 0);
-          const counterQtyNum = Number(b.counterQuantity || b.counterQtyNum || b.counterQty || 0);
-          const counterTotalNum = Number(b.counterTotalAmount || (counterPriceNum * counterQtyNum)) || 0;
+      const rawList = extractNegotiationList(data);
+      if (rawList.length > 0) {
+        const mapped = rawList.map((b: any, idx: number) => {
+          const uom = String(b.uom || b.unit || b.unitOfMeasure || 'kg').toLowerCase().includes('ton') ? 'MT' : 'kg';
+          const nestedCounter = b.latestCounterOffer || b.counterOffer || b.counter || b.latestOffer || {};
+
+          const counterPriceNum = Number(
+            b.counterPricePerUnit ?? 
+            b.counter_price_per_unit ?? 
+            b.counterPriceNum ?? 
+            b.counterPrice ?? 
+            b.sellerCounterPricePerUnit ?? 
+            b.buyerCounterPricePerUnit ?? 
+            nestedCounter.pricePerUnit ?? 
+            nestedCounter.price ?? 
+            nestedCounter.counterPricePerUnit ?? 
+            0
+          );
+
+          const counterQtyNum = Number(
+            b.counterQuantity ?? 
+            b.counter_quantity ?? 
+            b.counterQtyNum ?? 
+            b.counterQty ?? 
+            b.sellerCounterQuantity ?? 
+            b.buyerCounterQuantity ?? 
+            nestedCounter.quantity ?? 
+            nestedCounter.quantityRequested ?? 
+            nestedCounter.qty ?? 
+            0
+          );
+
+          const priceNum = Number(b.pricePerUnit ?? b.price_per_unit ?? b.priceNum ?? b.price ?? 0);
+          const qtyNum = Number(b.quantityRequested ?? b.quantity_requested ?? b.quantity ?? b.qty ?? 100);
+          const counterTotalNum = Number(b.counterTotalAmount ?? (counterPriceNum > 0 && counterQtyNum > 0 ? counterPriceNum * counterQtyNum : (counterPriceNum > 0 ? counterPriceNum * qtyNum : 0))) || 0;
           const statusStr = String(b.status || 'pending').toLowerCase();
-          const hasCounter = !!(counterPriceNum || b.counterPriceDisplay || statusStr.includes('counter'));
+          const hasCounter = statusStr.includes('counter') || counterPriceNum > 0;
 
           return {
             id: b.id || idx + 100,
-            itemId: b.listingId || b.itemId || idx,
+            itemId: b.listingId || b.listing_id || b.itemId || idx,
             item: b.itemName || b.title || b.item || 'Listing Item',
             seller: b.sellerName || b.seller || 'Seller',
-            price: b.priceDisplay || `₹${b.pricePerUnit || b.priceNum || 0}/kg`,
-            priceNum: Number(b.pricePerUnit || b.priceNum || 0),
-            qty: b.qtyDisplay || `${b.quantityRequested || b.quantity || 100} kg`,
+            price: b.priceDisplay || (priceNum > 0 ? `₹${priceNum.toLocaleString('en-IN')}/${uom}` : '₹0/kg'),
+            priceNum,
+            qty: b.qtyDisplay || `${qtyNum.toLocaleString('en-IN')} ${uom}`,
             status: b.status || 'pending',
-            time: b.time || b.placedAt || 'Just now',
-            placedAt: b.placedAt || b.time || 'Just now',
+            time: b.time || b.placedAt || b.createdAt || 'Just now',
+            placedAt: b.placedAt || b.createdAt || b.time || 'Just now',
             img: b.img || '🐟',
             exchanges: Number(b.exchanges || (hasCounter ? 1 : 0)),
-            counterPrice: b.counterPriceDisplay || (counterPriceNum ? `₹${counterPriceNum}/kg` : undefined),
+            counterPrice: b.counterPriceDisplay || (counterPriceNum > 0 ? `₹${counterPriceNum.toLocaleString('en-IN')}/${uom}` : undefined),
             counterPriceNum: counterPriceNum || undefined,
-            counterQty: b.counterQtyDisplay || (counterQtyNum ? `${counterQtyNum} kg` : undefined),
-            counterTotal: b.counterTotalDisplay || (counterTotalNum ? `₹${counterTotalNum.toLocaleString('en-IN')}` : undefined),
-            counterBy: b.counterBy || (statusStr.includes('seller') ? 'Seller' : 'Buyer'),
-            counterNote: b.counterNote || b.note || undefined,
+            counterQty: b.counterQtyDisplay || (counterQtyNum > 0 ? `${counterQtyNum.toLocaleString('en-IN')} ${uom}` : undefined),
+            counterQtyNum: counterQtyNum || undefined,
+            counterTotal: b.counterTotalDisplay || (counterTotalNum > 0 ? `₹${counterTotalNum.toLocaleString('en-IN')}` : undefined),
+            counterBy: b.counterBy || nestedCounter.senderRole || (statusStr.includes('seller') ? 'Seller' : 'Buyer'),
+            counterNote: b.counterNote || b.note || nestedCounter.note || undefined,
           };
         });
         setBidsList(mapped);
@@ -128,9 +175,10 @@ export const MyBidsScreen: React.FC = () => {
 
                 {/* Bid & Counter Offer Summary Block (Side-by-Side) */}
                 {(() => {
-                  const isCountered = bid.status === 'seller_countered' || bid.status === 'buyer_countered' || bid.status === 'countered' || !!bid.counterPrice;
-                  const counterPriceVal = bid.counterPrice || (bid.counterPriceNum ? `₹${bid.counterPriceNum}/kg` : undefined);
-                  const counterQtyVal = bid.counterQty || bid.qty;
+                  const counterPriceVal = bid.counterPrice || (bid.counterPriceNum ? `₹${bid.counterPriceNum.toLocaleString('en-IN')}/kg` : undefined);
+                  const counterQtyVal = bid.counterQty || (bid.counterQtyNum ? `${bid.counterQtyNum.toLocaleString('en-IN')} kg` : bid.qty);
+                  const hasCounterData = !!counterPriceVal;
+                  const isCountered = (bid.status === 'seller_countered' || bid.status === 'buyer_countered' || bid.status === 'countered' || String(bid.status).toLowerCase().includes('counter')) && hasCounterData;
 
                   return (
                     <View style={[styles.bidBlock, isCountered && styles.bidBlockCountered]}>
@@ -162,7 +210,7 @@ export const MyBidsScreen: React.FC = () => {
                               </Text>
                             </View>
                             <Text style={styles.counterSidePriceVal}>
-                              {counterPriceVal || bid.price}
+                              {counterPriceVal}
                             </Text>
                             <View style={styles.counterQtyChipActive}>
                               <Icon name="package" size={11} color={T.navy} />
