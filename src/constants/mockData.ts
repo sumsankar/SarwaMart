@@ -88,13 +88,19 @@ export interface BuyerBidItem {
   placedAt: string;
   img: string;
   exchanges: number;
+  counterPrice?: string;
+  counterPriceNum?: number;
+  counterQty?: string;
+  counterTotal?: string;
+  counterBy?: string;
+  counterNote?: string;
 }
 
 export const MY_BIDS: BuyerBidItem[] = [
-  { id: 1, itemId: 1, item: 'Fresh Rohu',     seller: 'Seller #2031', price: '₹245/kg', priceNum: 245, qty: '200 kg', status: 'negotiating', time: '2h ago', placedAt: '12 Nov, 10:04 AM', img: '🐟', exchanges: 4 },
-  { id: 2, itemId: 2, item: 'Tiger Prawn',    seller: 'Seller #2042', price: '₹480/kg', priceNum: 480, qty: '100 kg', status: 'pending',     time: '5h ago', placedAt: '12 Nov, 7:12 AM',  img: '🦐', exchanges: 1 },
-  { id: 3, itemId: 4, item: 'Indian Pomfret', seller: 'Seller #2056', price: '₹370/kg', priceNum: 370, qty: '50 kg',  status: 'live',        time: '1d ago', placedAt: '11 Nov, 9:30 AM',  img: '🐡', exchanges: 0 },
-  { id: 4, itemId: 6, item: 'Seer Fish',      seller: 'Seller #2118', price: '₹555/kg', priceNum: 555, qty: '120 kg', status: 'negotiating', time: '6h ago', placedAt: '12 Nov, 6:18 AM',  img: '🐠', exchanges: 3 },
+  { id: 1, itemId: 1, item: 'Fresh Rohu',     seller: 'Seller #2031', price: '₹245/kg', priceNum: 245, qty: '200 kg', status: 'seller_countered', time: '2h ago', placedAt: '12 Nov, 10:04 AM', img: '🐟', exchanges: 4, counterPrice: '₹252/kg', counterPriceNum: 252, counterQty: '200 kg', counterTotal: '₹50,400', counterBy: 'Seller', counterNote: 'Price updated based on dock stock.' },
+  { id: 2, itemId: 2, item: 'Tiger Prawn',    seller: 'Seller #2042', price: '₹480/kg', priceNum: 480, qty: '100 kg', status: 'pending',          time: '5h ago', placedAt: '12 Nov, 7:12 AM',  img: '🦐', exchanges: 1 },
+  { id: 3, itemId: 4, item: 'Indian Pomfret', seller: 'Seller #2056', price: '₹370/kg', priceNum: 370, qty: '50 kg',  status: 'live',             time: '1d ago', placedAt: '11 Nov, 9:30 AM',  img: '🐡', exchanges: 0 },
+  { id: 4, itemId: 6, item: 'Seer Fish',      seller: 'Seller #2118', price: '₹555/kg', priceNum: 555, qty: '120 kg', status: 'seller_countered', time: '6h ago', placedAt: '12 Nov, 6:18 AM',  img: '🐠', exchanges: 3, counterPrice: '₹565/kg', counterPriceNum: 565, counterQty: '100 kg', counterTotal: '₹56,500', counterBy: 'Seller', counterNote: 'Can dispatch 100kg immediately.' },
 ];
 
 export function getMyBidForItem(itemId: number | string) {
@@ -373,6 +379,12 @@ export interface ItemBid {
   time: string;
   status: 'pending' | 'negotiating' | 'accepted' | 'declined' | 'countered' | 'seller_countered' | 'buyer_countered';
   exchanges: number;
+  counterPrice?: string;
+  counterPriceNum?: number;
+  counterQty?: string;
+  counterTotal?: string;
+  counterBy?: string;
+  counterNote?: string;
 }
 
 const parseQtyKg = (qty: string): number => {

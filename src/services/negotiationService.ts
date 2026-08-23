@@ -172,8 +172,8 @@ export async function getBidsForListing(token: string | null, apiBaseUrl: string
   return await res.json();
 }
 
-// Get Logged In Buyer Bids - GET /api/v1/bids/mine
-export async function getMyBids(token: string | null, apiBaseUrl: string) {
+// Get Logged In Buyer Bids - GET /api/v1/bids/mine?listingId={listingId}
+export async function getMyBids(token: string | null, apiBaseUrl: string, listingId?: string) {
   let activeToken = token;
   if (!activeToken) {
     activeToken =
@@ -183,8 +183,9 @@ export async function getMyBids(token: string | null, apiBaseUrl: string) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
 
-  const url = getApiUrl('/api/v1/bids/mine', apiBaseUrl);
-  console.log(`[negotiationService] 🚀 GET /api/v1/bids/mine`);
+  const query = listingId ? `?listingId=${encodeURIComponent(listingId)}` : '';
+  const url = getApiUrl(`/api/v1/bids/mine${query}`, apiBaseUrl);
+  console.log(`[negotiationService] 🚀 GET /api/v1/bids/mine${query}`);
   const res = await fetch(url, { headers });
 
   if (!res.ok) {
@@ -362,6 +363,80 @@ export async function counterBid(
     throw new Error(`Failed to place counter bid (${res.status}): ${errText}`);
   }
 
+  const contentType = res.headers.get('content-type');
+  if (contentType && contentType.includes('application/json')) {
+    return await res.json();
+  }
+  const text = await res.text();
+  return text ? { message: text } : { success: true };
+}
+
+// Get Bid Negotiation History - GET /api/v1/bids/{id}/history
+export async function getBidHistory(token: string | null, apiBaseUrl: string, bidId: string) {
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const url = getApiUrl(`/api/v1/bids/${bidId}/history`, apiBaseUrl);
+  console.log(`[negotiationService] 🚀 GET /api/v1/bids/${bidId}/history`);
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to fetch bid history (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// Accept a Bid - POST /api/v1/bids/{id}/accept
+export async function acceptBidApi(token: string | null, apiBaseUrl: string, bidId: string, confirmPartialQuantity: boolean = false) {
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const query = confirmPartialQuantity ? '?confirmPartialQuantity=true' : '';
+  const url = getApiUrl(`/api/v1/bids/${bidId}/accept${query}`, apiBaseUrl);
+  console.log(`[negotiationService] 🚀 POST /api/v1/bids/${bidId}/accept`);
+  const res = await fetch(url, { method: 'POST', headers });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to accept bid (${res.status}): ${errText}`);
+  }
+  const contentType = res.headers.get('content-type');
+  if (contentType && contentType.includes('application/json')) {
+    return await res.json();
+  }
+  const text = await res.text();
+  return text ? { message: text } : { success: true };
+}
+
+// Decline a Bid - POST /api/v1/bids/{id}/decline
+export async function declineBidApi(token: string | null, apiBaseUrl: string, bidId: string) {
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const url = getApiUrl(`/api/v1/bids/${bidId}/decline`, apiBaseUrl);
+  console.log(`[negotiationService] 🚀 POST /api/v1/bids/${bidId}/decline`);
+  const res = await fetch(url, { method: 'POST', headers });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to decline bid (${res.status}): ${errText}`);
+  }
   const contentType = res.headers.get('content-type');
   if (contentType && contentType.includes('application/json')) {
     return await res.json();

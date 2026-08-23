@@ -31,20 +31,34 @@ export const MyBidsScreen: React.FC = () => {
     try {
       const data = await getMyBids(token, apiBaseUrl);
       if (Array.isArray(data) && data.length > 0) {
-        const mapped = data.map((b: any, idx: number) => ({
-          id: b.id || idx + 100,
-          itemId: b.listingId || b.itemId || idx,
-          item: b.itemName || b.title || b.item || 'Listing Item',
-          seller: b.sellerName || b.seller || 'Seller',
-          price: b.priceDisplay || `₹${b.pricePerUnit || b.priceNum || 0}/kg`,
-          priceNum: Number(b.pricePerUnit || b.priceNum || 0),
-          qty: b.qtyDisplay || `${b.quantityRequested || b.quantity || 100} kg`,
-          status: b.status || 'pending',
-          time: b.time || b.placedAt || 'Just now',
-          placedAt: b.placedAt || b.time || 'Just now',
-          img: b.img || '🐟',
-          exchanges: Number(b.exchanges || 0),
-        }));
+        const mapped = data.map((b: any, idx: number) => {
+          const counterPriceNum = Number(b.counterPricePerUnit || b.counterPriceNum || b.counterPrice || 0);
+          const counterQtyNum = Number(b.counterQuantity || b.counterQtyNum || b.counterQty || 0);
+          const counterTotalNum = Number(b.counterTotalAmount || (counterPriceNum * counterQtyNum)) || 0;
+          const statusStr = String(b.status || 'pending').toLowerCase();
+          const hasCounter = !!(counterPriceNum || b.counterPriceDisplay || statusStr.includes('counter'));
+
+          return {
+            id: b.id || idx + 100,
+            itemId: b.listingId || b.itemId || idx,
+            item: b.itemName || b.title || b.item || 'Listing Item',
+            seller: b.sellerName || b.seller || 'Seller',
+            price: b.priceDisplay || `₹${b.pricePerUnit || b.priceNum || 0}/kg`,
+            priceNum: Number(b.pricePerUnit || b.priceNum || 0),
+            qty: b.qtyDisplay || `${b.quantityRequested || b.quantity || 100} kg`,
+            status: b.status || 'pending',
+            time: b.time || b.placedAt || 'Just now',
+            placedAt: b.placedAt || b.time || 'Just now',
+            img: b.img || '🐟',
+            exchanges: Number(b.exchanges || (hasCounter ? 1 : 0)),
+            counterPrice: b.counterPriceDisplay || (counterPriceNum ? `₹${counterPriceNum}/kg` : undefined),
+            counterPriceNum: counterPriceNum || undefined,
+            counterQty: b.counterQtyDisplay || (counterQtyNum ? `${counterQtyNum} kg` : undefined),
+            counterTotal: b.counterTotalDisplay || (counterTotalNum ? `₹${counterTotalNum.toLocaleString('en-IN')}` : undefined),
+            counterBy: b.counterBy || (statusStr.includes('seller') ? 'Seller' : 'Buyer'),
+            counterNote: b.counterNote || b.note || undefined,
+          };
+        });
         setBidsList(mapped);
       } else {
         setBidsList([...MY_BIDS]);
@@ -112,25 +126,64 @@ export const MyBidsScreen: React.FC = () => {
                   </View>
                 </View>
 
-                {/* Bid summary block */}
-                <View style={styles.bidBlock}>
-                  <View style={styles.bidLabelRow}>
-                    <Text style={styles.bidLabel}>YOUR BID</Text>
-                    {item && <Text style={styles.startingAt}>Starts at {item.price}</Text>}
-                  </View>
-                  <View style={styles.bidPriceRow}>
-                    <Text style={styles.bidPrice}>{bid.price}</Text>
-                    <View style={styles.qtyChip}>
-                      <Icon name="package" size={11} color={T.amber} />
-                      <Text style={styles.qtyChipText}>{bid.qty}</Text>
+                {/* Bid & Counter Offer Summary Block (Side-by-Side) */}
+                {(() => {
+                  const isCountered = bid.status === 'seller_countered' || bid.status === 'buyer_countered' || bid.status === 'countered' || !!bid.counterPrice;
+                  const counterPriceVal = bid.counterPrice || (bid.counterPriceNum ? `₹${bid.counterPriceNum}/kg` : undefined);
+                  const counterQtyVal = bid.counterQty || bid.qty;
+
+                  return (
+                    <View style={[styles.bidBlock, isCountered && styles.bidBlockCountered]}>
+                      <View style={styles.sideBySideRow}>
+                        {/* LEFT: YOUR ORIGINAL BID */}
+                        <View style={styles.origBidSide}>
+                          <Text style={styles.bidLabel}>YOUR BID</Text>
+                          <Text style={[styles.bidPrice, isCountered && styles.strikethroughPrice]}>{bid.price}</Text>
+                          <View style={styles.qtyChip}>
+                            <Icon name="package" size={11} color={isCountered ? T.text3 : T.amber} />
+                            <Text style={[styles.qtyChipText, isCountered && { color: T.text3 }]}>{bid.qty}</Text>
+                          </View>
+                        </View>
+
+                        {/* ARROW DIVIDER */}
+                        {isCountered && (
+                          <View style={styles.sideArrowBox}>
+                            <Icon name="arrowRight" size={12} color={T.amber} />
+                          </View>
+                        )}
+
+                        {/* RIGHT: COUNTER OFFER (BESIDE) */}
+                        {isCountered && (
+                          <View style={styles.counterBidSide}>
+                            <View style={styles.counterSideHeader}>
+                              <Icon name="edit" size={9} color="#fff" />
+                              <Text style={styles.counterSideHeaderText}>
+                                {bid.counterBy ? `${bid.counterBy.toUpperCase()} COUNTER` : 'SELLER COUNTER'}
+                              </Text>
+                            </View>
+                            <Text style={styles.counterSidePriceVal}>
+                              {counterPriceVal || bid.price}
+                            </Text>
+                            <View style={styles.counterQtyChipActive}>
+                              <Icon name="package" size={11} color={T.navy} />
+                              <Text style={styles.counterQtyChipTextActive}>{counterQtyVal}</Text>
+                            </View>
+                          </View>
+                        )}
+                      </View>
+
+                      {bid.counterNote ? (
+                        <Text style={styles.counterSideNoteText}>"{bid.counterNote}"</Text>
+                      ) : null}
+
+                      <Text style={styles.bidMeta}>
+                        Placed {bid.time}{bid.exchanges > 0 && (
+                          <Text style={styles.bidMetaThread}> · {bid.exchanges} {bid.exchanges === 1 ? 'message' : 'messages'}</Text>
+                        )}
+                      </Text>
                     </View>
-                  </View>
-                  <Text style={styles.bidMeta}>
-                    Placed {bid.time}{bid.exchanges > 0 && (
-                      <Text style={styles.bidMetaThread}> · {bid.exchanges} {bid.exchanges === 1 ? 'message' : 'messages'}</Text>
-                    )}
-                  </Text>
-                </View>
+                  );
+                })()}
 
                 <View style={styles.footer}>
                   {item?.status === 'live' && bid.status !== 'accepted' ? (
@@ -186,6 +239,18 @@ const styles = StyleSheet.create({
   locText: { fontSize: 11, color: T.text3, flexShrink: 1 },
 
   bidBlock: { padding: 12, borderRadius: 10, backgroundColor: `${T.amber}08`, borderWidth: 1, borderColor: `${T.amber}25`, gap: 6 },
+  bidBlockCountered: { backgroundColor: `${T.navy}04`, borderColor: `${T.navy}20` },
+  sideBySideRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  origBidSide: { flex: 1, gap: 4 },
+  strikethroughPrice: { textDecorationLine: 'line-through', color: T.text3, fontSize: 16 },
+  sideArrowBox: { width: 22, height: 22, borderRadius: 11, backgroundColor: `${T.amber}18`, alignItems: 'center', justifyContent: 'center' },
+  counterBidSide: { flex: 1.2, padding: 8, borderRadius: 8, backgroundColor: `${T.navy}08`, borderWidth: 1, borderColor: `${T.navy}25`, gap: 4 },
+  counterSideHeader: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: T.navy, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, alignSelf: 'flex-start' },
+  counterSideHeaderText: { fontSize: 8, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
+  counterSidePriceVal: { fontSize: 18, fontWeight: '900', color: T.navy, fontVariant: ['tabular-nums'] },
+  counterQtyChipActive: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: `${T.navy}12`, alignSelf: 'flex-start' },
+  counterQtyChipTextActive: { fontSize: 11, fontWeight: '800', color: T.navy },
+  counterSideNoteText: { fontSize: 11, fontStyle: 'italic', color: T.text2, marginTop: 4, borderTopWidth: 1, borderTopColor: T.hairline, paddingTop: 4 },
   bidLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   bidLabel: { fontSize: 10, fontWeight: '900', color: T.amber, letterSpacing: 0.6 },
   startingAt: { fontSize: 11, color: T.text3, fontWeight: '600' },
@@ -201,10 +266,10 @@ const styles = StyleSheet.create({
   viewRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   viewText: { fontSize: 12, fontWeight: '800', color: T.navy },
 
-  empty: { alignItems: 'center', paddingVertical: 60, paddingHorizontal: 24, gap: 8 },
-  emptyIconWrap: { width: 64, height: 64, borderRadius: 32, backgroundColor: `${T.amber}15`, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: T.text1, textAlign: 'center' },
-  emptySub: { fontSize: 13, color: T.text3, textAlign: 'center', lineHeight: 19 },
-  emptyBtn: { marginTop: 10, height: 44, paddingHorizontal: 24, backgroundColor: T.amber, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  emptyBtnText: { fontSize: 14, fontWeight: '800', color: '#fff' },
+  empty: { alignItems: 'center', paddingVertical: 40, gap: 8 },
+  emptyIconWrap: { width: 56, height: 56, borderRadius: 28, backgroundColor: `${T.amber}15`, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: T.navy },
+  emptySub: { fontSize: 12, color: T.text3, textAlign: 'center', paddingHorizontal: 20 },
+  emptyBtn: { marginTop: 12, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8, backgroundColor: T.navy },
+  emptyBtnText: { fontSize: 13, fontWeight: '800', color: '#fff' },
 });

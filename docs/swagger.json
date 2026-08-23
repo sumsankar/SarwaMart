@@ -3409,6 +3409,14 @@
                         "schema": {
                             "type": "string"
                         }
+                    },
+                    {
+                        "name": "listingId",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
                     }
                 ],
                 "responses": {
