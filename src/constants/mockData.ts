@@ -139,6 +139,7 @@ export const getMyProposalForRequest = (requestId: number) => MY_PROPOSALS.find(
 
 export interface ItemBid {
   id: number;
+  bidId?: string;
   itemId: number;
   buyerName: string;
   anonymizedBuyer?: string;

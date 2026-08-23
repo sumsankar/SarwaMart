@@ -264,7 +264,17 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
   const counterQtyDisplay = raw.counterQtyDisplay || (counterQtyNum > 0 ? `${counterQtyNum.toLocaleString('en-IN')} ${uom}` : (rawCounterQtyVal ? String(rawCounterQtyVal) : undefined));
   const counterTotalDisplay = raw.counterTotalDisplay || (counterTotalNum > 0 ? `₹${counterTotalNum.toLocaleString('en-IN')}` : undefined);
 
-  const anonymizedName = 
+  const rawBidId = 
+    raw.bidId ?? 
+    raw.bidCode ?? 
+    raw.bidNo ?? 
+    raw.bidNumber ?? 
+    raw.id ?? 
+    raw.negotiationId ?? 
+    raw.uuid ?? 
+    undefined;
+
+  const rawAnonymizedBuyer = 
     raw.anonymizedBuyer ?? 
     raw.anonymizedBuyerName ?? 
     raw.buyerAnonymized ?? 
@@ -275,18 +285,22 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     raw.buyerCode ?? 
     undefined;
 
+  const bidIdVal = rawBidId !== undefined && rawBidId !== null ? String(rawBidId) : '';
+  const anonymizedBuyerVal = rawAnonymizedBuyer !== undefined && rawAnonymizedBuyer !== null ? String(rawAnonymizedBuyer) : '';
+
   const buyerNameVal = 
-    anonymizedName || 
+    anonymizedBuyerVal || 
     raw.buyerName || 
     buyer.name || 
     raw.buyerCompanyName || 
-    `Buyer #${shortId(raw.buyerId, idx)}`;
+    (raw.buyerId ? `Buyer #${raw.buyerId}` : `Buyer #${idx + 1001}`);
 
   return {
     id: idx + 1,
+    bidId: bidIdVal || undefined,
     itemId: Number(item?.id) || 0,
     buyerName: buyerNameVal,
-    anonymizedBuyer: anonymizedName || buyerNameVal,
+    anonymizedBuyer: anonymizedBuyerVal || undefined,
     buyerRegion: raw.buyerRegion || buyer.region || raw.region || 'India',
     buyerRating: Number(raw.buyerRating ?? buyer.rating ?? 4.5),
     buyerDeals: Number(raw.buyerDeals ?? buyer.deals ?? 0),
@@ -1166,7 +1180,8 @@ interface BidCardProps {
 
 const BidCard: React.FC<BidCardProps> = ({ bid, startingPriceNum, onView, onAccept, onCounter, onDecline }) => {
   const displayName = bid.anonymizedBuyer || bid.buyerName;
-  const initials = displayName.split(' ').map((w: string) => w[0] || '').join('').slice(0, 2).toUpperCase();
+  const rawBidIdStr = bid.bidId ? String(bid.bidId) : '';
+  const bidIdDisplay = rawBidIdStr ? (rawBidIdStr.startsWith('Bid') || rawBidIdStr.startsWith('#') ? rawBidIdStr : `Bid #${rawBidIdStr}`) : undefined;
   const status = STATUS_COLOR[bid.status];
   const diff = startingPriceNum > 0 ? Math.round(((bid.priceNum - startingPriceNum) / startingPriceNum) * 100) : 0;
   const diffColor = diff > 0 ? T.green : diff < 0 ? T.danger : T.text3;
@@ -1180,7 +1195,10 @@ const BidCard: React.FC<BidCardProps> = ({ bid, startingPriceNum, onView, onAcce
         <View style={styles.bHeader}>
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <View style={styles.bNameRow}>
-              <Text style={styles.bName} numberOfLines={1}>{displayName}</Text>
+              {bidIdDisplay ? <Text style={styles.bName} numberOfLines={1}>{bidIdDisplay}</Text> : null}
+              <Text style={bidIdDisplay ? styles.bMetaInline : styles.bName} numberOfLines={1}>
+                {bidIdDisplay ? `• ${displayName}` : displayName}
+              </Text>
               {bid.buyerVerified && <Text style={styles.bVerified}>✓</Text>}
             </View>
             <View style={styles.bMetaRow}>

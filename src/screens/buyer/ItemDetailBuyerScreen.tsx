@@ -100,8 +100,11 @@ export type ItemBidStatus = 'pending' | 'negotiating' | 'countered' | 'seller_co
 
 interface ListingBid {
   id: string;
+  bidId?: string;
   buyerName: string;
   anonymizedBuyer?: string;
+  sellerName?: string;
+  anonymizedSeller?: string;
   buyerRegion: string;
   buyerRating: number;
   buyerDeals: number;
@@ -295,6 +298,34 @@ const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string):
   const counterQtyDisplay = raw.counterQtyDisplay || (counterQtyNum > 0 ? `${counterQtyNum.toLocaleString('en-IN')} ${uom}` : (rawCounterQtyVal ? String(rawCounterQtyVal) : undefined));
   const counterTotalDisplay = raw.counterTotalDisplay || (counterTotalNum > 0 ? `₹${counterTotalNum.toLocaleString('en-IN')}` : undefined);
 
+  const rawBidId = 
+    raw.bidId ?? 
+    raw.bidCode ?? 
+    raw.bidNo ?? 
+    raw.bidNumber ?? 
+    raw.id ?? 
+    raw.negotiationId ?? 
+    raw.uuid ?? 
+    undefined;
+
+  const bidIdVal = rawBidId !== undefined && rawBidId !== null ? String(rawBidId) : undefined;
+
+  const rawAnonymizedSeller = 
+    raw.anonymizedSeller ?? 
+    raw.anonymizedSellerName ?? 
+    raw.sellerAnonymized ?? 
+    raw.sellerAnonymizedName ?? 
+    raw.anonymizedSellerCode ?? 
+    raw.sellerInfo?.anonymizedSeller ?? 
+    raw.sellerInfo?.anonymizedName ?? 
+    raw.sellerInfo?.anonymized ?? 
+    raw.sellerInfo?.sellerCode ?? 
+    raw.sellerCode ?? 
+    undefined;
+
+  const anonymizedSellerVal = rawAnonymizedSeller !== undefined && rawAnonymizedSeller !== null ? String(rawAnonymizedSeller) : undefined;
+  const sellerNameVal = anonymizedSellerVal || raw.sellerName || raw.sellerInfo?.name || undefined;
+
   const anonymizedName = 
     raw.anonymizedBuyer ?? 
     raw.anonymizedBuyerName ?? 
@@ -317,8 +348,11 @@ const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string):
 
   return {
     id: String(raw.id ?? raw.negotiationId ?? raw.bidId ?? raw.uuid ?? idx),
+    bidId: bidIdVal,
     buyerName: buyerNameVal,
     anonymizedBuyer: anonymizedName || buyerNameVal,
+    sellerName: sellerNameVal,
+    anonymizedSeller: anonymizedSellerVal,
     buyerRegion: raw.buyerRegion || raw.region || 'India',
     buyerRating: Number(raw.buyerRating ?? 4.5),
     buyerDeals: Number(raw.buyerDeals ?? 0),
@@ -1320,14 +1354,14 @@ interface ListingBidCardProps {
 }
 
 const getBidShortId = (bid: any): string => {
-  const rawId = String(bid?.bidId || bid?.id || bid?.uuid || '1001');
-  const cleanId = rawId.replace(/^bid-?/i, '');
-  const prefix = cleanId.slice(0, 6).toUpperCase();
-  return `Bid #${prefix}`;
+  const rawId = String(bid?.bidId || bid?.bidCode || bid?.id || bid?.uuid || '');
+  if (!rawId) return 'Bid';
+  return rawId.startsWith('Bid') || rawId.startsWith('#') ? rawId : `Bid #${rawId}`;
 };
 
 const ListingBidCard: React.FC<ListingBidCardProps> = ({ bid, startingPriceNum, onPress }) => {
   const bidTitle = getBidShortId(bid);
+  const participantName = bid.anonymizedSeller || bid.sellerName || bid.anonymizedBuyer || bid.buyerName;
   const status = STATUS_COLOR[bid.status] || { bg: '#FFF3E0', fg: '#BA7517', label: bid.status };
   const diff = startingPriceNum > 0 ? Math.round(((bid.priceNum - startingPriceNum) / startingPriceNum) * 100) : 0;
   const diffColor = diff > 0 ? T.green : diff < 0 ? T.danger : T.text3;
@@ -1337,12 +1371,12 @@ const ListingBidCard: React.FC<ListingBidCardProps> = ({ bid, startingPriceNum, 
     <TouchableOpacity style={styles.bCard} activeOpacity={0.85} onPress={onPress}>
       <View style={styles.bAccent} />
       <View style={styles.bBody}>
-        {/* Bid Header: Bid #ID (first 6 chars) + Bid Status */}
+        {/* Bid Header: Bid #ID + Participant (Seller/Buyer anonymized) + Status */}
         <View style={styles.bHeader}>
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <View style={styles.bNameRow}>
               <Text style={styles.bName} numberOfLines={1}>{bidTitle}</Text>
-              <Text style={styles.bMetaInline}>• {bid.anonymizedBuyer || bid.buyerName}</Text>
+              {participantName ? <Text style={styles.bMetaInline}>• {participantName}</Text> : null}
             </View>
             <View style={styles.bMetaRow}>
               <Icon name="clock" size={10} color={T.text3} />
