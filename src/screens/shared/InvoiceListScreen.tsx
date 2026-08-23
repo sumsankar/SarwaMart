@@ -349,7 +349,7 @@ export const InvoiceListScreen: React.FC = () => {
     const sourceText = getSourceLabel(inv, role);
 
     return (
-      <TouchableOpacity onPress={() => nav.navigate('InvoiceDetail')} style={styles.card} activeOpacity={0.88}>
+      <TouchableOpacity onPress={() => nav.navigate('InvoiceDetail', { invoiceId: inv.raw?.id || inv.id, invoice: inv })} style={styles.card} activeOpacity={0.88}>
         <View style={[styles.accent, { backgroundColor: stripColor }]} />
         <View style={styles.cardBody}>
 

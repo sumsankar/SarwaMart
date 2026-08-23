@@ -85,7 +85,7 @@ export type RootStackParams = {
   ItemsForBidList: undefined;
   MyRequestDetail: undefined;
   InvoiceList: undefined;
-  InvoiceDetail: undefined;
+  InvoiceDetail: { invoiceId?: string; invoice?: any } | undefined;
   Notifications: undefined;
   Profile: undefined;
   Language: undefined;
