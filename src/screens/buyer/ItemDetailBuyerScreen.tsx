@@ -47,6 +47,17 @@ const formatUom = (uomStr?: string): string => {
   return s || 'kg';
 };
 
+const formatUomLong = (uomStr?: string): string => {
+  if (!uomStr) return 'Kilograms (kg)';
+  const u = String(uomStr).toLowerCase().trim();
+  if (u.includes('kg') || u.includes('kilo')) return 'Kilograms (kg)';
+  if (u.includes('ton') || u.includes('mt')) return 'Metric Tons (MT)';
+  if (u.includes('quintal') || u.includes('qtl')) return 'Quintals (qtl)';
+  if (u.includes('box') || u.includes('crate')) return 'Boxes / Crates';
+  if (u.includes('piece') || u.includes('pc')) return 'Pieces (pcs)';
+  return uomStr;
+};
+
 const getItemImageUri = (item: any): string | null => {
   if (!item) return null;
 
@@ -536,14 +547,55 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     fetchNegotiations();
   };
 
-  const handleAcceptBid = async (bid: any) => {
+  // Accept Confirmation Modal State
+  const [showAcceptModal, setShowAcceptModal] = useState(false);
+  const [targetBidForAccept, setTargetBidForAccept] = useState<any>(null);
+  const [targetOfferForAccept, setTargetOfferForAccept] = useState<any>(null);
+
+  const getAcceptSummary = (bid: any, offerMsg?: any) => {
+    const rawUom = item?.uom || item?.unit || 'kg';
+    const longUom = formatUomLong(rawUom);
+
+    const priceValRaw = offerMsg?.price || bid?.counterPrice || bid?.price || '0';
+    const qtyValRaw = offerMsg?.qty || bid?.counterQty || bid?.qty || '0';
+    const totalValRaw = offerMsg?.total || bid?.counterTotal || bid?.totalAmount || '0';
+
+    const pNum = parseFloat(String(priceValRaw).replace(/[^0-9.]/g, ''));
+    const qNum = parseFloat(String(qtyValRaw).replace(/[^0-9.]/g, ''));
+    const tNum = parseFloat(String(totalValRaw).replace(/[^0-9.]/g, '')) || (pNum * qNum);
+
+    const priceText = !isNaN(pNum) && pNum > 0 ? `₹${pNum.toLocaleString('en-IN')} / ${longUom}` : String(priceValRaw);
+    const qtyText = !isNaN(qNum) && qNum > 0 ? `${qNum.toLocaleString('en-IN')} ${longUom}` : String(qtyValRaw);
+    const totalText = !isNaN(tNum) && tNum > 0 ? `₹${tNum.toLocaleString('en-IN')}` : String(totalValRaw);
+
+    return {
+      price: priceText,
+      qty: qtyText,
+      total: totalText,
+    };
+  };
+
+  const openAcceptConfirmModal = (bid: any, offerMsg?: any) => {
+    setTargetBidForAccept(bid);
+    setTargetOfferForAccept(offerMsg);
+    setShowAcceptModal(true);
+  };
+
+  const confirmAcceptDeal = async () => {
+    setShowAcceptModal(false);
+    const bidToAccept = targetBidForAccept || selectedBidForModal;
+    await executeAcceptBid(bidToAccept, targetOfferForAccept);
+  };
+
+  const executeAcceptBid = async (bid: any, offerMsg?: any) => {
     try {
-      const bidId = bid?.id || selectedBidForModal?.id;
-      if (bidId) {
-        await acceptBidApi(token, apiBaseUrl, String(bidId));
+      const rawIdCandidate = bid?.bidId || bid?.realId || bid?.raw?.id || bid?.raw?.bidId || bid?.id || selectedBidForModal?.id;
+      const cleanBidId = String(rawIdCandidate || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+      if (cleanBidId) {
+        await acceptBidApi(token, apiBaseUrl, cleanBidId);
       } else {
         const threadId = bid?.threadId || 'thread-1004';
-        const msgId = bid?.id || 'msg-01';
+        const msgId = offerMsg?.id || bid?.id || 'msg-01';
         await apiAcceptOffer(token, apiBaseUrl, threadId, msgId);
       }
     } catch (err: any) {
@@ -554,10 +606,10 @@ export const ItemDetailBuyerScreen: React.FC = () => {
       setSelectedBidForModal((prev: any) => ({ ...prev, status: 'accepted' }));
       setModalMessages((prev: any[]) => [
         ...prev,
-        { id: String(Date.now()), type: 'system', text: 'Offer accepted! Deal finalized.' },
+        { id: String(Date.now()), type: 'system', text: 'Deal accepted! Offer finalized.' },
       ]);
     }
-    showToast('Bid offer accepted successfully', 'success');
+    showToast('Deal accepted successfully', 'success');
     fetchNegotiations();
   };
 
@@ -1284,7 +1336,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                           {isSellerSender ? (
                             <>
                               <TouchableOpacity 
-                                onPress={() => handleAcceptBid(selectedBidForModal)} 
+                                onPress={() => openAcceptConfirmModal(selectedBidForModal, m)} 
                                 style={[styles.actionBtn, styles.approveBtn]} 
                                 activeOpacity={0.85}
                                 accessibilityLabel="Approve"
@@ -1352,7 +1404,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
 
       {/* Counter Offer Modal */}
       <Modal visible={showCounterModal} transparent animationType="fade" onRequestClose={() => setShowCounterModal(false)}>
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowCounterModal(false)}>
+        <TouchableOpacity style={styles.centerModalOverlay} activeOpacity={1} onPress={() => setShowCounterModal(false)}>
           <View style={styles.counterBox} onStartShouldSetResponder={() => true}>
             <View style={styles.counterHeader}>
               <Text style={styles.counterTitle}>Submit Counter Offer</Text>
@@ -1396,6 +1448,56 @@ export const ItemDetailBuyerScreen: React.FC = () => {
               <TouchableOpacity onPress={submitCounterOffer} style={styles.submitCounterBtn}>
                 <Icon name="repeat" size={14} color="#fff" />
                 <Text style={styles.submitCounterBtnText}>Submit Counter</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Accept Deal Confirmation Modal */}
+      <Modal visible={showAcceptModal} transparent animationType="fade" onRequestClose={() => setShowAcceptModal(false)}>
+        <TouchableOpacity style={styles.centerModalOverlay} activeOpacity={1} onPress={() => setShowAcceptModal(false)}>
+          <View style={styles.acceptConfirmBox} onStartShouldSetResponder={() => true}>
+            <View style={styles.acceptConfirmHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: `${T.green}15`, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="checkCircle" size={18} color={T.green} />
+                </View>
+                <Text style={styles.acceptConfirmTitle} numberOfLines={2}>
+                  Accept offer from {targetBidForAccept?.anonymizedSeller || targetBidForAccept?.sellerName || 'Seller'}?
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowAcceptModal(false)}><Icon name="x" size={18} color={T.text2} /></TouchableOpacity>
+            </View>
+
+            {(() => {
+              const summary = getAcceptSummary(targetBidForAccept || selectedBidForModal, targetOfferForAccept);
+
+              return (
+                <View style={styles.acceptConfirmDetailsCard}>
+                  <View style={styles.acceptDetailRow}>
+                    <Text style={styles.acceptDetailLabel}>Price:</Text>
+                    <Text style={styles.acceptDetailValue}>{summary.price}</Text>
+                  </View>
+                  <View style={styles.acceptDetailRow}>
+                    <Text style={styles.acceptDetailLabel}>Quantity:</Text>
+                    <Text style={styles.acceptDetailValue}>{summary.qty}</Text>
+                  </View>
+                  <View style={[styles.acceptDetailRow, { borderBottomWidth: 0, paddingTop: 6 }]}>
+                    <Text style={[styles.acceptDetailLabel, { fontWeight: '700', color: T.text1 }]}>Total:</Text>
+                    <Text style={[styles.acceptDetailValue, { fontSize: 16, fontWeight: '800', color: T.green }]}>{summary.total}</Text>
+                  </View>
+                </View>
+              );
+            })()}
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+              <TouchableOpacity onPress={() => setShowAcceptModal(false)} style={styles.cancelBtn}>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={confirmAcceptDeal} style={styles.confirmAcceptBtn}>
+                <Icon name="check" size={14} color="#fff" />
+                <Text style={styles.confirmAcceptBtnText}>Confirm Accept</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1678,6 +1780,7 @@ const styles = StyleSheet.create({
 
   // Modal Popup Styles
   modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'flex-end' },
+  centerModalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'center', alignItems: 'center' },
   modalBackdrop: { flex: 1 },
   modalSheet: { backgroundColor: T.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '80%', paddingHorizontal: 16, paddingTop: 16, paddingBottom: Platform.OS === 'ios' ? 28 : 16 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: T.hairline },
@@ -1749,4 +1852,15 @@ const styles = StyleSheet.create({
   counterInlineBadgeText: { fontSize: 8, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
   counterSidePrice: { fontSize: 15, fontWeight: '900', color: T.navy },
   counterSideQty: { fontSize: 11, fontWeight: '800', color: T.text1 },
+
+  // Accept Confirmation Modal Styles
+  acceptConfirmBox: { backgroundColor: T.card, borderRadius: 16, padding: 18, width: 340, alignSelf: 'center' },
+  acceptConfirmHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: T.hairline },
+  acceptConfirmTitle: { fontSize: 14, fontWeight: '800', color: T.text1 },
+  acceptConfirmDetailsCard: { backgroundColor: T.bg, borderRadius: 10, padding: 12, marginVertical: 12, borderWidth: 1, borderColor: T.hairline, gap: 8 },
+  acceptDetailRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: `${T.hairline}80` },
+  acceptDetailLabel: { fontSize: 12, color: T.text2, fontWeight: '600' },
+  acceptDetailValue: { fontSize: 12, color: T.text1, fontWeight: '700' },
+  confirmAcceptBtn: { flex: 1.5, height: 38, borderRadius: 8, backgroundColor: T.green, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  confirmAcceptBtnText: { fontSize: 12, fontWeight: '800', color: '#fff' },
 });
