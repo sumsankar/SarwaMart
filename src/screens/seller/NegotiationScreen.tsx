@@ -218,21 +218,17 @@ export const NegotiationScreen: React.FC = () => {
                         </View>
                       ) : (
                         <View style={styles.offerActionsRow}>
-                          <TouchableOpacity style={[styles.actionBtn, styles.approveBtn]} onPress={() => setShowConfirm(true)}>
-                            <Icon name="checkCircle" size={13} color="#fff" />
-                            <Text style={styles.actionBtnText}>Approve</Text>
+                          <TouchableOpacity style={[styles.actionBtn, styles.approveBtn]} onPress={() => setShowConfirm(true)} accessibilityLabel="Approve">
+                            <Icon name="thumbsUp" size={16} color="#fff" />
                           </TouchableOpacity>
-                          <TouchableOpacity style={[styles.actionBtn, styles.counterBtn]} onPress={() => setShowCounterModal(true)}>
-                            <Icon name="edit" size={13} color="#fff" />
-                            <Text style={styles.actionBtnText}>Counter</Text>
+                          <TouchableOpacity style={[styles.actionBtn, styles.counterBtn]} onPress={() => setShowCounterModal(true)} accessibilityLabel="Counter">
+                            <Icon name="edit" size={16} color="#fff" />
                           </TouchableOpacity>
-                          <TouchableOpacity style={[styles.actionBtn, styles.rejectBtn]} onPress={() => handleRejectOffer(m.id || 'msg-02')}>
-                            <Icon name="xCircle" size={13} color="#fff" />
-                            <Text style={styles.actionBtnText}>Reject</Text>
+                          <TouchableOpacity style={[styles.actionBtn, styles.rejectBtn]} onPress={() => handleRejectOffer(m.id || 'msg-02')} accessibilityLabel="Reject">
+                            <Icon name="thumbsDown" size={16} color="#fff" />
                           </TouchableOpacity>
-                          <TouchableOpacity style={[styles.actionBtn, styles.negotiateBtn]} onPress={() => showToast('Type message below to negotiate', 'info')}>
-                            <Icon name="msgCircle" size={13} color={T.navy} />
-                            <Text style={styles.negotiateBtnText}>Message</Text>
+                          <TouchableOpacity style={[styles.actionBtn, styles.negotiateBtn]} onPress={() => showToast('Type message below to negotiate', 'info')} accessibilityLabel="Message">
+                            <Icon name="msgCircle" size={16} color={T.navy} />
                           </TouchableOpacity>
                         </View>
                       )

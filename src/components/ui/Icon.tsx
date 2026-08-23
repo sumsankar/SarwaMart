@@ -17,6 +17,7 @@ const ICON_MAP: Record<string, FeatherName> = {
   globe: 'globe', info: 'info', download: 'download', more: 'more-horizontal',
   trash: 'trash-2', alert: 'alert-triangle', refresh: 'refresh-cw',
   basket: 'shopping-bag', sliders: 'sliders', checkSquare: 'check-square',
+  thumbsUp: 'thumbs-up', thumbsDown: 'thumbs-down', repeat: 'repeat',
 };
 
 interface Props {
