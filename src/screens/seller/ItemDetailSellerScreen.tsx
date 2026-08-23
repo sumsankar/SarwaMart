@@ -288,6 +288,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
   const [showBidModal, setShowBidModal] = useState(false);
   const [modalMessages, setModalMessages] = useState<any[]>([]);
   const [modalReply, setModalReply] = useState('');
+  const [latestSenderSide, setLatestSenderSide] = useState<string | null>(null);
 
   const openBidMessagesModal = async (bid: any) => {
     if (!bid) return;
@@ -314,6 +315,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
 
     setSelectedBidForModal(normalizedBid);
     setModalReply('');
+    setLatestSenderSide(null);
     setShowBidModal(true);
 
     let msgs: any[] = [
@@ -359,10 +361,14 @@ export const ItemDetailSellerScreen: React.FC = () => {
       const rawItems = extractNegotiationList(threadMsgsRaw);
 
       if (rawItems.length > 0) {
+        const lastMsg = rawItems[rawItems.length - 1];
+        const sSide = String(lastMsg?.senderSide ?? lastMsg?.senderRole ?? lastMsg?.role ?? lastMsg?.from ?? '').toLowerCase();
+        setLatestSenderSide(sSide);
+
         msgs = rawItems.map((item: any, idx: number) => {
           const itemType = String(item.type || item.actionType || item.messageType || '').toLowerCase();
-          const senderRoleRaw = String(item.senderRole || item.role || item.from || (itemType.includes('seller') ? 'seller' : 'buyer')).toLowerCase();
-          const isSellerRole = senderRoleRaw.includes('seller');
+          const senderRoleRaw = String(item.senderSide ?? item.senderRole ?? item.role ?? item.from ?? (itemType.includes('seller') ? 'seller' : 'buyer')).toLowerCase();
+          const isSellerRole = senderRoleRaw.includes('seller') || senderRoleRaw === '2';
           const roleLabel = isSellerRole ? 'Seller' : 'Buyer';
 
           const itemPriceNum = safeParseNumber(item.pricePerUnit ?? item.priceNum ?? item.price ?? item.counterPricePerUnit ?? 0);
@@ -409,62 +415,6 @@ export const ItemDetailSellerScreen: React.FC = () => {
       }
     } catch (err: any) {
       console.warn('[ItemDetailSellerScreen] getThreadMessages note:', err?.message || err);
-      try {
-        const historyRaw = await getBidHistory(token, apiBaseUrl, String(bid.id));
-        const historyItems = extractNegotiationList(historyRaw);
-
-        if (historyItems.length > 0) {
-          msgs = historyItems.map((item: any, idx: number) => {
-            const itemType = String(item.type || item.actionType || '').toLowerCase();
-            const senderRoleRaw = String(item.senderRole || item.role || item.from || (itemType.includes('seller') ? 'seller' : 'buyer')).toLowerCase();
-            const isSellerRole = senderRoleRaw.includes('seller');
-            const roleLabel = isSellerRole ? 'Seller' : 'Buyer';
-
-            const itemPriceNum = safeParseNumber(item.pricePerUnit ?? item.priceNum ?? item.price ?? item.counterPricePerUnit ?? 0);
-            const itemQtyNum = safeParseNumber(item.quantity ?? item.quantityRequested ?? item.qty ?? item.counterQuantity ?? 0);
-            const itemTotalNum = safeParseNumber(item.totalAmount ?? (itemPriceNum * itemQtyNum));
-            const uom = formatUom(selectedItem?.uom || selectedItem?.unit || 'kg');
-
-            if (itemType.includes('counter') || itemType.includes('offer') || itemType.includes('bid') || itemPriceNum > 0) {
-              const pStr = itemPriceNum > 0 ? `₹${itemPriceNum.toLocaleString('en-IN')}/${uom}` : (item.priceDisplay || bid.price);
-              const qStr = itemQtyNum > 0 ? `${itemQtyNum.toLocaleString('en-IN')} ${uom}` : (item.qtyDisplay || bid.qty);
-              const tStr = itemTotalNum > 0 ? `₹${itemTotalNum.toLocaleString('en-IN')}` : bid.totalAmount;
-              const noteText = item.note || item.message || item.text || item.comment || '';
-
-              return {
-                id: String(item.id || idx),
-                type: 'offer',
-                title: itemType.includes('counter') ? `${roleLabel} Counter Offer` : `${roleLabel} Offer`,
-                price: pStr,
-                qty: qStr,
-                total: tStr,
-                time: item.timestamp || item.createdOn || item.createdAt || item.time || 'Just now',
-                senderRole: isSellerRole ? 'seller' : 'buyer',
-                note: noteText,
-              };
-            }
-
-            if (itemType.includes('accept') || itemType.includes('decline') || itemType.includes('reject') || itemType === 'system') {
-              return {
-                id: String(item.id || idx),
-                type: 'system',
-                text: item.text || item.message || item.note || `Bid ${itemType}`,
-                time: item.timestamp || item.createdOn || item.createdAt || 'Just now',
-              };
-            }
-
-            return {
-              id: String(item.id || idx),
-              type: 'bubble',
-              from: isSellerRole ? 'seller' : 'buyer',
-              text: item.text || item.message || item.body || item.note || 'Message received',
-              time: item.timestamp || item.createdOn || item.createdAt || 'Just now',
-            };
-          });
-        }
-      } catch (hErr) {
-        console.warn('[ItemDetailSellerScreen] getBidHistory fallback note:', hErr);
-      }
     }
 
     setModalMessages(msgs);
@@ -1031,33 +981,36 @@ export const ItemDetailSellerScreen: React.FC = () => {
 
             {/* Actions Toolbar in Modal */}
             {selectedBidForModal && (() => {
-              const perms = getBidActionPermissions(selectedBidForModal, '', 'Seller');
+              const lastSender = String(latestSenderSide || '').toLowerCase();
+              const isFromBuyer = lastSender.includes('buyer') || lastSender === '1' || (!lastSender && (selectedBidForModal.status === 'pending' || selectedBidForModal.status === 'buyer_countered'));
+
+              if (isFromBuyer) {
+                return (
+                  <View style={styles.modalActionsToolbar}>
+                    <TouchableOpacity onPress={() => handleAcceptBid(selectedBidForModal)} style={[styles.actionBtn, styles.approveBtn]} activeOpacity={0.85}>
+                      <Icon name="checkCircle" size={13} color="#fff" />
+                      <Text style={styles.actionBtnText}>Approve</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity onPress={() => openCounterModal(selectedBidForModal)} style={[styles.actionBtn, styles.counterBtn]} activeOpacity={0.85}>
+                      <Icon name="edit" size={13} color="#fff" />
+                      <Text style={styles.actionBtnText}>Counter</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity onPress={() => handleRejectBid(selectedBidForModal)} style={[styles.actionBtn, styles.rejectBtn]} activeOpacity={0.85}>
+                      <Icon name="xCircle" size={13} color="#fff" />
+                      <Text style={styles.actionBtnText}>Reject</Text>
+                    </TouchableOpacity>
+                  </View>
+                );
+              }
 
               return (
                 <View style={styles.modalActionsToolbar}>
-                  {perms.canAccept && (
-                    <TouchableOpacity onPress={() => handleAcceptBid(selectedBidForModal)} style={[styles.actionBtn, styles.approveBtn]} activeOpacity={0.85}>
-                      <Icon name="checkCircle" size={13} color="#fff" />
-                      <Text style={styles.actionBtnText}>Accept</Text>
-                    </TouchableOpacity>
-                  )}
-                  {perms.canCounter && (
-                    <TouchableOpacity onPress={() => openCounterModal(selectedBidForModal)} style={[styles.actionBtn, styles.counterBtn]} activeOpacity={0.85}>
-                      <Icon name="edit" size={13} color="#fff" />
-                      <Text style={styles.actionBtnText}>{perms.counterButtonText}</Text>
-                    </TouchableOpacity>
-                  )}
-                  {perms.canReject && (
-                    <TouchableOpacity onPress={() => handleRejectBid(selectedBidForModal)} style={[styles.actionBtn, styles.rejectBtn]} activeOpacity={0.85}>
-                      <Icon name="xCircle" size={13} color="#fff" />
-                      <Text style={styles.actionBtnText}>Decline</Text>
-                    </TouchableOpacity>
-                  )}
-                  {!perms.canAccept && !perms.canCounter && !perms.canReject && (
-                    <View style={{ flex: 1.5, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6, backgroundColor: `${T.amber}15`, alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: T.amber }}>{perms.statusMessage}</Text>
-                    </View>
-                  )}
+                  <TouchableOpacity onPress={() => openCounterModal(selectedBidForModal)} style={[styles.actionBtn, styles.counterBtn, { flex: 1 }]} activeOpacity={0.85}>
+                    <Icon name="edit" size={13} color="#fff" />
+                    <Text style={styles.actionBtnText}>Counter Again</Text>
+                  </TouchableOpacity>
                 </View>
               );
             })()}
