@@ -575,21 +575,33 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     }
 
     try {
-      let threadId = bid.threadId || bid.thread_id || bid.negotiationThreadId || bid.id;
+      const candidateId = bid.threadId || bid.thread_id || bid.negotiationThreadId || bid.realId || bid.raw?.threadId || bid.raw?.id || bid.raw?.bidId || bid.bidId || bid.id;
+      let threadId = String(candidateId || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+      if (!threadId || threadId.startsWith('Bid') || threadId === 'undefined') {
+        threadId = String(bid.realId || bid.raw?.id || bid.raw?.bidId || bid.id || '');
+      }
 
-      if (!bid.threadId && !bid.thread_id && bid.id) {
+      let threadMsgsRaw: any = null;
+
+      try {
+        console.log(`[ItemDetailBuyerScreen] 🚀 Calling GET /api/v1/negotiation/thread/${threadId}/messages?page=1&pageSize=100`);
+        threadMsgsRaw = await getThreadMessages(token, apiBaseUrl, String(threadId), 1, 100);
+      } catch (err1) {
+        console.log('[ItemDetailBuyerScreen] Direct getThreadMessages note:', err1);
         try {
-          const threadRes = await getNegotiationThread(token, apiBaseUrl, 1, String(bid.id));
-          if (threadRes?.id || threadRes?.threadId) {
-            threadId = threadRes.id || threadRes.threadId;
+          const lookupId = String(bid.realId || bid.raw?.id || bid.raw?.bidId || bid.id || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+          const threadRes = await getNegotiationThread(token, apiBaseUrl, 1, lookupId);
+          const altId = threadRes?.id || threadRes?.threadId || threadRes?.negotiationThreadId;
+          if (altId) {
+            threadId = String(altId);
+            console.log(`[ItemDetailBuyerScreen] 🚀 Calling GET /api/v1/negotiation/thread/${threadId}/messages?page=1&pageSize=100 (resolved)`);
+            threadMsgsRaw = await getThreadMessages(token, apiBaseUrl, String(threadId), 1, 100);
           }
-        } catch (tErr) {
-          console.log('[ItemDetailBuyerScreen] getNegotiationThread note:', tErr);
+        } catch (err2) {
+          console.warn('[ItemDetailBuyerScreen] getNegotiationThread fallback note:', err2);
         }
       }
 
-      console.log(`[ItemDetailBuyerScreen] 🚀 Calling GET /api/v1/negotiation/thread/${threadId}/messages?page=1&pageSize=100`);
-      const threadMsgsRaw = await getThreadMessages(token, apiBaseUrl, String(threadId), 1, 100);
       console.log(`[ItemDetailBuyerScreen] 📥 Response from GET thread messages:`, JSON.stringify(threadMsgsRaw, null, 2));
 
       const rawItems = extractNegotiationList(threadMsgsRaw);
