@@ -589,17 +589,26 @@ export const ItemDetailBuyerScreen: React.FC = () => {
 
   const executeAcceptBid = async (bid: any, offerMsg?: any) => {
     try {
-      const rawIdCandidate = bid?.bidId || bid?.realId || bid?.raw?.id || bid?.raw?.bidId || bid?.id || selectedBidForModal?.id;
-      const cleanBidId = String(rawIdCandidate || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
-      if (cleanBidId) {
-        await acceptBidApi(token, apiBaseUrl, cleanBidId);
+      const cleanThreadId = String(bid?.threadId || bid?.raw?.threadId || bid?.raw?.thread_id || bid?.bidId || bid?.realId || bid?.raw?.id || selectedBidForModal?.threadId || selectedBidForModal?.id || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+      const cleanOfferId = String(offerMsg?.id || bid?.raw?.lastOfferMessageId || bid?.raw?.messageId || bid?.bidId || bid?.realId || bid?.raw?.id || bid?.id || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+
+      if (cleanThreadId && cleanOfferId && !cleanOfferId.startsWith('msg-') && cleanOfferId !== 'undefined') {
+        console.log(`[ItemDetailBuyerScreen] Executing PUT /api/v1/negotiation/thread/${cleanThreadId}/offer/${cleanOfferId}/accept`);
+        await apiAcceptOffer(token, apiBaseUrl, cleanThreadId, cleanOfferId);
       } else {
-        const threadId = bid?.threadId || 'thread-1004';
-        const msgId = offerMsg?.id || bid?.id || 'msg-01';
-        await apiAcceptOffer(token, apiBaseUrl, threadId, msgId);
+        const rawIdCandidate = bid?.bidId || bid?.realId || bid?.raw?.id || bid?.raw?.bidId || bid?.id || selectedBidForModal?.id;
+        const cleanBidId = String(rawIdCandidate || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+        await acceptBidApi(token, apiBaseUrl, cleanBidId);
       }
     } catch (err: any) {
-      console.warn('[ItemDetailBuyerScreen] acceptBidApi note:', err.message);
+      console.warn('[ItemDetailBuyerScreen] accept offer error, trying fallback:', err.message);
+      try {
+        const rawIdCandidate = bid?.bidId || bid?.realId || bid?.raw?.id || bid?.raw?.bidId || bid?.id || selectedBidForModal?.id;
+        const cleanBidId = String(rawIdCandidate || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+        await acceptBidApi(token, apiBaseUrl, cleanBidId);
+      } catch (fallbackErr: any) {
+        console.error('[ItemDetailBuyerScreen] accept bid fallback error:', fallbackErr.message);
+      }
     }
 
     if (selectedBidForModal) {
@@ -613,28 +622,38 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     fetchNegotiations();
   };
 
-  const handleRejectBid = async (bid: any) => {
+  const handleRejectBid = async (bid: any, offerMsg?: any) => {
     try {
-      const bidId = bid?.id || selectedBidForModal?.id;
-      if (bidId) {
-        await declineBidApi(token, apiBaseUrl, String(bidId));
+      const cleanThreadId = String(bid?.threadId || bid?.raw?.threadId || bid?.raw?.thread_id || bid?.bidId || bid?.realId || bid?.raw?.id || selectedBidForModal?.threadId || selectedBidForModal?.id || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+      const cleanOfferId = String(offerMsg?.id || bid?.raw?.lastOfferMessageId || bid?.raw?.messageId || bid?.bidId || bid?.realId || bid?.raw?.id || bid?.id || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+
+      if (cleanThreadId && cleanOfferId && !cleanOfferId.startsWith('msg-') && cleanOfferId !== 'undefined') {
+        console.log(`[ItemDetailBuyerScreen] Executing PUT /api/v1/negotiation/thread/${cleanThreadId}/offer/${cleanOfferId}/reject`);
+        await apiRejectOffer(token, apiBaseUrl, cleanThreadId, cleanOfferId);
       } else {
-        const threadId = bid?.threadId || 'thread-1004';
-        const msgId = bid?.id || 'msg-01';
-        await apiRejectOffer(token, apiBaseUrl, threadId, msgId);
+        const rawIdCandidate = bid?.bidId || bid?.realId || bid?.raw?.id || bid?.raw?.bidId || bid?.id || selectedBidForModal?.id;
+        const cleanBidId = String(rawIdCandidate || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+        await declineBidApi(token, apiBaseUrl, cleanBidId);
       }
     } catch (err: any) {
-      console.warn('[ItemDetailBuyerScreen] declineBidApi note:', err.message);
+      console.warn('[ItemDetailBuyerScreen] reject offer error, trying fallback:', err.message);
+      try {
+        const rawIdCandidate = bid?.bidId || bid?.realId || bid?.raw?.id || bid?.raw?.bidId || bid?.id || selectedBidForModal?.id;
+        const cleanBidId = String(rawIdCandidate || '').replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+        await declineBidApi(token, apiBaseUrl, cleanBidId);
+      } catch (fallbackErr: any) {
+        console.error('[ItemDetailBuyerScreen] reject bid fallback error:', fallbackErr.message);
+      }
     }
 
     if (selectedBidForModal) {
       setSelectedBidForModal((prev: any) => ({ ...prev, status: 'declined' }));
       setModalMessages((prev: any[]) => [
         ...prev,
-        { id: String(Date.now()), type: 'system', text: 'Deal rejected' },
+        { id: String(Date.now()), type: 'system', text: 'Offer rejected' },
       ]);
     }
-    showToast('Bid deal rejected', 'info');
+    showToast('Offer rejected', 'info');
     fetchNegotiations();
   };
 
@@ -1330,45 +1349,70 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                         </Text>
                       ) : null}
 
-                      {/* Inline Actions ONLY for isLatestOffer */}
-                      {showActions && (
-                        <View style={{ flexDirection: 'row', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.06)' }}>
-                          {isSellerSender ? (
-                            <>
-                              <TouchableOpacity 
-                                onPress={() => openAcceptConfirmModal(selectedBidForModal, m)} 
-                                style={[styles.actionBtn, styles.approveBtn]} 
-                                activeOpacity={0.85}
-                                accessibilityLabel="Approve"
-                              >
-                                <Icon name="thumbsUp" size={16} color="#fff" />
-                              </TouchableOpacity>
+                      {/* Inline Actions ONLY for isLatestOffer when deal is active */}
+                      {(() => {
+                        const isAccepted = selectedBidForModal?.status === 'accepted' || m.status === 'accepted';
+                        const isDeclined = selectedBidForModal?.status === 'declined' || m.status === 'declined';
 
-                              <TouchableOpacity 
-                                onPress={() => openCounterModal(selectedBidForModal)} 
-                                style={[styles.actionBtn, styles.counterBtn]} 
-                                activeOpacity={0.85}
-                                accessibilityLabel="Counter"
-                              >
-                                <Icon name="repeat" size={16} color="#fff" />
-                              </TouchableOpacity>
-
-                              <TouchableOpacity 
-                                onPress={() => handleRejectBid(selectedBidForModal)} 
-                                style={[styles.actionBtn, styles.rejectBtn]} 
-                                activeOpacity={0.85}
-                                accessibilityLabel="Reject"
-                              >
-                                <Icon name="thumbsDown" size={16} color="#fff" />
-                              </TouchableOpacity>
-                            </>
-                          ) : (
-                            <View style={{ flex: 1, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: `${T.navy}15`, borderRadius: 6, alignItems: 'center' }}>
-                              <Text style={{ fontSize: 11, fontWeight: '600', color: T.navy }}>Awaiting Seller Response...</Text>
+                        if (isAccepted) {
+                          return (
+                            <View style={{ flex: 1, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#E6F4EC', borderRadius: 8, alignItems: 'center', marginTop: 8 }}>
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#2D7A35' }}>✓ Accepted - Deal Finalized</Text>
                             </View>
-                          )}
-                        </View>
-                      )}
+                          );
+                        }
+
+                        if (isDeclined) {
+                          return (
+                            <View style={{ flex: 1, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#FDECEA', borderRadius: 8, alignItems: 'center', marginTop: 8 }}>
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#A32D2D' }}>✕ Offer Declined</Text>
+                            </View>
+                          );
+                        }
+
+                        if (showActions) {
+                          return (
+                            <View style={{ flexDirection: 'row', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.06)' }}>
+                              {isSellerSender ? (
+                                <>
+                                  <TouchableOpacity 
+                                    onPress={() => openAcceptConfirmModal(selectedBidForModal, m)} 
+                                    style={[styles.actionBtn, styles.approveBtn]} 
+                                    activeOpacity={0.85}
+                                    accessibilityLabel="Approve"
+                                  >
+                                    <Icon name="thumbsUp" size={16} color="#fff" />
+                                  </TouchableOpacity>
+
+                                  <TouchableOpacity 
+                                    onPress={() => openCounterModal(selectedBidForModal)} 
+                                    style={[styles.actionBtn, styles.counterBtn]} 
+                                    activeOpacity={0.85}
+                                    accessibilityLabel="Counter"
+                                  >
+                                    <Icon name="repeat" size={16} color="#fff" />
+                                  </TouchableOpacity>
+
+                                  <TouchableOpacity 
+                                    onPress={() => handleRejectBid(selectedBidForModal)} 
+                                    style={[styles.actionBtn, styles.rejectBtn]} 
+                                    activeOpacity={0.85}
+                                    accessibilityLabel="Reject"
+                                  >
+                                    <Icon name="thumbsDown" size={16} color="#fff" />
+                                  </TouchableOpacity>
+                                </>
+                              ) : (
+                                <View style={{ flex: 1, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: `${T.navy}15`, borderRadius: 6, alignItems: 'center' }}>
+                                  <Text style={{ fontSize: 11, fontWeight: '600', color: T.navy }}>Awaiting Seller Response...</Text>
+                                </View>
+                              )}
+                            </View>
+                          );
+                        }
+
+                        return null;
+                      })()}
                     </View>
                   );
                 }
@@ -1385,19 +1429,25 @@ export const ItemDetailBuyerScreen: React.FC = () => {
             </ScrollView>
 
             {/* Modal Reply Bar */}
-            <View style={styles.modalReplyBar}>
-              <TextInput
-                style={styles.modalInput}
-                placeholder="Type a message or response..."
-                placeholderTextColor={T.text3}
-                value={modalReply}
-                onChangeText={setModalReply}
-                onSubmitEditing={sendModalMessage}
-              />
-              <TouchableOpacity style={styles.modalSendBtn} onPress={sendModalMessage} activeOpacity={0.8}>
-                <Icon name="send" size={16} color="#fff" />
-              </TouchableOpacity>
-            </View>
+            {selectedBidForModal?.status === 'accepted' || selectedBidForModal?.status === 'declined' ? (
+              <View style={{ paddingVertical: 12, alignItems: 'center', borderTopWidth: 1, borderTopColor: T.hairline }}>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: T.text3 }}>Deal is finalized. No further actions allowed.</Text>
+              </View>
+            ) : (
+              <View style={styles.modalReplyBar}>
+                <TextInput
+                  style={styles.modalInput}
+                  placeholder="Type a message or response..."
+                  placeholderTextColor={T.text3}
+                  value={modalReply}
+                  onChangeText={setModalReply}
+                  onSubmitEditing={sendModalMessage}
+                />
+                <TouchableOpacity style={styles.modalSendBtn} onPress={sendModalMessage} activeOpacity={0.8}>
+                  <Icon name="send" size={16} color="#fff" />
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         </KeyboardAvoidingView>
       </Modal>

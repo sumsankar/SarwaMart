@@ -647,6 +647,7 @@ export async function counterOffer(
 }
 
 // 9. Accept Offer (with Partial Quantity Confirmation) - PUT /api/v1/negotiation/thread/{threadId}/offer/{messageId}/accept
+// 9. Accept Offer (with Partial Quantity Confirmation) - PUT /api/v1/negotiation/thread/{threadId}/offer/{messageId}/accept
 export async function acceptOffer(
   token: string | null,
   apiBaseUrl: string,
@@ -654,10 +655,22 @@ export async function acceptOffer(
   messageId: string,
   confirmPartialQuantity: boolean = false
 ) {
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const cleanThreadId = String(threadId).replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+  const cleanMessageId = String(messageId).replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+
   const query = confirmPartialQuantity ? '?confirmPartialQuantity=true' : '';
-  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/offer/${messageId}/accept${query}`, apiBaseUrl);
-  const headers: Record<string, string> = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const url = getApiUrl(`/api/v1/negotiation/thread/${cleanThreadId}/offer/${cleanMessageId}/accept${query}`, apiBaseUrl);
+
+  console.log(`[negotiationService] 🚀 PUT /api/v1/negotiation/thread/${cleanThreadId}/offer/${cleanMessageId}/accept${query}`);
 
   const res = await fetch(url, {
     method: 'PUT',
@@ -676,10 +689,18 @@ export async function acceptOffer(
 
   if (!res.ok) {
     const errText = await res.text();
+    console.warn(`[negotiationService] ❌ PUT accept offer failed status ${res.status}:`, errText);
     throw new Error(`Failed to accept offer (${res.status}): ${errText}`);
   }
 
-  return await res.json();
+  const contentType = res.headers.get('content-type');
+  if (contentType && contentType.includes('application/json')) {
+    const data = await res.json();
+    console.log(`[negotiationService] 📥 Response from PUT accept offer:`, JSON.stringify(data, null, 2));
+    return data;
+  }
+  const text = await res.text();
+  return text ? { message: text } : { success: true };
 }
 
 // 10. Reject Offer - PUT /api/v1/negotiation/thread/{threadId}/offer/{messageId}/reject
@@ -689,19 +710,41 @@ export async function rejectOffer(
   threadId: string,
   messageId: string
 ) {
-  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/offer/${messageId}/reject`, apiBaseUrl);
-  const headers: Record<string, string> = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const cleanThreadId = String(threadId).replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+  const cleanMessageId = String(messageId).replace(/^bid-?/i, '').replace(/^#/g, '').trim();
+
+  const url = getApiUrl(`/api/v1/negotiation/thread/${cleanThreadId}/offer/${cleanMessageId}/reject`, apiBaseUrl);
+
+  console.log(`[negotiationService] 🚀 PUT /api/v1/negotiation/thread/${cleanThreadId}/offer/${cleanMessageId}/reject`);
 
   const res = await fetch(url, {
     method: 'PUT',
     headers,
   });
+
   if (!res.ok) {
     const errText = await res.text();
+    console.warn(`[negotiationService] ❌ PUT reject offer failed status ${res.status}:`, errText);
     throw new Error(`Failed to reject offer (${res.status}): ${errText}`);
   }
-  return await res.json();
+
+  const contentType = res.headers.get('content-type');
+  if (contentType && contentType.includes('application/json')) {
+    const data = await res.json();
+    console.log(`[negotiationService] 📥 Response from PUT reject offer:`, JSON.stringify(data, null, 2));
+    return data;
+  }
+  const text = await res.text();
+  return text ? { message: text } : { success: true };
 }
 
 // 11. Confirm Transaction Contract - POST /api/v1/negotiation/thread/{threadId}/confirm
