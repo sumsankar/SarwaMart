@@ -294,9 +294,25 @@ const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string):
   const counterQtyDisplay = raw.counterQtyDisplay || (counterQtyNum > 0 ? `${counterQtyNum.toLocaleString('en-IN')} ${uom}` : (rawCounterQtyVal ? String(rawCounterQtyVal) : undefined));
   const counterTotalDisplay = raw.counterTotalDisplay || (counterTotalNum > 0 ? `₹${counterTotalNum.toLocaleString('en-IN')}` : undefined);
 
+  const anonymizedName = 
+    raw.anonymizedBuyer ?? 
+    raw.anonymizedBuyerName ?? 
+    raw.buyerAnonymized ?? 
+    raw.buyerAnonymizedName ?? 
+    raw.buyerInfo?.anonymizedBuyer ?? 
+    raw.buyerInfo?.anonymizedName ?? 
+    raw.buyerCode ?? 
+    undefined;
+
+  const buyerNameVal = 
+    anonymizedName || 
+    raw.buyerName || 
+    raw.buyerInfo?.name || 
+    `Buyer #${shortId(raw.buyerId || raw.userId, idx)}`;
+
   return {
     id: String(raw.id ?? raw.negotiationId ?? raw.bidId ?? raw.uuid ?? idx),
-    buyerName: raw.buyerName || raw.buyerInfo?.name || `Buyer #${shortId(raw.buyerId || raw.userId, idx)}`,
+    buyerName: buyerNameVal,
     buyerRegion: raw.buyerRegion || raw.region || 'India',
     buyerRating: Number(raw.buyerRating ?? 4.5),
     buyerDeals: Number(raw.buyerDeals ?? 0),
@@ -743,7 +759,21 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     try {
       // 1. Fetch listing bids from API
       const rawBids = await getBidsForListing(token, apiBaseUrl, String(listingId));
-      const list = extractNegotiationList(rawBids);
+      let list = extractNegotiationList(rawBids);
+
+      // Fallback: If listing bids returns empty, try getMyBids to populate buyer's active bid in Live Bids list
+      if (list.length === 0) {
+        try {
+          const rawMyBids = await getMyBids(token, apiBaseUrl, String(listingId));
+          const myBidsList = extractNegotiationList(rawMyBids);
+          if (myBidsList.length > 0) {
+            list = myBidsList;
+          }
+        } catch (myErr) {
+          console.warn('[ItemDetailBuyerScreen] fallback getMyBids note:', myErr);
+        }
+      }
+
       const mappedListingBids = list.map((raw, idx) =>
         mapNegotiationToListingBid(raw, idx, selectedItem?.uom || 'kg')
       );
@@ -807,7 +837,13 @@ export const ItemDetailBuyerScreen: React.FC = () => {
 
   const visibleBids: ListingBid[] = listingBids.slice().sort((a, b) => b.priceNum - a.priceNum);
 
-  const filteredBids = bidSeg === 'All' ? visibleBids : visibleBids.filter(b => b.status.toLowerCase() === bidSeg.toLowerCase());
+  const filteredBids = bidSeg === 'All' ? visibleBids : visibleBids.filter(b => {
+    const s = String(b.status || '').toLowerCase();
+    const seg = bidSeg.toLowerCase();
+    if (seg === 'countered') return s.includes('counter');
+    if (seg === 'negotiating') return s.includes('counter') || s.includes('pending') || s === 'negotiating';
+    return s === seg;
+  });
   const highestBid = visibleBids[0];
   const startingPriceNum = item.priceNum ?? item.pricePerUnit ?? 0;
 

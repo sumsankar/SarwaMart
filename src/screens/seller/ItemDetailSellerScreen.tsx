@@ -168,8 +168,6 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     nestedCounter.price ?? 
     undefined;
 
-  const counterPriceNum = safeParseNumber(rawCounterPriceVal);
-
   // Extract Counter Quantity
   const rawCounterQtyVal =
     raw.counterQuantity ?? 
@@ -189,14 +187,15 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     nestedCounter.qty ?? 
     undefined;
 
-  const counterQtyNum = safeParseNumber(rawCounterQtyVal);
+  let counterPriceNum = safeParseNumber(rawCounterPriceVal);
+  let counterQtyNum = safeParseNumber(rawCounterQtyVal);
 
   // Extract Original Bid Price
   const rawPriceVal = 
-    raw.pricePerUnit ?? 
-    raw.price_per_unit ?? 
     raw.originalPricePerUnit ?? 
     raw.initialPricePerUnit ?? 
+    raw.pricePerUnit ?? 
+    raw.price_per_unit ?? 
     raw.bidPricePerUnit ?? 
     raw.price ?? 
     raw.bidPrice ?? 
@@ -204,21 +203,47 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     raw.amount ?? 
     undefined;
 
-  const priceNum = safeParseNumber(rawPriceVal);
+  let priceNum = safeParseNumber(rawPriceVal);
 
   // Extract Original Bid Quantity
   const rawQtyVal =
+    raw.originalQuantity ?? 
+    raw.initialQuantity ?? 
     raw.quantityRequested ?? 
     raw.quantity_requested ?? 
     raw.quantity ?? 
-    raw.originalQuantity ?? 
-    raw.initialQuantity ?? 
     raw.qty ?? 
     raw.bidQuantity ?? 
     raw.offerQuantity ?? 
     undefined;
 
-  const qtyNum = safeParseNumber(rawQtyVal);
+  let qtyNum = safeParseNumber(rawQtyVal);
+
+  // Array history fallback for counter offer details
+  const historyList = Array.isArray(raw.history) ? raw.history : Array.isArray(raw.messages) ? raw.messages : Array.isArray(raw.offers) ? raw.offers : [];
+  if (historyList.length > 0) {
+    const counterMsg = [...historyList].reverse().find((m: any) => {
+      const typeStr = String(m.type || m.actionType || m.messageType || '').toLowerCase();
+      const p = safeParseNumber(m.counterPricePerUnit ?? m.pricePerUnit ?? m.priceNum ?? m.price ?? 0);
+      return (typeStr.includes('counter') || p > 0);
+    });
+    if (counterMsg) {
+      if (!counterPriceNum) {
+        counterPriceNum = safeParseNumber(counterMsg.counterPricePerUnit ?? counterMsg.pricePerUnit ?? counterMsg.priceNum ?? counterMsg.price ?? 0);
+      }
+      if (!counterQtyNum) {
+        counterQtyNum = safeParseNumber(counterMsg.counterQuantity ?? counterMsg.quantityRequested ?? counterMsg.quantity ?? counterMsg.qty ?? 0);
+      }
+    }
+  }
+
+  // Handle case where originalPricePerUnit holds initial bid and pricePerUnit holds current counter price
+  if (raw.originalPricePerUnit && raw.pricePerUnit && safeParseNumber(raw.originalPricePerUnit) !== safeParseNumber(raw.pricePerUnit)) {
+    if (!counterPriceNum || counterPriceNum === priceNum) {
+      counterPriceNum = safeParseNumber(raw.pricePerUnit);
+      priceNum = safeParseNumber(raw.originalPricePerUnit);
+    }
+  }
 
   const totalAmountNum = safeParseNumber(raw.totalAmount ?? raw.total) || (priceNum * qtyNum);
   const counterTotalNum = safeParseNumber(raw.counterTotalAmount) || (counterPriceNum > 0 && counterQtyNum > 0 ? counterPriceNum * counterQtyNum : (counterPriceNum > 0 ? counterPriceNum * (qtyNum || 1) : 0));
@@ -239,10 +264,28 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
   const counterQtyDisplay = raw.counterQtyDisplay || (counterQtyNum > 0 ? `${counterQtyNum.toLocaleString('en-IN')} ${uom}` : (rawCounterQtyVal ? String(rawCounterQtyVal) : undefined));
   const counterTotalDisplay = raw.counterTotalDisplay || (counterTotalNum > 0 ? `₹${counterTotalNum.toLocaleString('en-IN')}` : undefined);
 
+  const anonymizedName = 
+    raw.anonymizedBuyer ?? 
+    raw.anonymizedBuyerName ?? 
+    raw.buyerAnonymized ?? 
+    raw.buyerAnonymizedName ?? 
+    buyer.anonymizedBuyer ?? 
+    buyer.anonymizedName ?? 
+    buyer.anonymizedCode ?? 
+    raw.buyerCode ?? 
+    undefined;
+
+  const buyerNameVal = 
+    anonymizedName || 
+    raw.buyerName || 
+    buyer.name || 
+    raw.buyerCompanyName || 
+    `Buyer #${shortId(raw.buyerId, idx)}`;
+
   return {
     id: idx + 1,
     itemId: Number(item?.id) || 0,
-    buyerName: raw.buyerName || buyer.name || raw.buyerCompanyName || `Buyer #${shortId(raw.buyerId, idx)}`,
+    buyerName: buyerNameVal,
     buyerRegion: raw.buyerRegion || buyer.region || raw.region || 'India',
     buyerRating: Number(raw.buyerRating ?? buyer.rating ?? 4.5),
     buyerDeals: Number(raw.buyerDeals ?? buyer.deals ?? 0),
@@ -1151,39 +1194,68 @@ const BidCard: React.FC<BidCardProps> = ({ bid, startingPriceNum, onView, onAcce
           </View>
         </View>
 
-        {/* Offer Row */}
-        <View style={styles.bOfferRow}>
-          <View style={styles.bPriceBlock}>
-            <Text style={styles.bColLabel}>BID</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Text style={styles.bPrice}>{bid.price}</Text>
-              {diff !== 0 && <Text style={[styles.bDiff, { color: diffColor }]}>({diffLabel})</Text>}
-            </View>
-          </View>
-          <View style={styles.bQtyBlock}>
-            <Text style={styles.bColLabel}>QTY · TOTAL</Text>
-            <Text style={styles.bQty}>{bid.qty} <Text style={styles.bTotal}>({bid.totalAmount})</Text></Text>
-          </View>
-        </View>
-
-        {/* Counter Offer Box in Seller Bid Card */}
+        {/* Offer Row: pricePerUnit & quantityRequested + COUNTER DETAILS */}
         {(() => {
-          const uomUnit = bid.price.includes('/') ? bid.price.split('/')[1] : 'kg';
+          const uomUnit = formatUom(bid.price.includes('/') ? bid.price.split('/')[1] : 'kg');
           const counterPriceVal = bid.counterPrice || (bid.counterPriceNum ? `₹${bid.counterPriceNum.toLocaleString('en-IN')}/${uomUnit}` : undefined);
-          const counterQtyVal = bid.counterQty || (bid.counterQtyNum ? `${bid.counterQtyNum.toLocaleString('en-IN')} ${uomUnit}` : bid.qty);
+          const counterQtyVal = bid.counterQty || (bid.counterQtyNum ? `${bid.counterQtyNum.toLocaleString('en-IN')} ${uomUnit}` : (bid.counterPrice ? bid.qty : undefined));
           const hasCounterData = !!counterPriceVal;
-          if (!hasCounterData) return null;
+          const isCountered = (bid.status === 'seller_countered' || bid.status === 'buyer_countered' || bid.status === 'countered' || String(bid.status).toLowerCase().includes('counter')) && hasCounterData;
+
+          if (isCountered) {
+            return (
+              <View style={styles.myBidCompareContainer}>
+                {/* Left: Original Bid */}
+                <View style={[styles.myBidCompareCol, styles.myBidOriginalCol]}>
+                  <Text style={styles.myBidColHeader}>ORIGINAL BID</Text>
+                  <Text style={[styles.myBidPrice, styles.myBidPriceStrikethrough]}>
+                    {bid.price}
+                  </Text>
+                  <View style={styles.myBidQtyChip}>
+                    <Icon name="package" size={11} color={T.text3} />
+                    <Text style={[styles.myBidQtyText, { color: T.text3 }]}>{bid.qty}</Text>
+                  </View>
+                </View>
+
+                {/* Arrow Divider */}
+                <View style={styles.counterArrowSep}>
+                  <Icon name="chevronR" size={12} color={T.amber} />
+                </View>
+
+                {/* Right: Counter Offer (BESIDE PRICE & QTY) */}
+                <View style={styles.myBidCompareColCounter}>
+                  <View style={styles.counterBadgeHeader}>
+                    <Icon name="edit" size={9} color="#fff" />
+                    <Text style={styles.counterBadgeHeaderText}>
+                      {bid.counterBy ? `${bid.counterBy.toUpperCase()} COUNTER` : 'COUNTER OFFER'}
+                    </Text>
+                  </View>
+                  <Text style={styles.counterHighlightPrice}>
+                    {counterPriceVal}
+                  </Text>
+                  {counterQtyVal ? (
+                    <View style={styles.counterQtyChipActive}>
+                      <Icon name="package" size={11} color={T.navy} />
+                      <Text style={styles.counterQtyChipTextActive}>{counterQtyVal}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            );
+          }
 
           return (
-            <View style={{ padding: 8, borderRadius: 8, backgroundColor: `${T.navy}08`, borderWidth: 1, borderColor: `${T.navy}20`, gap: 4, marginVertical: 4 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <Icon name="edit" size={11} color={T.amber} />
-                <Text style={{ fontSize: 10, fontWeight: '900', color: T.navy }}>{bid.counterBy ? `${bid.counterBy} Counter Offer` : 'Counter Offer'}</Text>
+            <View style={styles.bOfferRow}>
+              <View style={styles.bPriceBlock}>
+                <Text style={styles.bColLabel}>BID</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <Text style={styles.bPrice}>{bid.price}</Text>
+                  {diff !== 0 && <Text style={[styles.bDiff, { color: diffColor }]}>({diffLabel})</Text>}
+                </View>
               </View>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={{ fontSize: 13, fontWeight: '900', color: T.navy }}>{counterPriceVal}</Text>
-                <Text style={{ fontSize: 12, fontWeight: '800', color: T.text1 }}>{counterQtyVal}</Text>
-                {bid.counterTotal && <Text style={{ fontSize: 12, fontWeight: '900', color: T.green }}>{bid.counterTotal}</Text>}
+              <View style={styles.bQtyBlock}>
+                <Text style={styles.bColLabel}>QTY · TOTAL</Text>
+                <Text style={styles.bQty}>{bid.qty} <Text style={styles.bTotal}>({bid.totalAmount})</Text></Text>
               </View>
             </View>
           );
@@ -1351,6 +1423,23 @@ const styles = StyleSheet.create({
   bQty: { fontSize: 12, fontWeight: '800', color: T.text1 },
   bTotal: { fontSize: 10, color: T.green, fontWeight: '800' },
   bDiff: { fontSize: 10, fontWeight: '700' },
+
+  // Side-by-Side Comparison Layout Styles (identical to Buyer Live Bids)
+  myBidCompareContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', padding: 8, gap: 6, marginVertical: 4 },
+  myBidCompareCol: { flex: 1, gap: 2 },
+  myBidOriginalCol: { opacity: 0.85 },
+  myBidColHeader: { fontSize: 8, fontWeight: '800', color: T.text3, letterSpacing: 0.4 },
+  myBidPrice: { fontSize: 13, fontWeight: '900', color: T.navy },
+  myBidPriceStrikethrough: { textDecorationLine: 'line-through', color: T.text3, fontSize: 12 },
+  myBidQtyChip: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  myBidQtyText: { fontSize: 10, fontWeight: '700' },
+  counterArrowSep: { width: 22, height: 22, borderRadius: 11, backgroundColor: `${T.amber}15`, alignItems: 'center', justifyContent: 'center' },
+  myBidCompareColCounter: { flex: 1.2, backgroundColor: `${T.amber}10`, borderRadius: 8, padding: 6, borderWidth: 1, borderColor: `${T.amber}30`, gap: 2 },
+  counterBadgeHeader: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: T.amber, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4, alignSelf: 'flex-start' },
+  counterBadgeHeaderText: { fontSize: 8, fontWeight: '900', color: '#fff', letterSpacing: 0.3 },
+  counterHighlightPrice: { fontSize: 14, fontWeight: '900', color: T.navy, marginTop: 1 },
+  counterQtyChipActive: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  counterQtyChipTextActive: { fontSize: 10, fontWeight: '800', color: T.navy },
 
   bLocRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   bLoc: { fontSize: 10, color: T.text3 },

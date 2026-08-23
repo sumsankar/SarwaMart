@@ -241,7 +241,43 @@ export async function placeBid(token: string | null, apiBaseUrl: string, payload
   return text ? { message: text } : { success: true };
 }
 
-// Get Bids for a Specific Listing - GET /api/v1/bids/listing/{listingId}
+// Get Logged In Seller Bids Received - GET /api/v1/bids/received?listingId={listingId}&page=1&pageSize=100
+export async function getReceivedBids(token: string | null, apiBaseUrl: string, listingId?: string, page = 1, pageSize = 100) {
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const queryParams = [];
+  if (listingId) queryParams.push(`listingId=${encodeURIComponent(listingId)}`);
+  queryParams.push(`page=${page}`);
+  queryParams.push(`pageSize=${pageSize}`);
+  const queryString = `?${queryParams.join('&')}`;
+
+  let url = getApiUrl(`/api/v1/bids/received${queryString}`, apiBaseUrl);
+  console.log(`[negotiationService] 🚀 GET /api/v1/bids/received${queryString}`);
+  let res = await fetch(url, { headers });
+
+  if (!res.ok && listingId) {
+    url = getApiUrl(`/api/v1/bids/listing/${listingId}`, apiBaseUrl);
+    console.log(`[negotiationService] 🔄 Fallback GET /api/v1/bids/listing/${listingId}`);
+    res = await fetch(url, { headers });
+  }
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to fetch received bids (${res.status}): ${errText}`);
+  }
+  const data = await res.json();
+  console.log(`[negotiationService] 📥 Response from /api/v1/bids/received${queryString}:`, JSON.stringify(data, null, 2));
+  return data;
+}
+
+// Get Bids for a Specific Listing - GET /api/v1/bids/received?listingId={listingId}&page=1&pageSize=100 with fallbacks
 export async function getBidsForListing(token: string | null, apiBaseUrl: string, listingId: string) {
   let activeToken = token;
   if (!activeToken) {
@@ -252,9 +288,15 @@ export async function getBidsForListing(token: string | null, apiBaseUrl: string
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
 
-  let url = getApiUrl(`/api/v1/bids/listing/${listingId}`, apiBaseUrl);
-  console.log(`[negotiationService] 🚀 GET /api/v1/bids/listing/${listingId}`);
+  let url = getApiUrl(`/api/v1/bids/received?listingId=${encodeURIComponent(listingId)}&page=1&pageSize=100`, apiBaseUrl);
+  console.log(`[negotiationService] 🚀 GET /api/v1/bids/received?listingId=${listingId}&page=1&pageSize=100`);
   let res = await fetch(url, { headers });
+
+  if (!res.ok) {
+    url = getApiUrl(`/api/v1/bids/listing/${listingId}`, apiBaseUrl);
+    console.log(`[negotiationService] 🔄 Fallback GET /api/v1/bids/listing/${listingId}`);
+    res = await fetch(url, { headers });
+  }
 
   if (!res.ok) {
     url = getApiUrl(`/api/v1/listings/${listingId}/negotiation`, apiBaseUrl);
@@ -267,7 +309,7 @@ export async function getBidsForListing(token: string | null, apiBaseUrl: string
     throw new Error(`Failed to fetch listing bids (${res.status}): ${errText}`);
   }
   const data = await res.json();
-  console.log(`[negotiationService] 📥 Response from GET /api/v1/bids/listing/${listingId}:`, JSON.stringify(data, null, 2));
+  console.log(`[negotiationService] 📥 Response from GET listing bids:`, JSON.stringify(data, null, 2));
   return data;
 }
 
