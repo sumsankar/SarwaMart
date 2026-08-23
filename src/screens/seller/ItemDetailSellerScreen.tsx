@@ -1178,12 +1178,10 @@ const BidCard: React.FC<BidCardProps> = ({ bid, startingPriceNum, onView, onAcce
       <View style={styles.bBody}>
         {/* Buyer header */}
         <View style={styles.bHeader}>
-          <View style={styles.bAvatar}><Text style={styles.bAvatarText}>{initials}</Text></View>
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <View style={styles.bNameRow}>
               <Text style={styles.bName} numberOfLines={1}>{displayName}</Text>
               {bid.buyerVerified && <Text style={styles.bVerified}>✓</Text>}
-              <Text style={styles.bMetaInline}>• ★ {bid.buyerRating}</Text>
             </View>
             <View style={styles.bMetaRow}>
               <Icon name="mapPin" size={10} color={T.text3} />
