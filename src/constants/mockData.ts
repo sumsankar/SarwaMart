@@ -113,7 +113,9 @@ export interface Invoice {
   dueIn: string;
   direction: 'receivable' | 'payable';
   source: 'bid' | 'request';
-  forRole: 'seller' | 'buyer';
+  forRole?: 'seller' | 'buyer';
+  invoiceNumber?: string;
+  raw?: any;
 }
 
 export const BUYER_INVOICES: Invoice[] = [];
