@@ -410,12 +410,49 @@ export const ItemDetailBuyerScreen: React.FC = () => {
   const [counterNoteInput, setCounterNoteInput] = useState('');
   const [targetBidForCounter, setTargetBidForCounter] = useState<any>(null);
 
-  const openCounterModal = (bid: any) => {
+  const openCounterModal = (bid: any, offerCtx?: any) => {
     setTargetBidForCounter(bid);
-    const p = String(bid?.priceNum || parseFloat(String(bid?.price || '').replace(/[^0-9.]/g, '')) || '');
-    const q = String(parseFloat(String(bid?.qty || '').replace(/[^0-9.]/g, '')) || '');
-    setCounterPriceInput(p);
-    setCounterQtyInput(q);
+
+    // Find latest offer message from active modalMessages if present
+    const activeMessages = modalMessages && modalMessages.length > 0 ? modalMessages : [];
+    const latestOfferMsg = offerCtx || [...activeMessages].reverse().find(m => m.type === 'offer' || m.isLatestOffer);
+
+    // Extract Price from offerCtx, latestOfferMsg, bid counter values, or original bid
+    const rawPrice = 
+      latestOfferMsg?.priceNum ?? 
+      latestOfferMsg?.pricePerUnit ?? 
+      latestOfferMsg?.price ?? 
+      bid?.counterPriceNum ?? 
+      bid?.counterPricePerUnit ?? 
+      bid?.counterPrice ?? 
+      bid?.priceNum ?? 
+      bid?.pricePerUnit ?? 
+      bid?.price ?? 
+      '';
+
+    const cleanPrice = String(rawPrice).replace(/[^0-9.]/g, '');
+    const numPrice = parseFloat(cleanPrice);
+    const defaultPrice = !isNaN(numPrice) && numPrice > 0 ? String(numPrice) : '';
+
+    // Extract Quantity from offerCtx, latestOfferMsg, bid counter values, or original bid
+    const rawQty = 
+      latestOfferMsg?.qtyNum ?? 
+      latestOfferMsg?.quantity ?? 
+      latestOfferMsg?.qty ?? 
+      bid?.counterQtyNum ?? 
+      bid?.counterQuantity ?? 
+      bid?.counterQty ?? 
+      bid?.qtyNum ?? 
+      bid?.quantityRequested ?? 
+      bid?.qty ?? 
+      '';
+
+    const cleanQty = String(rawQty).replace(/[^0-9.]/g, '');
+    const numQty = parseFloat(cleanQty);
+    const defaultQty = !isNaN(numQty) && numQty > 0 ? String(numQty) : '';
+
+    setCounterPriceInput(defaultPrice);
+    setCounterQtyInput(defaultQty);
     setCounterNoteInput('');
     setShowCounterModal(true);
   };
