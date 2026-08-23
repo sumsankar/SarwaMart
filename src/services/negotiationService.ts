@@ -1,0 +1,496 @@
+import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export const getApiUrl = (endpoint: string, base: string) => {
+  const cleanBase = base.endsWith('/') ? base.slice(0, -1) : base;
+  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  let resolvedBase = cleanBase;
+  if (Platform.OS === 'android') {
+    if (resolvedBase.includes('localhost')) {
+      resolvedBase = resolvedBase.replace('localhost', '10.0.2.2');
+    } else if (resolvedBase.includes('127.0.0.1')) {
+      resolvedBase = resolvedBase.replace('127.0.0.1', '10.0.2.2');
+    }
+  }
+  return `${resolvedBase}${cleanEndpoint}`;
+};
+
+// Financial & Business Logic Constants
+export const SERVICE_CHARGE_PERCENT = 2.5;
+export const DOWNPAYMENT_STANDARD_PERCENT = 15;
+export const DOWNPAYMENT_ENTERPRISE_PERCENT = 30;
+export const DOWNPAYMENT_TIMER_SECONDS = 3600; // 1 Hour Timer
+
+export interface DealFinancials {
+  subtotal: number;
+  serviceCharge: number;
+  totalDealValue: number;
+  downpaymentPercent: number;
+  downpaymentRequired: number;
+  remainingBalance: number;
+}
+
+export function calculateDealMetrics(
+  pricePerUnit: number,
+  quantity: number,
+  isEnterprise: boolean = false
+): DealFinancials {
+  const subtotal = pricePerUnit * quantity;
+  const serviceCharge = (subtotal * SERVICE_CHARGE_PERCENT) / 100;
+  const totalDealValue = subtotal + serviceCharge;
+  const downpaymentPercent = isEnterprise ? DOWNPAYMENT_ENTERPRISE_PERCENT : DOWNPAYMENT_STANDARD_PERCENT;
+  const downpaymentRequired = (totalDealValue * downpaymentPercent) / 100;
+  const remainingBalance = totalDealValue - downpaymentRequired;
+
+  return {
+    subtotal,
+    serviceCharge,
+    totalDealValue,
+    downpaymentPercent,
+    downpaymentRequired,
+    remainingBalance,
+  };
+}
+
+export interface PlaceBidPayload {
+  listingId: string;
+  pricePerUnit: number;
+  quantityRequested: number;
+  note?: string;
+}
+
+export interface AdminPlaceBidPayload {
+  listingId: string;
+  buyerId: string;
+  pricePerUnit: number;
+  quantityRequested: number;
+  note?: string;
+}
+
+export interface SubmitProposalPayload {
+  requestId: string;
+  pricePerUnit: number;
+  quantityOffered: number;
+  deliveryInfo?: string;
+  note?: string;
+}
+
+export interface OfferPayload {
+  pricePerUnit: number;
+  quantity: number;
+  note?: string;
+}
+
+export interface SettleDownpaymentPayload {
+  transactionId: string;
+  paymentMethod: string;
+  remarks?: string;
+}
+
+export interface AdminApproveDownpaymentPayload {
+  amount: number;
+  transactionId: string;
+  transactionDate?: string;
+  paymentMethod: string;
+  remarks?: string;
+}
+
+// 1. Place a Bid (Buyer) - POST /api/v1/bids
+export async function placeBid(token: string | null, apiBaseUrl: string, payload: PlaceBidPayload) {
+  const url = getApiUrl('/api/v1/bids', apiBaseUrl);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const bodyData = {
+    listingId: String(payload.listingId),
+    pricePerUnit: Number(payload.pricePerUnit),
+    quantityRequested: Number(payload.quantityRequested),
+    ...(payload.note ? { note: String(payload.note).trim() } : {}),
+  };
+
+  console.log(`[negotiationService] 🚀 POST /api/v1/bids to ${url}`, bodyData);
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(bodyData),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    console.warn(`[negotiationService] ❌ POST /api/v1/bids failed status ${res.status}:`, errText);
+    throw new Error(`Failed to place bid (${res.status}): ${errText}`);
+  }
+
+  const contentType = res.headers.get('content-type');
+  if (contentType && contentType.includes('application/json')) {
+    return await res.json();
+  }
+  const text = await res.text();
+  return text ? { message: text } : { success: true };
+}
+
+// Get Bids for a Specific Listing - GET /api/v1/bids/listing/{listingId}
+export async function getBidsForListing(token: string | null, apiBaseUrl: string, listingId: string) {
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  let url = getApiUrl(`/api/v1/bids/listing/${listingId}`, apiBaseUrl);
+  console.log(`[negotiationService] 🚀 GET /api/v1/bids/listing/${listingId}`);
+  let res = await fetch(url, { headers });
+
+  if (!res.ok) {
+    url = getApiUrl(`/api/v1/listings/${listingId}/negotiation`, apiBaseUrl);
+    console.log(`[negotiationService] 🔄 Fallback GET /api/v1/listings/${listingId}/negotiation`);
+    res = await fetch(url, { headers });
+  }
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to fetch listing bids (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// Get Logged In Buyer Bids - GET /api/v1/bids/mine
+export async function getMyBids(token: string | null, apiBaseUrl: string) {
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const url = getApiUrl('/api/v1/bids/mine', apiBaseUrl);
+  console.log(`[negotiationService] 🚀 GET /api/v1/bids/mine`);
+  const res = await fetch(url, { headers });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to fetch my bids (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 2. Submit Bid on Behalf of Buyer (Admin) - POST /api/v1/admin/bids
+export async function placeAdminBid(token: string | null, apiBaseUrl: string, payload: AdminPlaceBidPayload) {
+  const url = getApiUrl('/api/v1/admin/bids', apiBaseUrl);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to submit admin bid (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 3. Submit Proposal for Buyer Request (Seller) - POST /api/v1/proposals
+export async function submitProposal(token: string | null, apiBaseUrl: string, payload: SubmitProposalPayload) {
+  const url = getApiUrl('/api/v1/proposals', apiBaseUrl);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to submit proposal (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 4. Get / Initialize Negotiation Thread - GET /api/v1/negotiation/thread/{sourceType}/{sourceId}
+// sourceType: 1 = Bid, 2 = Proposal
+export async function getNegotiationThread(
+  token: string | null,
+  apiBaseUrl: string,
+  sourceType: 1 | 2,
+  sourceId: string
+) {
+  const url = getApiUrl(`/api/v1/negotiation/thread/${sourceType}/${sourceId}`, apiBaseUrl);
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to get negotiation thread (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 5. Fetch Thread Messages History - GET /api/v1/negotiation/thread/{threadId}/messages
+export async function fetchThreadMessages(
+  token: string | null,
+  apiBaseUrl: string,
+  threadId: string,
+  page: number = 1,
+  pageSize: number = 100
+) {
+  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/messages?page=${page}&pageSize=${pageSize}`, apiBaseUrl);
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to fetch thread messages (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 6. Send Text Message - POST /api/v1/negotiation/thread/{threadId}/message
+export async function sendTextMessage(
+  token: string | null,
+  apiBaseUrl: string,
+  threadId: string,
+  text: string
+) {
+  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/message`, apiBaseUrl);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ text }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to send message (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 7. Submit Formal Offer - POST /api/v1/negotiation/thread/{threadId}/offer
+export async function submitFormalOffer(
+  token: string | null,
+  apiBaseUrl: string,
+  threadId: string,
+  offer: OfferPayload
+) {
+  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/offer`, apiBaseUrl);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(offer),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to submit formal offer (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 8. Counter an Existing Offer - PUT /api/v1/negotiation/thread/{threadId}/offer/{messageId}/counter
+export async function counterOffer(
+  token: string | null,
+  apiBaseUrl: string,
+  threadId: string,
+  messageId: string,
+  offer: OfferPayload
+) {
+  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/offer/${messageId}/counter`, apiBaseUrl);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify(offer),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to counter offer (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 9. Accept Offer (with Partial Quantity Confirmation) - PUT /api/v1/negotiation/thread/{threadId}/offer/{messageId}/accept
+export async function acceptOffer(
+  token: string | null,
+  apiBaseUrl: string,
+  threadId: string,
+  messageId: string,
+  confirmPartialQuantity: boolean = false
+) {
+  const query = confirmPartialQuantity ? '?confirmPartialQuantity=true' : '';
+  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/offer/${messageId}/accept${query}`, apiBaseUrl);
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers,
+  });
+
+  if (res.status === 409) {
+    const errJson = await res.json().catch(() => ({ message: 'Stock availability conflict' }));
+    return {
+      success: false,
+      isConflict: true,
+      statusCode: 409,
+      message: errJson.message || 'Requested quantity exceeds available stock',
+    };
+  }
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to accept offer (${res.status}): ${errText}`);
+  }
+
+  return await res.json();
+}
+
+// 10. Reject Offer - PUT /api/v1/negotiation/thread/{threadId}/offer/{messageId}/reject
+export async function rejectOffer(
+  token: string | null,
+  apiBaseUrl: string,
+  threadId: string,
+  messageId: string
+) {
+  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/offer/${messageId}/reject`, apiBaseUrl);
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers,
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to reject offer (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 11. Confirm Transaction Contract - POST /api/v1/negotiation/thread/{threadId}/confirm
+export async function confirmContract(
+  token: string | null,
+  apiBaseUrl: string,
+  threadId: string
+) {
+  const url = getApiUrl(`/api/v1/negotiation/thread/${threadId}/confirm`, apiBaseUrl);
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to confirm contract (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 12. Buyer Settle Downpayment - PUT /api/v1/invoices/bid/{bidId}/settle
+export async function settleDownpayment(
+  token: string | null,
+  apiBaseUrl: string,
+  bidId: string,
+  payload: SettleDownpaymentPayload
+) {
+  const url = getApiUrl(`/api/v1/invoices/bid/${bidId}/settle`, apiBaseUrl);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to settle downpayment (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 13. Admin Record / Approve Pending Downpayment - POST /api/v1/admin/deals/{dealId}/downpayment
+export async function adminApproveDownpayment(
+  token: string | null,
+  apiBaseUrl: string,
+  dealId: string,
+  payload: AdminApproveDownpaymentPayload
+) {
+  const url = getApiUrl(`/api/v1/admin/deals/${dealId}/downpayment`, apiBaseUrl);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to approve downpayment (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+// 14. Expire Unpaid Deal - POST /api/v1/deals/{dealId}/expire
+export async function expireDeal(
+  token: string | null,
+  apiBaseUrl: string,
+  dealId: string
+) {
+  const url = getApiUrl(`/api/v1/deals/${dealId}/expire`, apiBaseUrl);
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to expire deal (${res.status}): ${errText}`);
+  }
+  return await res.json();
+}

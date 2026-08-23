@@ -17,7 +17,7 @@ type Nav = NativeStackNavigationProp<RootStackParams>;
 
 type MyBid = (typeof MY_BIDS)[number];
 
-const findItem = (itemId: number) => SELLER_ITEMS.find(i => i.id === itemId);
+const findItem = (itemId: number | string) => SELLER_ITEMS.find(i => String(i.id) === String(itemId));
 
 export const MyBidsScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
@@ -90,7 +90,7 @@ export const MyBidsScreen: React.FC = () => {
 
                 <View style={styles.footer}>
                   {item?.status === 'live' && bid.status !== 'accepted' ? (
-                    <CountdownTimer seedSeconds={bid.itemId * 9341 + 2700} compact />
+                    <CountdownTimer seedSeconds={(typeof bid.itemId === 'number' ? bid.itemId : (parseInt(String(bid.itemId).replace(/\D/g, ''), 10) || 1)) * 9341 + 2700} compact />
                   ) : (
                     <Text style={styles.footerNote}>{bid.status === 'accepted' ? '✓ Deal accepted' : 'Bidding closed'}</Text>
                   )}

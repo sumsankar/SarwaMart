@@ -75,15 +75,63 @@ export const BUYER_REQUESTS = [
   { id: 27, buyer: 'Buyer #7919', verified: true,  loc: 'Pondicherry, PY',   time: '6d ago',  product: 'Sea Bass',     sub: 'Fish',    qty: '110 kg',  price: '₹570/kg',   note: 'Export quality whole fish.' },
 ];
 
-export const MY_BIDS = [
+export interface BuyerBidItem {
+  id: number | string;
+  itemId: number | string;
+  item: string;
+  seller: string;
+  price: string;
+  priceNum: number;
+  qty: string;
+  status: string;
+  time: string;
+  placedAt: string;
+  img: string;
+  exchanges: number;
+}
+
+export const MY_BIDS: BuyerBidItem[] = [
   { id: 1, itemId: 1, item: 'Fresh Rohu',     seller: 'Seller #2031', price: '₹245/kg', priceNum: 245, qty: '200 kg', status: 'negotiating', time: '2h ago', placedAt: '12 Nov, 10:04 AM', img: '🐟', exchanges: 4 },
   { id: 2, itemId: 2, item: 'Tiger Prawn',    seller: 'Seller #2042', price: '₹480/kg', priceNum: 480, qty: '100 kg', status: 'pending',     time: '5h ago', placedAt: '12 Nov, 7:12 AM',  img: '🦐', exchanges: 1 },
   { id: 3, itemId: 4, item: 'Indian Pomfret', seller: 'Seller #2056', price: '₹370/kg', priceNum: 370, qty: '50 kg',  status: 'live',        time: '1d ago', placedAt: '11 Nov, 9:30 AM',  img: '🐡', exchanges: 0 },
   { id: 4, itemId: 6, item: 'Seer Fish',      seller: 'Seller #2118', price: '₹555/kg', priceNum: 555, qty: '120 kg', status: 'negotiating', time: '6h ago', placedAt: '12 Nov, 6:18 AM',  img: '🐠', exchanges: 3 },
 ];
 
-export function getMyBidForItem(itemId: number) {
-  return MY_BIDS.find(b => b.itemId === itemId) ?? null;
+export function getMyBidForItem(itemId: number | string) {
+  return MY_BIDS.find(b => String(b.itemId) === String(itemId)) ?? null;
+}
+
+export function addMyBid(newBid: {
+  itemId: number | string;
+  item: string;
+  seller?: string;
+  price: string;
+  priceNum: number;
+  qty: string;
+  status?: string;
+  img?: string;
+}) {
+  const existingIdx = MY_BIDS.findIndex(b => String(b.itemId) === String(newBid.itemId));
+  const newEntry = {
+    id: Date.now(),
+    itemId: newBid.itemId,
+    item: newBid.item,
+    seller: newBid.seller || 'Seller #2031',
+    price: newBid.price,
+    priceNum: newBid.priceNum,
+    qty: newBid.qty,
+    status: newBid.status || 'pending',
+    time: 'Just now',
+    placedAt: 'Just now',
+    img: newBid.img || '🐟',
+    exchanges: 0,
+  };
+  if (existingIdx >= 0) {
+    MY_BIDS[existingIdx] = { ...MY_BIDS[existingIdx], ...newEntry };
+  } else {
+    MY_BIDS.unshift(newEntry);
+  }
+  return newEntry;
 }
 
 export const MY_REQUESTS = [
@@ -323,7 +371,7 @@ export interface ItemBid {
   totalAmountNum: number;
   note: string;
   time: string;
-  status: 'pending' | 'negotiating' | 'accepted' | 'declined' | 'countered';
+  status: 'pending' | 'negotiating' | 'accepted' | 'declined' | 'countered' | 'seller_countered' | 'buyer_countered';
   exchanges: number;
 }
 

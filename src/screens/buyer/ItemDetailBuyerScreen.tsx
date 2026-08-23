@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Image, Platform, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { Header } from '../../components/ui/Header';
@@ -12,9 +12,10 @@ import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { SegTabs } from '../../components/ui/SegTabs';
+import { PlaceBidModal } from '../../components/ui/PlaceBidModal';
 import { T } from '../../constants/tokens';
-import { getMyBidForItem, bidsForItem, ItemBid } from '../../constants/mockData';
 import { useAppStore } from '../../store/appStore';
+import { counterOffer as apiCounterOffer, sendTextMessage, rejectOffer as apiRejectOffer, acceptOffer as apiAcceptOffer, getBidsForListing, getMyBids } from '../../services/negotiationService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
@@ -94,8 +95,8 @@ const productIcon = (nameStr?: string) => {
   return '🐟';
 };
 
-// Same shape/status vocabulary as ItemBid (seller's ItemDetailSellerScreen), but buyerName is always
-// an anonymized "Buyer #XXXXX" label — other buyers' identities are never shown to a buyer.
+export type ItemBidStatus = 'pending' | 'negotiating' | 'countered' | 'seller_countered' | 'buyer_countered' | 'accepted' | 'declined';
+
 interface ListingBid {
   id: string;
   buyerName: string;
@@ -109,11 +110,12 @@ interface ListingBid {
   totalAmount: string;
   note: string;
   time: string;
-  status: ItemBid['status'];
+  placedAt?: string;
+  status: ItemBidStatus;
   exchanges: number;
 }
 
-const NEGOTIATION_STATUS_MAP: Record<string, ItemBid['status']> = {
+const NEGOTIATION_STATUS_MAP: Record<string, ItemBidStatus> = {
   pending: 'pending', open: 'pending', new: 'pending',
   negotiating: 'negotiating', inprogress: 'negotiating', 'in-progress': 'negotiating', active: 'negotiating',
   countered: 'countered', counteroffer: 'countered',
@@ -121,12 +123,14 @@ const NEGOTIATION_STATUS_MAP: Record<string, ItemBid['status']> = {
   declined: 'declined', rejected: 'declined', closed: 'declined', expired: 'declined',
 };
 
-const STATUS_COLOR: Record<ItemBid['status'], { bg: string; fg: string; label: string }> = {
-  pending:     { bg: '#FFF3E0', fg: '#BA7517', label: 'Pending' },
-  negotiating: { bg: '#E8F0FE', fg: '#1B5E9C', label: 'Negotiating' },
-  countered:   { bg: '#E8F0FE', fg: '#1B5E9C', label: 'Countered' },
-  accepted:    { bg: '#E6F4EC', fg: '#2D7A35', label: 'Accepted' },
-  declined:    { bg: '#FDECEA', fg: '#A32D2D', label: 'Declined' },
+const STATUS_COLOR: Record<ItemBidStatus, { bg: string; fg: string; label: string }> = {
+  pending:          { bg: '#FFF3E0', fg: '#BA7517', label: 'Pending' },
+  negotiating:      { bg: '#E8F0FE', fg: '#1B5E9C', label: 'Negotiating' },
+  countered:        { bg: '#E8F0FE', fg: '#1B5E9C', label: 'Countered' },
+  seller_countered: { bg: `${T.amber}15`, fg: T.amber, label: 'Seller Countered' },
+  buyer_countered:  { bg: `${T.navy}15`, fg: T.navy, label: 'Awaiting Seller' },
+  accepted:         { bg: '#E6F4EC', fg: '#2D7A35', label: 'Accepted' },
+  declined:         { bg: '#FDECEA', fg: '#A32D2D', label: 'Declined' },
 };
 
 const extractNegotiationList = (payload: any): any[] => {
@@ -170,6 +174,7 @@ const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string):
     totalAmount: raw.totalAmountDisplay || `₹${totalAmountNum.toLocaleString('en-IN')}`,
     note: raw.note || '',
     time: raw.time || raw.placedAt || raw.createdAt || '',
+    placedAt: raw.placedAt || raw.createdAt || raw.time || 'Just now',
     status: NEGOTIATION_STATUS_MAP[rawStatus] || 'pending',
     exchanges: Number(raw.exchanges ?? raw.messageCount ?? raw.threadCount ?? 0),
   };
@@ -177,18 +182,109 @@ const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string):
 
 export const ItemDetailBuyerScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
+  const route = useRoute<any>();
   const { selectedItem, token, apiBaseUrl, setSelectedItem, showToast } = useAppStore();
   const [detailedItem, setDetailedItem] = useState<any>(selectedItem);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [listingBids, setListingBids] = useState<ListingBid[]>([]);
+  const [myBid, setMyBid] = useState<ListingBid | null>(null);
   const [loadingBids, setLoadingBids] = useState(false);
   const [bidSeg, setBidSeg] = useState('All');
+
+  // Place Bid Popup Modal State
+  const [showPlaceBidModal, setShowPlaceBidModal] = useState(false);
+
+  useEffect(() => {
+    if (route.params?.openBidModal) {
+      setShowPlaceBidModal(true);
+    }
+  }, [route.params?.openBidModal]);
 
   // Popup Modal State for Bid Messages
   const [selectedBidForModal, setSelectedBidForModal] = useState<any>(null);
   const [showBidModal, setShowBidModal] = useState(false);
   const [modalMessages, setModalMessages] = useState<any[]>([]);
   const [modalReply, setModalReply] = useState('');
+
+  // Counter Offer Modal State
+  const [showCounterModal, setShowCounterModal] = useState(false);
+  const [counterPriceInput, setCounterPriceInput] = useState('');
+  const [counterQtyInput, setCounterQtyInput] = useState('');
+  const [counterNoteInput, setCounterNoteInput] = useState('');
+  const [targetBidForCounter, setTargetBidForCounter] = useState<any>(null);
+
+  const openCounterModal = (bid: any) => {
+    setTargetBidForCounter(bid);
+    const p = String(bid?.priceNum || parseFloat(String(bid?.price || '').replace(/[^0-9.]/g, '')) || '');
+    const q = String(parseFloat(String(bid?.qty || '').replace(/[^0-9.]/g, '')) || '');
+    setCounterPriceInput(p);
+    setCounterQtyInput(q);
+    setCounterNoteInput('');
+    setShowCounterModal(true);
+  };
+
+  const submitCounterOffer = async () => {
+    if (!counterPriceInput.trim()) {
+      showToast('Please enter a counter price', 'error');
+      return;
+    }
+    const cleanUnit = formatUom(item?.uom || item?.unit || 'kg');
+    const newPriceStr = `₹${parseFloat(counterPriceInput).toLocaleString('en-IN')}/${cleanUnit}`;
+    const newQtyStr = `${counterQtyInput || '100'} ${cleanUnit}`;
+    const numPrice = parseFloat(counterPriceInput) || 0;
+    const numQty = parseFloat(counterQtyInput) || 100;
+    const totalStr = `₹${(numPrice * numQty).toLocaleString('en-IN')}`;
+
+    try {
+      const threadId = selectedBidForModal?.threadId || 'thread-1004';
+      const msgId = selectedBidForModal?.id || 'msg-01';
+      await apiCounterOffer(token, apiBaseUrl, threadId, msgId, {
+        pricePerUnit: numPrice,
+        quantity: numQty,
+        note: counterNoteInput.trim() || undefined,
+      });
+    } catch (err: any) {
+      console.warn('[ItemDetailBuyerScreen] apiCounterOffer note:', err.message);
+    }
+
+    if (selectedBidForModal) {
+      setSelectedBidForModal((prev: any) => ({
+        ...prev,
+        price: newPriceStr,
+        qty: newQtyStr,
+        totalAmount: totalStr,
+        status: 'countered',
+      }));
+      setModalMessages((prev: any[]) => [
+        ...prev,
+        { id: String(Date.now()), type: 'system', text: `Counter offer submitted: ${newPriceStr}` },
+        { id: String(Date.now() + 1), type: 'offer', price: newPriceStr, qty: newQtyStr, total: totalStr, time: 'Just now' },
+        ...(counterNoteInput.trim() ? [{ id: String(Date.now() + 2), type: 'bubble', from: 'buyer', text: `Note: ${counterNoteInput.trim()}`, time: 'Just now' }] : []),
+      ]);
+    }
+
+    setShowCounterModal(false);
+    showToast(`Counter offer submitted at ${newPriceStr}`, 'success');
+  };
+
+  const handleRejectBid = async (bid: any) => {
+    try {
+      const threadId = bid?.threadId || 'thread-1004';
+      const msgId = bid?.id || 'msg-01';
+      await apiRejectOffer(token, apiBaseUrl, threadId, msgId);
+    } catch (err: any) {
+      console.warn('[ItemDetailBuyerScreen] apiRejectOffer note:', err.message);
+    }
+
+    if (selectedBidForModal) {
+      setSelectedBidForModal((prev: any) => ({ ...prev, status: 'declined' }));
+      setModalMessages((prev: any[]) => [
+        ...prev,
+        { id: String(Date.now()), type: 'system', text: 'Deal rejected' },
+      ]);
+    }
+    showToast('Bid deal rejected', 'info');
+  };
 
   const openBidMessagesModal = (bid: any) => {
     if (!bid) return;
@@ -230,22 +326,30 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     setShowBidModal(true);
   };
 
-  const sendModalMessage = () => {
+  const sendModalMessage = async () => {
     if (!modalReply.trim()) return;
+    const textToSend = modalReply.trim();
     const newMsg = {
       id: String(Date.now()),
       type: 'bubble',
       from: 'buyer',
-      text: modalReply.trim(),
+      text: textToSend,
       time: 'Just now',
     };
     setModalMessages(prev => [...prev, newMsg]);
     setModalReply('');
+
+    try {
+      const threadId = selectedBidForModal?.threadId || 'thread-1004';
+      await sendTextMessage(token, apiBaseUrl, threadId, textToSend);
+    } catch (err: any) {
+      console.warn('[ItemDetailBuyerScreen] sendTextMessage note:', err.message);
+    }
+
     showToast('Message sent to seller', 'success');
   };
 
   const item = detailedItem || selectedItem;
-  const myBid = item ? getMyBidForItem(item.id) : null;
   const imgUri = getItemImageUri(item);
 
   // GET listing details by listing ID: GET /api/v1/listings/{id}
@@ -291,41 +395,49 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     fetchListingDetail();
   }, [selectedItem?.id, selectedItem?.listingId]);
 
-  // GET bids/negotiations for this listing: GET /api/v1/listings/{id}/negotiation
-  useEffect(() => {
-    const fetchNegotiations = async () => {
-      const listingId = selectedItem?.id || selectedItem?.listingId;
-      if (!listingId) return;
+  // GET bids/negotiations for this listing from API: GET /api/v1/bids/listing/{id}
+  const fetchNegotiations = useCallback(async () => {
+    const listingId = selectedItem?.id || selectedItem?.listingId || selectedItem?.listing_id;
+    if (!listingId) return;
 
-      setLoadingBids(true);
+    setLoadingBids(true);
+    try {
+      // 1. Fetch listing bids from API
+      const rawBids = await getBidsForListing(token, apiBaseUrl, String(listingId));
+      const list = extractNegotiationList(rawBids);
+      const mappedListingBids = list.map((raw, idx) =>
+        mapNegotiationToListingBid(raw, idx, selectedItem?.uom || 'kg')
+      );
+      setListingBids(mappedListingBids);
+
+      // 2. Fetch logged-in buyer's bids from API to find myBid
       try {
-        const activeToken = token ||
-          (await AsyncStorage.getItem('sm_access_token')) ||
-          (await AsyncStorage.getItem('sm_auth_token'));
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
-
-        const url = getApiUrl(`/api/v1/listings/${listingId}/negotiation`, apiBaseUrl);
-        console.log(`[ItemDetailBuyerScreen] 🚀 GET NEGOTIATION BIDS: ${url}`);
-        const res = await fetch(url, { headers });
-
-        if (res.ok) {
-          const data = await res.json();
-          console.log('[ItemDetailBuyerScreen] GET negotiation bids success payload:', data);
-          const list = extractNegotiationList(data);
-          setListingBids(list.map((raw, idx) => mapNegotiationToListingBid(raw, idx, selectedItem?.uom || 'kg')));
+        const rawMyBids = await getMyBids(token, apiBaseUrl);
+        const myBidsList = extractNegotiationList(rawMyBids);
+        const matched = myBidsList.find((b: any) =>
+          String(b.listingId || b.listing_id || b.itemId || b.id) === String(listingId)
+        );
+        if (matched) {
+          setMyBid(mapNegotiationToListingBid(matched, 0, selectedItem?.uom || 'kg'));
         } else {
-          console.warn(`[ItemDetailBuyerScreen] GET negotiation bids returned status ${res.status}`);
+          setMyBid(null);
         }
-      } catch (err) {
-        console.warn('[ItemDetailBuyerScreen] Error fetching negotiation bids:', err);
-      } finally {
-        setLoadingBids(false);
+      } catch (errMy) {
+        console.warn('[ItemDetailBuyerScreen] getMyBids API note:', errMy);
+        setMyBid(null);
       }
-    };
+    } catch (err) {
+      console.warn('[ItemDetailBuyerScreen] Error fetching negotiation bids from API:', err);
+      setListingBids([]);
+      setMyBid(null);
+    } finally {
+      setLoadingBids(false);
+    }
+  }, [selectedItem?.id, selectedItem?.listingId, selectedItem?.listing_id, selectedItem?.uom, token, apiBaseUrl]);
 
+  useEffect(() => {
     fetchNegotiations();
-  }, [selectedItem?.id, selectedItem?.listingId]);
+  }, [fetchNegotiations]);
 
   const acceptBid = () => {
     showToast(`Accepted at ${myBid?.price}. Invoice generated.`, 'success');
@@ -347,21 +459,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
   const saleTypeVal = item.saleType || item.tradeType || item.listingType || item.type || 'Auction';
   const isDirectSale = saleTypeVal === 'DirectSale';
 
-  // Fall back to deterministic mock bids if the negotiation API returned nothing (e.g. no backend configured)
-  const fallbackBidSourceItem = {
-    ...item,
-    bids: item.bids ?? item.bidCount ?? 0,
-    qty: item.qty || (item.quantity ? `${item.quantity} ${formatUom(item.uom || item.unit)}` : (item.quantityRemaining ? `${item.quantityRemaining} ${formatUom(item.uom || item.unit)}` : '100 kg')),
-    priceNum: item.priceNum ?? item.pricePerUnit ?? 0,
-  };
-  const visibleBids: ListingBid[] = (listingBids.length > 0
-    ? listingBids
-    : bidsForItem(fallbackBidSourceItem).map((b, idx): ListingBid => ({
-        ...b,
-        id: String(b.id),
-        buyerName: `Buyer #${2000 + idx}`,
-      }))
-  ).slice().sort((a, b) => b.priceNum - a.priceNum);
+  const visibleBids: ListingBid[] = listingBids.slice().sort((a, b) => b.priceNum - a.priceNum);
 
   const filteredBids = bidSeg === 'All' ? visibleBids : visibleBids.filter(b => b.status.toLowerCase() === bidSeg.toLowerCase());
   const highestBid = visibleBids[0];
@@ -438,9 +536,11 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                         <Text style={styles.freshnessTagText}>❄️ {item.freshness === 'FreshOnIce' ? 'Fresh on Ice' : item.freshness}</Text>
                       </View>
                     )}
-                    {item.allowPartialBids && item.minBidQuantity != null && (
+                    {(item.allowPartialBids || item.allowPartialFill || (item.minBidQuantity ?? item.minQuantity ?? item.minQty ?? item.minimumBidQuantity) != null) && (
                       <View style={styles.partialFillTag}>
-                        <Text style={styles.partialFillTagText}>Partial Fill (Min {item.minBidQuantity} {formatUom(item.uom || item.unit)})</Text>
+                        <Text style={styles.partialFillTagText}>
+                          Partial Fill (Min {item.minBidQuantity ?? item.minQuantity ?? item.minQty ?? item.minimumBidQuantity ?? 10} {formatUom(item.uom || item.unit)})
+                        </Text>
                       </View>
                     )}
                     <View style={styles.locRow}>
@@ -506,7 +606,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
 
                 <View style={styles.myBidMetaRow}>
                   <Icon name="clock" size={11} color={T.text3} />
-                  <Text style={styles.myBidMetaText}>Placed {myBid.placedAt}</Text>
+                  <Text style={styles.myBidMetaText}>Placed {myBid.placedAt || myBid.time}</Text>
                   {myBid.exchanges > 0 && (
                     <Text style={styles.myBidThreadText}>
                       • <Text style={styles.myBidThreadNum}>{myBid.exchanges}</Text> {myBid.exchanges === 1 ? 'msg' : 'msgs'}
@@ -514,19 +614,53 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                   )}
                 </View>
 
-                <View style={styles.myBidActions}>
-                  <TouchableOpacity onPress={() => myBid && openBidMessagesModal(myBid)} style={styles.threadBtn} activeOpacity={0.85}>
-                    <Icon name="msgCircle" size={12} color={T.navy} />
-                    <Text style={styles.threadBtnText}>Thread</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => nav.navigate('PlaceBid')} style={styles.updateBtn} activeOpacity={0.85}>
-                    <Icon name="edit" size={12} color="#fff" />
-                    <Text style={styles.updateBtnText}>Update</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={acceptBid} style={styles.acceptBtn} activeOpacity={0.85}>
-                    <Icon name="check" size={13} color="#fff" />
-                    <Text style={styles.acceptBtnText}>Accept</Text>
-                  </TouchableOpacity>
+                <View style={styles.myBidActionsGrid}>
+                  {myBid.status === 'seller_countered' ? (
+                    <>
+                      <TouchableOpacity onPress={acceptBid} style={[styles.actionBtn, styles.approveBtn]} activeOpacity={0.85}>
+                        <Icon name="checkCircle" size={13} color="#fff" />
+                        <Text style={styles.actionBtnText}>Approve</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => openCounterModal(myBid)} style={[styles.actionBtn, styles.counterBtn]} activeOpacity={0.85}>
+                        <Icon name="edit" size={13} color="#fff" />
+                        <Text style={styles.actionBtnText}>Counter</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleRejectBid(myBid)} style={[styles.actionBtn, styles.rejectBtn]} activeOpacity={0.85}>
+                        <Icon name="xCircle" size={13} color="#fff" />
+                        <Text style={styles.actionBtnText}>Reject</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => openBidMessagesModal(myBid)} style={[styles.actionBtn, styles.negotiateBtn]} activeOpacity={0.85}>
+                        <Icon name="msgCircle" size={13} color={T.navy} />
+                        <Text style={styles.negotiateBtnText}>Negotiate</Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : myBid.status === 'accepted' ? (
+                    <>
+                      <TouchableOpacity onPress={() => nav.navigate('InvoiceList')} style={[styles.actionBtn, styles.approveBtn, { flex: 2 }]} activeOpacity={0.85}>
+                        <Icon name="invoice" size={13} color="#fff" />
+                        <Text style={styles.actionBtnText}>View Invoice</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => openBidMessagesModal(myBid)} style={[styles.actionBtn, styles.negotiateBtn, { flex: 1 }]} activeOpacity={0.85}>
+                        <Icon name="msgCircle" size={13} color={T.navy} />
+                        <Text style={styles.negotiateBtnText}>Thread</Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <>
+                      <TouchableOpacity onPress={() => openCounterModal(myBid)} style={[styles.actionBtn, styles.counterBtn, { flex: 1.5 }]} activeOpacity={0.85}>
+                        <Icon name="edit" size={13} color="#fff" />
+                        <Text style={styles.actionBtnText}>Update Bid</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => handleRejectBid(myBid)} style={[styles.actionBtn, styles.rejectBtn, { flex: 1.2 }]} activeOpacity={0.85}>
+                        <Icon name="xCircle" size={13} color="#fff" />
+                        <Text style={styles.actionBtnText}>Withdraw</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => openBidMessagesModal(myBid)} style={[styles.actionBtn, styles.negotiateBtn, { flex: 1 }]} activeOpacity={0.85}>
+                        <Icon name="msgCircle" size={13} color={T.navy} />
+                        <Text style={styles.negotiateBtnText}>Negotiate</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
                 </View>
               </View>
             </View>
@@ -641,7 +775,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
             icon={isDirectSale ? 'basket' : 'gavel'}
             variant={isDirectSale ? 'secondary' : 'primary'}
             fullWidth
-            onPress={() => nav.navigate('PlaceBid')}
+            onPress={() => setShowPlaceBidModal(true)}
             style={styles.ctaBtn}
           />
         </View>
@@ -727,6 +861,28 @@ export const ItemDetailBuyerScreen: React.FC = () => {
               })}
             </ScrollView>
 
+            {/* Actions Toolbar in Modal */}
+            {selectedBidForModal && (
+              <View style={styles.modalActionsToolbar}>
+                <TouchableOpacity onPress={() => acceptBid()} style={[styles.actionBtn, styles.approveBtn]} activeOpacity={0.85}>
+                  <Icon name="checkCircle" size={13} color="#fff" />
+                  <Text style={styles.actionBtnText}>Approve</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => openCounterModal(selectedBidForModal)} style={[styles.actionBtn, styles.counterBtn]} activeOpacity={0.85}>
+                  <Icon name="edit" size={13} color="#fff" />
+                  <Text style={styles.actionBtnText}>Counter</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => handleRejectBid(selectedBidForModal)} style={[styles.actionBtn, styles.rejectBtn]} activeOpacity={0.85}>
+                  <Icon name="xCircle" size={13} color="#fff" />
+                  <Text style={styles.actionBtnText}>Reject</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => showToast('Messaging active in thread below', 'info')} style={[styles.actionBtn, styles.negotiateBtn]} activeOpacity={0.85}>
+                  <Icon name="msgCircle" size={13} color={T.navy} />
+                  <Text style={styles.negotiateBtnText}>Negotiate</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {/* Modal Reply Bar */}
             <View style={styles.modalReplyBar}>
               <TextInput
@@ -744,6 +900,68 @@ export const ItemDetailBuyerScreen: React.FC = () => {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Counter Offer Modal */}
+      <Modal visible={showCounterModal} transparent animationType="fade" onRequestClose={() => setShowCounterModal(false)}>
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowCounterModal(false)}>
+          <View style={styles.counterBox} onStartShouldSetResponder={() => true}>
+            <View style={styles.counterHeader}>
+              <Text style={styles.counterTitle}>Submit Counter Offer</Text>
+              <TouchableOpacity onPress={() => setShowCounterModal(false)}><Icon name="x" size={18} color={T.text2} /></TouchableOpacity>
+            </View>
+            <View style={{ gap: 10, marginVertical: 12 }}>
+              <View>
+                <Text style={styles.inputLabel}>Counter Price (per {formatUom(item?.uom || item?.unit)})</Text>
+                <TextInput
+                  style={styles.counterInput}
+                  keyboardType="numeric"
+                  placeholder="e.g. 240"
+                  value={counterPriceInput}
+                  onChangeText={setCounterPriceInput}
+                />
+              </View>
+              <View>
+                <Text style={styles.inputLabel}>Quantity</Text>
+                <TextInput
+                  style={styles.counterInput}
+                  keyboardType="numeric"
+                  placeholder="e.g. 100"
+                  value={counterQtyInput}
+                  onChangeText={setCounterQtyInput}
+                />
+              </View>
+              <View>
+                <Text style={styles.inputLabel}>Note (Optional)</Text>
+                <TextInput
+                  style={styles.counterInput}
+                  placeholder="Add note for seller..."
+                  value={counterNoteInput}
+                  onChangeText={setCounterNoteInput}
+                />
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+              <TouchableOpacity onPress={() => setShowCounterModal(false)} style={styles.cancelBtn}>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={submitCounterOffer} style={styles.submitCounterBtn}>
+                <Icon name="edit" size={14} color="#fff" />
+                <Text style={styles.submitCounterBtnText}>Submit Counter</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Place Bid Popup Modal */}
+      <PlaceBidModal
+        visible={showPlaceBidModal}
+        item={item}
+        onClose={() => setShowPlaceBidModal(false)}
+        onSuccess={() => {
+          fetchNegotiations();
+        }}
+      />
     </View>
   );
 };
@@ -754,11 +972,16 @@ interface ListingBidCardProps {
   onPress: () => void;
 }
 
-// Read-only counterpart of the seller's BidCard — no Accept/Decline/Counter actions, since a buyer
-// cannot act on another buyer's bid, and no name is shown (anonymized "Buyer #XXXXX" label).
+const getBidShortId = (bid: any): string => {
+  const rawId = String(bid?.bidId || bid?.id || bid?.uuid || '1001');
+  const cleanId = rawId.replace(/^bid-?/i, '');
+  const prefix = cleanId.slice(0, 6).toUpperCase();
+  return `Bid #${prefix}`;
+};
+
 const ListingBidCard: React.FC<ListingBidCardProps> = ({ bid, startingPriceNum, onPress }) => {
-  const initials = bid.buyerName.replace('Buyer #', '#').slice(0, 3).toUpperCase();
-  const status = STATUS_COLOR[bid.status];
+  const bidTitle = getBidShortId(bid);
+  const status = STATUS_COLOR[bid.status] || { bg: '#FFF3E0', fg: '#BA7517', label: bid.status };
   const diff = startingPriceNum > 0 ? Math.round(((bid.priceNum - startingPriceNum) / startingPriceNum) * 100) : 0;
   const diffColor = diff > 0 ? T.green : diff < 0 ? T.danger : T.text3;
   const diffLabel = diff > 0 ? `+${diff}%` : diff < 0 ? `${diff}%` : '0%';
@@ -767,19 +990,16 @@ const ListingBidCard: React.FC<ListingBidCardProps> = ({ bid, startingPriceNum, 
     <TouchableOpacity style={styles.bCard} activeOpacity={0.85} onPress={onPress}>
       <View style={styles.bAccent} />
       <View style={styles.bBody}>
-        {/* Buyer header */}
+        {/* Bid Header: Bid #ID (first 6 chars) + Bid Status */}
         <View style={styles.bHeader}>
-          <View style={styles.bAvatar}><Text style={styles.bAvatarText}>{initials}</Text></View>
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <View style={styles.bNameRow}>
-              <Text style={styles.bName} numberOfLines={1}>{bid.buyerName}</Text>
-              {bid.buyerVerified && <Text style={styles.bVerified}>✓</Text>}
-              <Text style={styles.bMetaInline}>• ★ {bid.buyerRating}</Text>
+              <Text style={styles.bName} numberOfLines={1}>{bidTitle}</Text>
+              <Text style={styles.bMetaInline}>• {bid.buyerName}</Text>
             </View>
             <View style={styles.bMetaRow}>
-              <Icon name="mapPin" size={10} color={T.text3} />
-              <Text style={styles.bLoc}>{bid.buyerRegion}</Text>
-              {bid.time ? <Text style={styles.bTime}> · {bid.time}</Text> : null}
+              <Icon name="clock" size={10} color={T.text3} />
+              <Text style={styles.bTime}>{bid.time || 'Today'}</Text>
             </View>
           </View>
           <View style={[styles.bStatus, { backgroundColor: status.bg }]}>
@@ -787,22 +1007,28 @@ const ListingBidCard: React.FC<ListingBidCardProps> = ({ bid, startingPriceNum, 
           </View>
         </View>
 
-        {/* Offer Row */}
+        {/* Offer Row: pricePerUnit & quantityRequested */}
         <View style={styles.bOfferRow}>
           <View style={styles.bPriceBlock}>
-            <Text style={styles.bColLabel}>BID</Text>
+            <Text style={styles.bColLabel}>PRICE PER UNIT</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
               <Text style={styles.bPrice}>{bid.price}</Text>
               {diff !== 0 && <Text style={[styles.bDiff, { color: diffColor }]}>({diffLabel})</Text>}
             </View>
           </View>
           <View style={styles.bQtyBlock}>
-            <Text style={styles.bColLabel}>QTY · TOTAL</Text>
+            <Text style={styles.bColLabel}>QTY REQUESTED · TOTAL</Text>
             <Text style={styles.bQty}>{bid.qty} <Text style={styles.bTotal}>({bid.totalAmount})</Text></Text>
           </View>
         </View>
 
         {bid.note ? <Text style={styles.bNote} numberOfLines={1}>{bid.note}</Text> : null}
+
+        {/* On click prompt */}
+        <View style={styles.bClickPrompt}>
+          <Icon name="msgCircle" size={12} color={T.navy} />
+          <Text style={styles.bClickPromptText}>Tap to view messages & negotiation thread</Text>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -904,6 +1130,8 @@ const styles = StyleSheet.create({
   bLocRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   bLoc: { fontSize: 10, color: T.text3 },
   bNote: { fontSize: 11, color: T.text2, lineHeight: 15 },
+  bClickPrompt: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4, paddingTop: 4, borderTopWidth: 1, borderTopColor: `${T.navy}10` },
+  bClickPromptText: { fontSize: 10, fontWeight: '700', color: T.navy },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   gridCell: { width: '48%', backgroundColor: '#F8FAFC', padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0' },
@@ -929,12 +1157,16 @@ const styles = StyleSheet.create({
   myBidThreadText: { fontSize: 11, color: T.text2, fontWeight: '600' },
   myBidThreadNum: { color: T.navy, fontWeight: '900' },
   myBidActions: { flexDirection: 'row', gap: 6, marginTop: 2 },
-  threadBtn: { flex: 1, height: 34, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: T.navy, backgroundColor: `${T.navy}06` },
-  threadBtnText: { fontSize: 11, fontWeight: '800', color: T.navy },
-  updateBtn: { flex: 1, height: 34, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: T.amber },
-  updateBtnText: { fontSize: 11, fontWeight: '800', color: '#fff' },
-  acceptBtn: { flex: 1, height: 34, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, backgroundColor: T.green },
-  acceptBtnText: { fontSize: 11, fontWeight: '800', color: '#fff' },
+  myBidActionsGrid: { flexDirection: 'row', gap: 5, marginTop: 4 },
+
+  actionBtn: { flex: 1, height: 34, borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3 },
+  approveBtn: { backgroundColor: '#16A34A' },
+  counterBtn: { backgroundColor: '#D97706' },
+  rejectBtn: { backgroundColor: '#DC2626' },
+  negotiateBtn: { backgroundColor: `${T.navy}08`, borderWidth: 1, borderColor: T.navy },
+
+  actionBtnText: { fontSize: 11, fontWeight: '800', color: '#fff' },
+  negotiateBtnText: { fontSize: 11, fontWeight: '800', color: T.navy },
 
   // Modal Popup Styles
   modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'flex-end' },
@@ -949,7 +1181,7 @@ const styles = StyleSheet.create({
   modalBidPrice: { fontSize: 16, fontWeight: '900', color: T.navy },
   modalBidQty: { fontSize: 11, color: T.text2, fontWeight: '600' },
 
-  modalMessagesList: { flexGrow: 0, maxHeight: 300 },
+  modalMessagesList: { flexGrow: 0, maxHeight: 260 },
   modalSystemMsg: { alignSelf: 'center', backgroundColor: '#F1F5F9', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, marginVertical: 4 },
   modalSystemText: { fontSize: 10, fontWeight: '700', color: T.text3 },
 
@@ -970,7 +1202,20 @@ const styles = StyleSheet.create({
   modalBubbleTimeUser: { color: 'rgba(255,255,255,0.7)' },
   modalBubbleTimeOther: { color: T.text3 },
 
+  modalActionsToolbar: { flexDirection: 'row', gap: 5, paddingVertical: 8, borderTopWidth: 1, borderTopColor: T.hairline },
+
   modalReplyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: T.hairline },
   modalInput: { flex: 1, height: 40, backgroundColor: T.bg, borderRadius: 20, borderWidth: 1, borderColor: T.hairline, paddingHorizontal: 14, fontSize: 13, color: T.text1 },
   modalSendBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: T.navy, alignItems: 'center', justifyContent: 'center' },
+
+  // Counter Modal Styles
+  counterBox: { backgroundColor: T.card, borderRadius: 16, padding: 16, width: 320, alignSelf: 'center' },
+  counterHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: T.hairline },
+  counterTitle: { fontSize: 15, fontWeight: '800', color: T.navy },
+  inputLabel: { fontSize: 11, fontWeight: '700', color: T.text2, marginBottom: 4 },
+  counterInput: { height: 40, backgroundColor: T.bg, borderWidth: 1, borderColor: T.hairline, borderRadius: 8, paddingHorizontal: 10, fontSize: 13, color: T.text1 },
+  cancelBtn: { flex: 1, height: 38, borderRadius: 8, borderWidth: 1, borderColor: T.hairline, alignItems: 'center', justifyContent: 'center' },
+  cancelBtnText: { fontSize: 12, fontWeight: '700', color: T.text2 },
+  submitCounterBtn: { flex: 1.5, height: 38, borderRadius: 8, backgroundColor: '#D97706', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  submitCounterBtnText: { fontSize: 12, fontWeight: '800', color: '#fff' },
 });

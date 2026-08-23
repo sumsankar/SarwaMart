@@ -9,14 +9,14 @@ const ICON_MAP: Record<string, FeatherName> = {
   plus: 'plus', chevronR: 'chevron-right', chevronL: 'chevron-left',
   chevronD: 'chevron-down', chevronU: 'chevron-up', back: 'arrow-left',
   user: 'user', check: 'check', checkCircle: 'check-circle',
-  xCircle: 'x-circle', clock: 'clock', mapPin: 'map-pin',
+  x: 'x', xCircle: 'x-circle', clock: 'clock', mapPin: 'map-pin',
   fish: 'activity', gavel: 'tool', star: 'star', shield: 'shield',
   camera: 'camera', share: 'share-2', heart: 'heart', edit: 'edit-2',
   logout: 'log-out', send: 'send', msgCircle: 'message-circle',
   receipt: 'file-text', team: 'users', help: 'help-circle',
   globe: 'globe', info: 'info', download: 'download', more: 'more-horizontal',
   trash: 'trash-2', alert: 'alert-triangle', refresh: 'refresh-cw',
-  basket: 'shopping-bag',
+  basket: 'shopping-bag', sliders: 'sliders', checkSquare: 'check-square',
 };
 
 interface Props {

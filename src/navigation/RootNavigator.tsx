@@ -77,7 +77,7 @@ export type RootStackParams = {
   Negotiation: undefined;
   BuyerRequestsList: undefined;
   BuyerRequestDetail: undefined;
-  ItemDetailBuyer: undefined;
+  ItemDetailBuyer: { openBidModal?: boolean } | undefined;
   PlaceBid: undefined;
   MyBids: undefined;
   MyRequests: undefined;

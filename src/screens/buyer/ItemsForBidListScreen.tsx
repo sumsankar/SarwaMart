@@ -97,7 +97,7 @@ export const ItemsForBidListScreen: React.FC = () => {
 
         <View style={styles.divider} />
 
-        <TouchableOpacity onPress={() => { setSelectedItem(item); nav.navigate('PlaceBid'); }} style={styles.bidBtn} activeOpacity={0.85}>
+        <TouchableOpacity onPress={() => { setSelectedItem(item); nav.navigate('ItemDetailBuyer', { openBidModal: true }); }} style={styles.bidBtn} activeOpacity={0.85}>
           <Icon name="gavel" size={14} color="#fff" />
           <Text style={styles.bidBtnText}>Place a Bid</Text>
         </TouchableOpacity>
