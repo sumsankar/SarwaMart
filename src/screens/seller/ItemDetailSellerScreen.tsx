@@ -125,6 +125,17 @@ const shortId = (uuid: any, idx: number): string => {
   return s.length >= 6 ? s.slice(0, 6).toUpperCase() : String(idx + 1001);
 };
 
+const safeParseNumber = (val: any): number => {
+  if (val === null || val === undefined) return 0;
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (typeof val === 'string') {
+    const cleaned = val.replace(/[^0-9.]/g, '');
+    const parsed = parseFloat(cleaned);
+    return isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+};
+
 const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
   if (!raw) return null as any;
 
@@ -139,7 +150,7 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
   const buyer = raw.buyer || raw.buyerInfo || {};
 
   // Extract Counter Price
-  const counterPriceNum = Number(
+  const rawCounterPriceVal = 
     raw.counterPricePerUnit ?? 
     raw.counter_price_per_unit ?? 
     raw.counterPriceNum ?? 
@@ -147,14 +158,20 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     raw.counterPriceUnit ?? 
     raw.sellerCounterPricePerUnit ?? 
     raw.buyerCounterPricePerUnit ?? 
-    nestedCounter.pricePerUnit ?? 
-    nestedCounter.price ?? 
+    raw.lastCounterPrice ??
+    raw.lastCounterPricePerUnit ??
     nestedCounter.counterPricePerUnit ?? 
-    0
-  );
+    nestedCounter.counter_price_per_unit ??
+    nestedCounter.pricePerUnit ?? 
+    nestedCounter.price_per_unit ??
+    nestedCounter.counterPrice ??
+    nestedCounter.price ?? 
+    undefined;
+
+  const counterPriceNum = safeParseNumber(rawCounterPriceVal);
 
   // Extract Counter Quantity
-  const counterQtyNum = Number(
+  const rawCounterQtyVal =
     raw.counterQuantity ?? 
     raw.counter_quantity ?? 
     raw.counterQtyNum ?? 
@@ -162,14 +179,20 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     raw.counterQuantityRequested ?? 
     raw.sellerCounterQuantity ?? 
     raw.buyerCounterQuantity ?? 
-    nestedCounter.quantity ?? 
+    raw.lastCounterQuantity ??
+    raw.lastCounterQty ??
+    nestedCounter.counterQuantity ?? 
+    nestedCounter.counter_quantity ??
     nestedCounter.quantityRequested ?? 
+    nestedCounter.quantity_requested ??
+    nestedCounter.quantity ?? 
     nestedCounter.qty ?? 
-    0
-  );
+    undefined;
+
+  const counterQtyNum = safeParseNumber(rawCounterQtyVal);
 
   // Extract Original Bid Price
-  const priceNum = Number(
+  const rawPriceVal = 
     raw.pricePerUnit ?? 
     raw.price_per_unit ?? 
     raw.originalPricePerUnit ?? 
@@ -179,11 +202,12 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     raw.bidPrice ?? 
     raw.offerPrice ?? 
     raw.amount ?? 
-    0
-  );
+    undefined;
+
+  const priceNum = safeParseNumber(rawPriceVal);
 
   // Extract Original Bid Quantity
-  const qtyNum = Number(
+  const rawQtyVal =
     raw.quantityRequested ?? 
     raw.quantity_requested ?? 
     raw.quantity ?? 
@@ -192,26 +216,27 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     raw.qty ?? 
     raw.bidQuantity ?? 
     raw.offerQuantity ?? 
-    0
-  );
+    undefined;
 
-  const totalAmountNum = Number(raw.totalAmount ?? raw.total ?? (priceNum * qtyNum)) || 0;
-  const counterTotalNum = Number(raw.counterTotalAmount ?? (counterPriceNum > 0 && counterQtyNum > 0 ? counterPriceNum * counterQtyNum : (counterPriceNum > 0 ? counterPriceNum * (qtyNum || 1) : 0))) || 0;
+  const qtyNum = safeParseNumber(rawQtyVal);
 
-  const hasCounter = mappedStatus.includes('counter') || counterPriceNum > 0 || counterQtyNum > 0 || !!raw.counterPricePerUnit || !!raw.counterQuantity;
+  const totalAmountNum = safeParseNumber(raw.totalAmount ?? raw.total) || (priceNum * qtyNum);
+  const counterTotalNum = safeParseNumber(raw.counterTotalAmount) || (counterPriceNum > 0 && counterQtyNum > 0 ? counterPriceNum * counterQtyNum : (counterPriceNum > 0 ? counterPriceNum * (qtyNum || 1) : 0));
+
+  const hasCounter = mappedStatus.includes('counter') || counterPriceNum > 0 || counterQtyNum > 0 || !!rawCounterPriceVal || !!rawCounterQtyVal;
 
   const priceDisplay = raw.priceDisplay 
     ? formatUom(raw.priceDisplay) 
-    : (priceNum > 0 ? `₹${priceNum.toLocaleString('en-IN')}/${uom}` : '₹0/kg');
+    : (priceNum > 0 ? `₹${priceNum.toLocaleString('en-IN')}/${uom}` : (rawPriceVal ? String(rawPriceVal) : '₹0/kg'));
 
   const qtyDisplay = raw.qtyDisplay 
     ? formatUom(raw.qtyDisplay) 
-    : (qtyNum > 0 ? `${qtyNum.toLocaleString('en-IN')} ${uom}` : '0 kg');
+    : (qtyNum > 0 ? `${qtyNum.toLocaleString('en-IN')} ${uom}` : (rawQtyVal ? String(rawQtyVal) : '0 kg'));
 
   const totalAmountDisplay = raw.totalAmountDisplay || `₹${totalAmountNum.toLocaleString('en-IN')}`;
 
-  const counterPriceDisplay = raw.counterPriceDisplay || (counterPriceNum > 0 ? `₹${counterPriceNum.toLocaleString('en-IN')}/${uom}` : (raw.counterPrice ? String(raw.counterPrice) : undefined));
-  const counterQtyDisplay = raw.counterQtyDisplay || (counterQtyNum > 0 ? `${counterQtyNum.toLocaleString('en-IN')} ${uom}` : (raw.counterQty ? String(raw.counterQty) : undefined));
+  const counterPriceDisplay = raw.counterPriceDisplay || (counterPriceNum > 0 ? `₹${counterPriceNum.toLocaleString('en-IN')}/${uom}` : (rawCounterPriceVal ? String(rawCounterPriceVal) : undefined));
+  const counterQtyDisplay = raw.counterQtyDisplay || (counterQtyNum > 0 ? `${counterQtyNum.toLocaleString('en-IN')} ${uom}` : (rawCounterQtyVal ? String(rawCounterQtyVal) : undefined));
   const counterTotalDisplay = raw.counterTotalDisplay || (counterTotalNum > 0 ? `₹${counterTotalNum.toLocaleString('en-IN')}` : undefined);
 
   return {

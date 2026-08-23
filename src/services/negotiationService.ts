@@ -266,7 +266,9 @@ export async function getBidsForListing(token: string | null, apiBaseUrl: string
     const errText = await res.text();
     throw new Error(`Failed to fetch listing bids (${res.status}): ${errText}`);
   }
-  return await res.json();
+  const data = await res.json();
+  console.log(`[negotiationService] 📥 Response from GET /api/v1/bids/listing/${listingId}:`, JSON.stringify(data, null, 2));
+  return data;
 }
 
 // Get Logged In Buyer Bids - GET /api/v1/bids/mine?listingId={listingId}

@@ -134,13 +134,13 @@ const NEGOTIATION_STATUS_MAP: Record<string, ItemBidStatus> = {
 };
 
 const STATUS_COLOR: Record<ItemBidStatus, { bg: string; fg: string; label: string }> = {
-  pending:          { bg: '#FFF3E0', fg: '#BA7517', label: 'Pending' },
-  negotiating:      { bg: '#E8F0FE', fg: '#1B5E9C', label: 'Negotiating' },
-  countered:        { bg: `${T.amber}15`, fg: T.amber, label: 'Countered' },
+  pending: { bg: '#FFF3E0', fg: '#BA7517', label: 'Pending' },
+  negotiating: { bg: '#E8F0FE', fg: '#1B5E9C', label: 'Negotiating' },
+  countered: { bg: `${T.amber}15`, fg: T.amber, label: 'Countered' },
   seller_countered: { bg: `${T.amber}15`, fg: T.amber, label: 'Seller Countered' },
-  buyer_countered:  { bg: `${T.navy}15`, fg: T.navy, label: 'Buyer Countered' },
-  accepted:         { bg: '#E6F4EC', fg: '#2D7A35', label: 'Accepted' },
-  declined:         { bg: '#FDECEA', fg: '#A32D2D', label: 'Declined' },
+  buyer_countered: { bg: `${T.navy}15`, fg: T.navy, label: 'Buyer Countered' },
+  accepted: { bg: '#E6F4EC', fg: '#2D7A35', label: 'Accepted' },
+  declined: { bg: '#FDECEA', fg: '#A32D2D', label: 'Declined' },
 };
 
 const extractNegotiationList = (payload: any): any[] => {
@@ -164,93 +164,134 @@ const shortId = (uuid: any, idx: number): string => {
   return s.length >= 6 ? s.slice(0, 6).toUpperCase() : String(2000 + idx);
 };
 
+const safeParseNumber = (val: any): number => {
+  if (val === null || val === undefined) return 0;
+  if (typeof val === 'number') return isNaN(val) ? 0 : val;
+  if (typeof val === 'string') {
+    const cleaned = val.replace(/[^0-9.]/g, '');
+    const parsed = parseFloat(cleaned);
+    return isNaN(parsed) ? 0 : parsed;
+  }
+  return 0;
+};
+
 const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string): ListingBid => {
   if (!raw) return null as any;
 
   const uom = formatUom(raw.uom || raw.unit || raw.unitOfMeasure || uomFallback || 'kg');
 
-  // Check nested counter offer DTO
-  const nestedCounter = raw.latestCounterOffer || raw.counterOffer || raw.counter || raw.latestOffer || {};
-
   // Status mapping
   const rawStatusStr = String(raw.status || raw.negotiationStatus || raw.bidStatus || raw.state || 'pending');
   const rawStatusClean = rawStatusStr.toLowerCase().replace(/[^a-z]/g, '');
   const mappedStatus = NEGOTIATION_STATUS_MAP[rawStatusClean] || (rawStatusClean.includes('counter') ? 'countered' : 'pending');
+  const isCounterStatus = mappedStatus.includes('counter') || rawStatusClean.includes('counter');
 
-  // Extract Counter Price
-  const counterPriceNum = Number(
-    raw.counterPricePerUnit ?? 
-    raw.counter_price_per_unit ?? 
-    raw.counterPriceNum ?? 
-    raw.counterPrice ?? 
-    raw.counterPriceUnit ?? 
-    raw.sellerCounterPricePerUnit ?? 
-    raw.buyerCounterPricePerUnit ?? 
-    nestedCounter.pricePerUnit ?? 
-    nestedCounter.price ?? 
-    nestedCounter.counterPricePerUnit ?? 
-    0
-  );
+  // Check nested counter offer DTO & array history/offers DTOs
+  const nestedCounter = raw.latestCounterOffer || raw.counterOffer || raw.counter || raw.latestOffer || raw.lastOffer || raw.currentOffer || {};
+  const historyList = Array.isArray(raw.history) ? raw.history : (Array.isArray(raw.messages) ? raw.messages : (Array.isArray(raw.offers) ? raw.offers : []));
 
-  // Extract Counter Quantity
-  const counterQtyNum = Number(
-    raw.counterQuantity ?? 
-    raw.counter_quantity ?? 
-    raw.counterQtyNum ?? 
-    raw.counterQty ?? 
-    raw.counterQuantityRequested ?? 
-    raw.sellerCounterQuantity ?? 
-    raw.buyerCounterQuantity ?? 
-    nestedCounter.quantity ?? 
-    nestedCounter.quantityRequested ?? 
-    nestedCounter.qty ?? 
-    0
-  );
+  // Extract raw values from root or nested DTO
+  let rawCounterPriceVal = 
+    raw.counterPricePerUnit ??
+    raw.counter_price_per_unit ??
+    raw.counterPriceNum ??
+    raw.counterPrice ??
+    raw.counterPriceUnit ??
+    raw.sellerCounterPricePerUnit ??
+    raw.buyerCounterPricePerUnit ??
+    raw.lastCounterPrice ??
+    raw.lastCounterPricePerUnit ??
+    nestedCounter.pricePerUnit ??
+    nestedCounter.price_per_unit ??
+    nestedCounter.counterPricePerUnit ??
+    nestedCounter.counter_price_per_unit ??
+    nestedCounter.counterPrice ??
+    nestedCounter.price ??
+    undefined;
 
-  // Extract Original Bid Price
-  const priceNum = Number(
-    raw.pricePerUnit ?? 
-    raw.price_per_unit ?? 
-    raw.originalPricePerUnit ?? 
-    raw.initialPricePerUnit ?? 
-    raw.bidPricePerUnit ?? 
-    raw.price ?? 
-    raw.bidPrice ?? 
-    raw.offerPrice ?? 
-    raw.amount ?? 
-    0
-  );
+  let rawCounterQtyVal =
+    raw.counterQuantity ??
+    raw.counter_quantity ??
+    raw.counterQtyNum ??
+    raw.counterQty ??
+    raw.counterQuantityRequested ??
+    raw.sellerCounterQuantity ??
+    raw.buyerCounterQuantity ??
+    raw.lastCounterQuantity ??
+    raw.lastCounterQty ??
+    nestedCounter.quantity ??
+    nestedCounter.quantity_requested ??
+    nestedCounter.quantityRequested ??
+    nestedCounter.counterQuantity ??
+    nestedCounter.counter_quantity ??
+    nestedCounter.qty ??
+    undefined;
 
-  // Extract Original Bid Quantity
-  const qtyNum = Number(
-    raw.quantityRequested ?? 
-    raw.quantity_requested ?? 
-    raw.quantity ?? 
-    raw.originalQuantity ?? 
-    raw.initialQuantity ?? 
-    raw.qty ?? 
-    raw.bidQuantity ?? 
-    raw.offerQuantity ?? 
-    0
-  );
+  let counterBy = raw.counterBy || nestedCounter.senderRole || nestedCounter.from || (rawStatusClean.includes('seller') ? 'Seller' : rawStatusClean.includes('buyer') ? 'Buyer' : 'Seller');
+  let counterNote = raw.counterNote || raw.counterMessage || raw.counterComment || nestedCounter.note || nestedCounter.message || undefined;
 
-  const totalAmountNum = Number(raw.totalAmount ?? raw.total ?? (priceNum * qtyNum)) || 0;
-  const counterTotalNum = Number(raw.counterTotalAmount ?? (counterPriceNum > 0 && counterQtyNum > 0 ? counterPriceNum * counterQtyNum : (counterPriceNum > 0 ? counterPriceNum * (qtyNum || 1) : 0))) || 0;
+  // If root/nested fields are missing but historyList is available, scan history for the latest counter offer
+  if ((!rawCounterPriceVal || safeParseNumber(rawCounterPriceVal) === 0) && historyList.length > 0) {
+    for (let i = historyList.length - 1; i >= 0; i--) {
+      const h = historyList[i];
+      const hType = String(h.type || h.actionType || h.status || '').toLowerCase();
+      const hRole = String(h.senderRole || h.role || h.from || '').toLowerCase();
+      const hPrice = h.counterPricePerUnit ?? h.pricePerUnit ?? h.price_per_unit ?? h.price ?? h.counterPrice;
+      const hQty = h.counterQuantity ?? h.quantityRequested ?? h.quantity ?? h.qty ?? h.counterQty;
 
-  const hasCounter = mappedStatus.includes('counter') || counterPriceNum > 0 || counterQtyNum > 0 || !!raw.counterPricePerUnit || !!raw.counterQuantity;
+      if (hType.includes('counter') || hRole.includes('seller') || (safeParseNumber(hPrice) > 0 && i > 0)) {
+        rawCounterPriceVal = hPrice;
+        rawCounterQtyVal = hQty;
+        counterBy = hRole.includes('seller') ? 'Seller' : 'Buyer';
+        counterNote = h.note || h.message || h.text || h.comment;
+        break;
+      }
+    }
+  }
 
-  const priceDisplay = raw.priceDisplay 
-    ? formatUom(raw.priceDisplay) 
-    : (priceNum > 0 ? `₹${priceNum.toLocaleString('en-IN')}/${uom}` : '₹0/kg');
+  // Extract Original Price & Quantity
+  const rawInitialPriceVal = raw.originalPricePerUnit ?? raw.initialPricePerUnit ?? raw.originalPrice ?? raw.initialPrice ?? raw.bidPricePerUnit ?? raw.bidPrice;
+  const rawCurrentPriceVal = raw.pricePerUnit ?? raw.price_per_unit ?? raw.price ?? raw.amount;
 
-  const qtyDisplay = raw.qtyDisplay 
-    ? formatUom(raw.qtyDisplay) 
-    : (qtyNum > 0 ? `${qtyNum.toLocaleString('en-IN')} ${uom}` : '0 kg');
+  const rawInitialQtyVal = raw.originalQuantity ?? raw.initialQuantity ?? raw.bidQuantity;
+  const rawCurrentQtyVal = raw.quantityRequested ?? raw.quantity_requested ?? raw.quantity ?? raw.qty;
+
+  // Handle API DTO model where current price becomes counter price when status is Countered
+  let priceNum = safeParseNumber(rawInitialPriceVal || rawCurrentPriceVal);
+  let counterPriceNum = safeParseNumber(rawCounterPriceVal);
+
+  if (counterPriceNum === 0 && isCounterStatus && rawInitialPriceVal && rawCurrentPriceVal && safeParseNumber(rawInitialPriceVal) !== safeParseNumber(rawCurrentPriceVal)) {
+    priceNum = safeParseNumber(rawInitialPriceVal);
+    counterPriceNum = safeParseNumber(rawCurrentPriceVal);
+    rawCounterPriceVal = rawCurrentPriceVal;
+  }
+
+  let qtyNum = safeParseNumber(rawInitialQtyVal || rawCurrentQtyVal);
+  let counterQtyNum = safeParseNumber(rawCounterQtyVal);
+
+  if (counterQtyNum === 0 && (isCounterStatus || counterPriceNum > 0) && rawInitialQtyVal && rawCurrentQtyVal && safeParseNumber(rawInitialQtyVal) !== safeParseNumber(rawCurrentQtyVal)) {
+    qtyNum = safeParseNumber(rawInitialQtyVal);
+    counterQtyNum = safeParseNumber(rawCurrentQtyVal);
+    rawCounterQtyVal = rawCurrentQtyVal;
+  }
+
+  const totalAmountNum = safeParseNumber(raw.totalAmount ?? raw.total) || (priceNum * qtyNum);
+  const counterTotalNum = safeParseNumber(raw.counterTotalAmount) || (counterPriceNum > 0 && counterQtyNum > 0 ? counterPriceNum * counterQtyNum : (counterPriceNum > 0 ? counterPriceNum * (qtyNum || 1) : 0));
+
+  const hasCounter = isCounterStatus || counterPriceNum > 0 || counterQtyNum > 0 || !!rawCounterPriceVal || !!rawCounterQtyVal;
+
+  const priceDisplay = raw.priceDisplay
+    ? formatUom(raw.priceDisplay)
+    : (priceNum > 0 ? `₹${priceNum.toLocaleString('en-IN')}/${uom}` : (rawInitialPriceVal || rawCurrentPriceVal ? String(rawInitialPriceVal || rawCurrentPriceVal) : '₹0/kg'));
+
+  const qtyDisplay = raw.qtyDisplay
+    ? formatUom(raw.qtyDisplay)
+    : (qtyNum > 0 ? `${qtyNum.toLocaleString('en-IN')} ${uom}` : (rawInitialQtyVal || rawCurrentQtyVal ? String(rawInitialQtyVal || rawCurrentQtyVal) : '0 kg'));
 
   const totalAmountDisplay = raw.totalAmountDisplay || `₹${totalAmountNum.toLocaleString('en-IN')}`;
 
-  const counterPriceDisplay = raw.counterPriceDisplay || (counterPriceNum > 0 ? `₹${counterPriceNum.toLocaleString('en-IN')}/${uom}` : (raw.counterPrice ? String(raw.counterPrice) : undefined));
-  const counterQtyDisplay = raw.counterQtyDisplay || (counterQtyNum > 0 ? `${counterQtyNum.toLocaleString('en-IN')} ${uom}` : (raw.counterQty ? String(raw.counterQty) : undefined));
+  const counterPriceDisplay = raw.counterPriceDisplay || (counterPriceNum > 0 ? `₹${counterPriceNum.toLocaleString('en-IN')}/${uom}` : (rawCounterPriceVal ? String(rawCounterPriceVal) : undefined));
+  const counterQtyDisplay = raw.counterQtyDisplay || (counterQtyNum > 0 ? `${counterQtyNum.toLocaleString('en-IN')} ${uom}` : (rawCounterQtyVal ? String(rawCounterQtyVal) : undefined));
   const counterTotalDisplay = raw.counterTotalDisplay || (counterTotalNum > 0 ? `₹${counterTotalNum.toLocaleString('en-IN')}` : undefined);
 
   return {
@@ -1298,11 +1339,55 @@ const ListingBidCard: React.FC<ListingBidCardProps> = ({ bid, startingPriceNum, 
           </View>
         </View>
 
-        {/* Offer Row: pricePerUnit & quantityRequested + COUNTER BESIDE IT */}
+        {/* Offer Row: pricePerUnit & quantityRequested + COUNTER DETAILS */}
         {(() => {
-          const isCountered = bid.status === 'seller_countered' || bid.status === 'buyer_countered' || bid.status === 'countered' || !!bid.counterPrice;
-          const counterPriceVal = bid.counterPrice || (bid.counterPriceNum ? `₹${bid.counterPriceNum}/kg` : undefined);
-          const counterQtyVal = bid.counterQty || bid.qty;
+          const uomUnit = bid.price.includes('/') ? bid.price.split('/')[1] : 'kg';
+          const counterPriceVal = bid.counterPrice || (bid.counterPriceNum ? `₹${bid.counterPriceNum.toLocaleString('en-IN')}/${uomUnit}` : undefined);
+          const counterQtyVal = bid.counterQty || (bid.counterQtyNum ? `${bid.counterQtyNum.toLocaleString('en-IN')} ${uomUnit}` : (bid.counterPrice ? bid.qty : undefined));
+          const hasCounterData = !!counterPriceVal;
+          const isCountered = (bid.status === 'seller_countered' || bid.status === 'buyer_countered' || bid.status === 'countered' || String(bid.status).toLowerCase().includes('counter')) && hasCounterData;
+          console.log("Bid:", bid);
+          if (isCountered) {
+            return (
+              <View style={styles.myBidCompareContainer}>
+                {/* Left: Original Bid */}
+                <View style={[styles.myBidCompareCol, styles.myBidOriginalCol]}>
+                  <Text style={styles.myBidColHeader}>ORIGINAL BID</Text>
+                  <Text style={[styles.myBidPrice, styles.myBidPriceStrikethrough]}>
+                    {bid.price}
+                  </Text>
+                  <View style={styles.myBidQtyChip}>
+                    <Icon name="package" size={11} color={T.text3} />
+                    <Text style={[styles.myBidQtyText, { color: T.text3 }]}>{bid.qty}</Text>
+                  </View>
+                </View>
+
+                {/* Arrow Divider */}
+                <View style={styles.counterArrowSep}>
+                  <Icon name="arrowRight" size={12} color={T.amber} />
+                </View>
+
+                {/* Right: Counter Offer (BESIDE PRICE & QTY) */}
+                <View style={styles.myBidCompareColCounter}>
+                  <View style={styles.counterBadgeHeader}>
+                    <Icon name="edit" size={9} color="#fff" />
+                    <Text style={styles.counterBadgeHeaderText}>
+                      {bid.counterBy ? `${bid.counterBy.toUpperCase()} COUNTER` : 'SELLER COUNTER'}
+                    </Text>
+                  </View>
+                  <Text style={styles.counterHighlightPrice}>
+                    {counterPriceVal}
+                  </Text>
+                  {counterQtyVal ? (
+                    <View style={styles.counterQtyChipActive}>
+                      <Icon name="package" size={11} color={T.navy} />
+                      <Text style={styles.counterQtyChipTextActive}>{counterQtyVal}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+            );
+          }
 
           return (
             <View style={styles.bOfferRow}>
@@ -1310,25 +1395,20 @@ const ListingBidCard: React.FC<ListingBidCardProps> = ({ bid, startingPriceNum, 
               <View style={styles.bPriceBlock}>
                 <Text style={styles.bColLabel}>PRICE PER UNIT</Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text style={[styles.bPrice, isCountered && styles.bPriceStrikethrough]}>{bid.price}</Text>
-                  {!isCountered && diff !== 0 && <Text style={[styles.bDiff, { color: diffColor }]}>({diffLabel})</Text>}
+                  <Text style={styles.bPrice}>{bid.price}</Text>
+                  {diff !== 0 && <Text style={[styles.bDiff, { color: diffColor }]}>({diffLabel})</Text>}
                 </View>
               </View>
               <View style={styles.bQtyBlock}>
                 <Text style={styles.bColLabel}>QTY REQUIRED</Text>
-                <Text style={[styles.bQty, isCountered && styles.bQtyStrikethrough]}>{bid.qty}</Text>
+                <Text style={styles.bQty}>{bid.qty}</Text>
               </View>
-
-              {/* COUNTER OFFER (DIRECTLY BESIDE) */}
-              {isCountered && (
-                <View style={styles.bCounterSideBlock}>
-                  <View style={styles.counterInlineBadge}>
-                    <Text style={styles.counterInlineBadgeText}>⚡ COUNTER</Text>
-                  </View>
-                  <Text style={styles.counterSidePrice}>{counterPriceVal || bid.price}</Text>
-                  <Text style={styles.counterSideQty}>{counterQtyVal}</Text>
+              {bid.totalAmount ? (
+                <View style={{ flex: 1, gap: 1, borderLeftWidth: 1, borderLeftColor: T.hairline, paddingLeft: 8 }}>
+                  <Text style={styles.bColLabel}>EST. TOTAL</Text>
+                  <Text style={styles.bTotal}>{bid.totalAmount}</Text>
                 </View>
-              )}
+              ) : null}
             </View>
           );
         })()}
