@@ -508,17 +508,21 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     if (selectedBidForModal) {
       setSelectedBidForModal((prev: any) => ({
         ...prev,
-        price: newPriceStr,
-        qty: newQtyStr,
-        totalAmount: totalStr,
-        status: 'countered',
+        counterPrice: newPriceStr,
+        counterQty: newQtyStr,
+        counterTotal: totalStr,
+        counterBy: 'Buyer',
+        status: 'buyer_countered',
       }));
-      setModalMessages((prev: any[]) => [
-        ...prev,
-        { id: String(Date.now()), type: 'system', text: `Counter offer submitted: ${newPriceStr}` },
-        { id: String(Date.now() + 1), type: 'offer', price: newPriceStr, qty: newQtyStr, total: totalStr, time: 'Just now' },
-        ...(counterNoteInput.trim() ? [{ id: String(Date.now() + 2), type: 'bubble', from: 'buyer', text: `Note: ${counterNoteInput.trim()}`, time: 'Just now' }] : []),
-      ]);
+      setModalMessages((prev: any[]) => {
+        const updated = prev.map(m => (m.type === 'offer' ? { ...m, isLatestOffer: false } : m));
+        return [
+          ...updated,
+          { id: String(Date.now()), type: 'system', text: `Counter offer submitted: ${newPriceStr}` },
+          { id: String(Date.now() + 1), type: 'offer', title: 'Buyer Counter Offer', price: newPriceStr, qty: newQtyStr, total: totalStr, time: 'Just now', senderRole: 'buyer', isLatestOffer: true },
+          ...(counterNoteInput.trim() ? [{ id: String(Date.now() + 2), type: 'bubble', from: 'buyer', text: `Note: ${counterNoteInput.trim()}`, time: 'Just now' }] : []),
+        ];
+      });
     }
 
     setShowCounterModal(false);
@@ -1303,14 +1307,9 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                               </TouchableOpacity>
                             </>
                           ) : (
-                            <TouchableOpacity 
-                              onPress={() => openCounterModal(selectedBidForModal)} 
-                              style={[styles.actionBtn, styles.counterBtn, { flex: 1 }]} 
-                              activeOpacity={0.85}
-                              accessibilityLabel="Counter Again"
-                            >
-                              <Icon name="repeat" size={16} color="#fff" />
-                            </TouchableOpacity>
+                            <View style={{ flex: 1, paddingVertical: 6, paddingHorizontal: 10, backgroundColor: `${T.navy}15`, borderRadius: 6, alignItems: 'center' }}>
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: T.navy }}>Awaiting Seller Response...</Text>
+                            </View>
                           )}
                         </View>
                       )}
