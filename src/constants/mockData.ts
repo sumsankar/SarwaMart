@@ -141,6 +141,7 @@ export interface ItemBid {
   id: number;
   itemId: number;
   buyerName: string;
+  anonymizedBuyer?: string;
   buyerRegion: string;
   buyerRating: number;
   buyerDeals: number;

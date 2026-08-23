@@ -101,6 +101,7 @@ export type ItemBidStatus = 'pending' | 'negotiating' | 'countered' | 'seller_co
 interface ListingBid {
   id: string;
   buyerName: string;
+  anonymizedBuyer?: string;
   buyerRegion: string;
   buyerRating: number;
   buyerDeals: number;
@@ -299,8 +300,12 @@ const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string):
     raw.anonymizedBuyerName ?? 
     raw.buyerAnonymized ?? 
     raw.buyerAnonymizedName ?? 
+    raw.anonymizedBuyerCode ??
+    raw.anonymizedName ?? 
     raw.buyerInfo?.anonymizedBuyer ?? 
     raw.buyerInfo?.anonymizedName ?? 
+    raw.buyerInfo?.anonymized ??
+    raw.buyerInfo?.buyerCode ?? 
     raw.buyerCode ?? 
     undefined;
 
@@ -313,6 +318,7 @@ const mapNegotiationToListingBid = (raw: any, idx: number, uomFallback: string):
   return {
     id: String(raw.id ?? raw.negotiationId ?? raw.bidId ?? raw.uuid ?? idx),
     buyerName: buyerNameVal,
+    anonymizedBuyer: anonymizedName || buyerNameVal,
     buyerRegion: raw.buyerRegion || raw.region || 'India',
     buyerRating: Number(raw.buyerRating ?? 4.5),
     buyerDeals: Number(raw.buyerDeals ?? 0),
@@ -1336,7 +1342,7 @@ const ListingBidCard: React.FC<ListingBidCardProps> = ({ bid, startingPriceNum, 
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <View style={styles.bNameRow}>
               <Text style={styles.bName} numberOfLines={1}>{bidTitle}</Text>
-              <Text style={styles.bMetaInline}>• {bid.buyerName}</Text>
+              <Text style={styles.bMetaInline}>• {bid.anonymizedBuyer || bid.buyerName}</Text>
             </View>
             <View style={styles.bMetaRow}>
               <Icon name="clock" size={10} color={T.text3} />

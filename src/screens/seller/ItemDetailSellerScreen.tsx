@@ -286,6 +286,7 @@ const mapNegotiationToBid = (raw: any, idx: number, item: any): ItemBid => {
     id: idx + 1,
     itemId: Number(item?.id) || 0,
     buyerName: buyerNameVal,
+    anonymizedBuyer: anonymizedName || buyerNameVal,
     buyerRegion: raw.buyerRegion || buyer.region || raw.region || 'India',
     buyerRating: Number(raw.buyerRating ?? buyer.rating ?? 4.5),
     buyerDeals: Number(raw.buyerDeals ?? buyer.deals ?? 0),
@@ -1164,7 +1165,8 @@ interface BidCardProps {
 }
 
 const BidCard: React.FC<BidCardProps> = ({ bid, startingPriceNum, onView, onAccept, onCounter, onDecline }) => {
-  const initials = bid.buyerName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const displayName = bid.anonymizedBuyer || bid.buyerName;
+  const initials = displayName.split(' ').map((w: string) => w[0] || '').join('').slice(0, 2).toUpperCase();
   const status = STATUS_COLOR[bid.status];
   const diff = startingPriceNum > 0 ? Math.round(((bid.priceNum - startingPriceNum) / startingPriceNum) * 100) : 0;
   const diffColor = diff > 0 ? T.green : diff < 0 ? T.danger : T.text3;
@@ -1179,7 +1181,7 @@ const BidCard: React.FC<BidCardProps> = ({ bid, startingPriceNum, onView, onAcce
           <View style={styles.bAvatar}><Text style={styles.bAvatarText}>{initials}</Text></View>
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <View style={styles.bNameRow}>
-              <Text style={styles.bName} numberOfLines={1}>{bid.buyerName}</Text>
+              <Text style={styles.bName} numberOfLines={1}>{displayName}</Text>
               {bid.buyerVerified && <Text style={styles.bVerified}>✓</Text>}
               <Text style={styles.bMetaInline}>• ★ {bid.buyerRating}</Text>
             </View>
