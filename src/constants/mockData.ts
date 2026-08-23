@@ -115,12 +115,77 @@ export interface Invoice {
   source: 'bid' | 'request';
   forRole?: 'seller' | 'buyer';
   invoiceNumber?: string;
+  counterParty?: string;
+  anonymizedBidId?: string;
   raw?: any;
 }
 
-export const BUYER_INVOICES: Invoice[] = [];
-export const SELLER_INVOICES: Invoice[] = [];
-export const MOCK_INVOICES: Invoice[] = [];
+export const MOCK_INVOICES: Invoice[] = [
+  {
+    id: 'inv-1001',
+    invoiceNumber: 'INV-2025-00412',
+    counterParty: 'Verified Seller',
+    anonymizedBidId: 'Bid#26c2b7',
+    party: 'SarwaMart Seller #2031',
+    product: 'Fresh Water Prawns (Grade A)',
+    amount: '₹49,000',
+    amountNum: 49000,
+    status: 'pending',
+    date: 'Today',
+    dueIn: 'Due in 7 days',
+    direction: 'payable',
+    source: 'bid',
+    forRole: 'buyer',
+  },
+  {
+    id: 'inv-1002',
+    invoiceNumber: 'INV-2025-00398',
+    counterParty: 'Verified Seller',
+    anonymizedBidId: 'Bid#19a4f2',
+    party: 'SarwaMart Seller #1089',
+    product: 'Premium Alphonso Mangoes',
+    amount: '₹32,500',
+    amountNum: 32500,
+    status: 'settled',
+    date: 'Yesterday',
+    dueIn: 'Settled',
+    direction: 'payable',
+    source: 'bid',
+    forRole: 'buyer',
+  },
+  {
+    id: 'inv-1003',
+    invoiceNumber: 'INV-2025-00450',
+    counterParty: 'Verified Buyer',
+    anonymizedBidId: 'Bid#88d90e',
+    party: 'SarwaMart Buyer #4837',
+    product: 'Fresh Rohu (Grade A)',
+    amount: '₹92,000',
+    amountNum: 92000,
+    status: 'settled',
+    date: '22 Aug 2026',
+    dueIn: 'Settled',
+    direction: 'receivable',
+    source: 'bid',
+    forRole: 'seller',
+  },
+  {
+    id: 'inv-1004',
+    invoiceNumber: 'INV-2025-00461',
+    counterParty: 'Verified Buyer',
+    anonymizedBidId: 'Bid#77c31f',
+    party: 'SarwaMart Buyer #5920',
+    product: 'Organic Wheat Grain',
+    amount: '₹18,400',
+    amountNum: 18400,
+    status: 'pending',
+    date: 'Today',
+    dueIn: 'Due in 5 days',
+    direction: 'receivable',
+    source: 'bid',
+    forRole: 'seller',
+  },
+];
 
 export interface MyProposal {
   id: number;

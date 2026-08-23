@@ -26,9 +26,11 @@ const SEG_FILTERS: Record<string, (i: Invoice) => boolean> = {
   Disputed: i => i.status === 'disputed',
 };
 
-const sourceLabel = (inv: Invoice): string => {
-  if (inv.direction === 'payable') return inv.source === 'bid' ? 'Won bid' : 'Request fulfilled';
-  return inv.source === 'bid' ? 'Item sold' : 'Request fulfilled';
+const getSourceLabel = (inv: Invoice, role: string): string => {
+  if (role === 'seller') {
+    return inv.source === 'bid' ? 'Item Sold' : 'Request Fulfilled';
+  }
+  return inv.source === 'bid' ? 'Won Bid' : 'Request Fulfilled';
 };
 
 const sourceIcon = (inv: Invoice): string => (inv.source === 'bid' ? 'gavel' : 'edit');
@@ -111,9 +113,8 @@ export const InvoiceListScreen: React.FC = () => {
     const rawDirection = String(raw.direction || (isBuyer ? 'payable' : 'receivable')).toLowerCase();
     const isPayable = rawDirection.includes('payable') || rawDirection.includes('inbound') || isBuyer;
 
-    const partyVal = isPayable
-      ? (raw.sellerName || raw.sellerCompanyName || raw.sellerInfo?.name || raw.sellerCode || 'SarwaMart Seller')
-      : (raw.buyerName || raw.buyerCompanyName || raw.buyerInfo?.name || raw.buyerCode || 'SarwaMart Buyer');
+    const counterPartyVal = raw.counterParty || raw.counterparty || (isBuyer ? 'Verified Seller' : 'Verified Buyer');
+    const anonymizedBidVal = raw.anonymizedBidId || raw.anonymizedBidNo || raw.bidCode || (raw.bidId ? `#${String(raw.bidId).slice(-6)}` : null);
 
     const prodVal = raw.productName || raw.itemTitle || raw.listingTitle || raw.requestTitle || 'Agricultural Commodity';
     const amtNum = Number(raw.amount ?? raw.totalAmount ?? raw.total ?? raw.totalPrice ?? 0);
@@ -135,8 +136,10 @@ export const InvoiceListScreen: React.FC = () => {
     return {
       id: String(rawId),
       invoiceNumber: String(invNumber),
+      counterParty: String(counterPartyVal),
+      anonymizedBidId: anonymizedBidVal ? String(anonymizedBidVal) : undefined,
       direction: isPayable ? 'payable' : 'receivable',
-      party: partyVal,
+      party: String(counterPartyVal),
       product: prodVal,
       amount: `₹${amtNum.toLocaleString('en-IN')}`,
       amountNum: amtNum,
@@ -230,18 +233,52 @@ export const InvoiceListScreen: React.FC = () => {
 
     try {
       await loadStatusCounts();
-      const res = await fetchInvoices(token, apiBaseUrl, {
+      let res = await fetchInvoices(token, apiBaseUrl, {
         page: 1,
         pageSize: PAGE_SIZE,
         status: currentStatusFilter !== 'All' ? currentStatusFilter : undefined,
         direction: isBuyer ? 'Inbound' : 'Outbound',
       });
 
-      const rawItems = Array.isArray(res?.items) ? res.items : (Array.isArray(res) ? res : []);
+      let rawItems = Array.isArray(res?.items)
+        ? res.items
+        : Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res?.invoices)
+        ? res.invoices
+        : Array.isArray(res?.result)
+        ? res.result
+        : (Array.isArray(res) ? res : []);
+
+      // If empty with direction parameter, retry without direction parameter
+      if (rawItems.length === 0) {
+        try {
+          const resFallback = await fetchInvoices(token, apiBaseUrl, {
+            page: 1,
+            pageSize: PAGE_SIZE,
+            status: currentStatusFilter !== 'All' ? currentStatusFilter : undefined,
+          });
+          const rawFallbackItems = Array.isArray(resFallback?.items)
+            ? resFallback.items
+            : Array.isArray(resFallback?.data)
+            ? resFallback.data
+            : Array.isArray(resFallback?.invoices)
+            ? resFallback.invoices
+            : (Array.isArray(resFallback) ? resFallback : []);
+
+          if (rawFallbackItems.length > 0) {
+            res = resFallback;
+            rawItems = rawFallbackItems;
+          }
+        } catch (fbErr: any) {
+          console.warn('[InvoiceListScreen] Retry fetchInvoices without direction note:', fbErr.message);
+        }
+      }
+
       if (rawItems.length > 0) {
         const mapped = rawItems.map(mapApiInvoice);
         setItems(mapped);
-        setTotalCount(res.totalCount ?? mapped.length);
+        setTotalCount(res.totalCount ?? res.total ?? mapped.length);
       } else {
         setItems(localAll.slice(0, PAGE_SIZE));
         setTotalCount(localAll.length);
@@ -276,7 +313,14 @@ export const InvoiceListScreen: React.FC = () => {
         direction: isBuyer ? 'Inbound' : 'Outbound',
       });
 
-      const rawItems = Array.isArray(res?.items) ? res.items : [];
+      const rawItems = Array.isArray(res?.items)
+        ? res.items
+        : Array.isArray(res?.data)
+        ? res.data
+        : Array.isArray(res?.invoices)
+        ? res.invoices
+        : (Array.isArray(res) ? res : []);
+
       if (rawItems.length > 0) {
         const mapped = rawItems.map(mapApiInvoice);
         setItems(prev => [...prev, ...mapped]);
@@ -292,20 +336,24 @@ export const InvoiceListScreen: React.FC = () => {
   }, [loadingMore, hasMore, page, currentStatusFilter, isBuyer, token, apiBaseUrl, mapApiInvoice, localAll]);
 
   const renderItem = useCallback(({ item: inv }: { item: Invoice }) => {
-    const isPaid = inv.status === 'settled';
-    const isDisputed = inv.status === 'disputed';
-    const isOverdue = inv.dueIn.toLowerCase().startsWith('overdue');
-    const dueColor = isOverdue ? T.danger : isPaid ? T.green : isDisputed ? T.danger : T.amber;
-    const dueIcon = isOverdue ? 'alert' : isPaid ? 'checkCircle' : isDisputed ? 'alert' : 'clock';
-    const stripColor = isPaid ? T.green : isDisputed ? T.danger : (inv.direction === 'payable' ? T.amber : T.navy);
-    const partyLabel = inv.direction === 'payable' ? 'Pay to' : 'Received from';
-    const amountLabel = inv.direction === 'payable' ? 'AMOUNT TO PAY' : 'AMOUNT TO RECEIVE';
-    const amountColor = inv.direction === 'payable' ? T.amber : T.navy;
+    const isPaid = inv.status === 'settled' || String(inv.status).toLowerCase().includes('settle') || String(inv.status).toLowerCase().includes('paid');
+    const isDisputed = inv.status === 'disputed' || String(inv.status).toLowerCase().includes('disput');
+    const isOverdue = !isPaid && String(inv.dueIn || '').toLowerCase().startsWith('overdue');
+
+    const dueColor = isOverdue ? T.danger : isDisputed ? T.danger : T.amber;
+    const dueIcon = isOverdue ? 'alert' : isDisputed ? 'alert' : 'clock';
+    const stripColor = isPaid ? T.green : isDisputed ? T.danger : (isBuyer ? T.amber : T.navy);
+
+    const amountLabel = isBuyer ? 'AMOUNT TO PAY' : 'AMOUNT TO RECEIVE';
+    const amountColor = isBuyer ? T.amber : T.navy;
+    const sourceText = getSourceLabel(inv, role);
 
     return (
-      <TouchableOpacity onPress={() => nav.navigate('InvoiceDetail')} style={styles.card} activeOpacity={0.85}>
+      <TouchableOpacity onPress={() => nav.navigate('InvoiceDetail')} style={styles.card} activeOpacity={0.88}>
         <View style={[styles.accent, { backgroundColor: stripColor }]} />
         <View style={styles.cardBody}>
+
+          {/* Top Row: Invoice Number + Status Pill */}
           <View style={styles.topRow}>
             <View style={styles.idCol}>
               <Text style={styles.idLabel}>INVOICE</Text>
@@ -314,70 +362,84 @@ export const InvoiceListScreen: React.FC = () => {
             <StatusPill status={inv.status} />
           </View>
 
-          <View style={styles.sourceRow}>
-            <View style={[styles.sourceChip, { backgroundColor: `${stripColor}12`, borderColor: `${stripColor}35` }]}>
-              <Icon name={sourceIcon(inv)} size={11} color={stripColor} />
-              <Text style={[styles.sourceText, { color: stripColor }]}>{sourceLabel(inv)}</Text>
+          {/* CounterParty Name & Anonymized Bid ID (Removed Seller Name) */}
+          <View style={styles.midSection}>
+            <View style={styles.counterpartyRow}>
+              <Text style={styles.party} numberOfLines={1}>{inv.counterParty || inv.party}</Text>
+              {inv.anonymizedBidId ? (
+                <View style={styles.bidTag}>
+                  <Text style={styles.bidTagText}>{inv.anonymizedBidId}</Text>
+                </View>
+              ) : null}
             </View>
-            <Text style={styles.directionText}>{directionLabel}</Text>
+            <Text style={styles.product} numberOfLines={1}>{inv.product}</Text>
           </View>
 
-          <Text style={styles.partyLabel}>{partyLabel}</Text>
-          <Text style={styles.party} numberOfLines={1}>{inv.party}</Text>
-          <Text style={styles.product} numberOfLines={1}>{inv.product}</Text>
-
+          {/* Amount & Date/Due Block */}
           <View style={styles.amountRow}>
             <View>
               <Text style={styles.amountLabel}>{amountLabel}</Text>
               <Text style={[styles.amount, { color: amountColor }]}>{inv.amount}</Text>
             </View>
+
             <View style={styles.dueBlock}>
-              <View style={[styles.dueChip, { backgroundColor: `${dueColor}15`, borderColor: `${dueColor}40` }]}>
-                <Icon name={dueIcon} size={11} color={dueColor} />
-                <Text style={[styles.dueText, { color: dueColor }]}>{inv.dueIn}</Text>
-              </View>
-              <Text style={styles.dateText}>{inv.date}</Text>
+              {/* Hide "Due in 7 days" for Settled / Paid invoices */}
+              {!isPaid && (
+                <View style={[styles.dueChip, { backgroundColor: `${dueColor}15`, borderColor: `${dueColor}40` }]}>
+                  <Icon name={dueIcon} size={10} color={dueColor} />
+                  <Text style={[styles.dueText, { color: dueColor }]}>{inv.dueIn}</Text>
+                </View>
+              )}
+              <Text style={styles.dateText}>{isPaid ? `Settled on ${inv.date}` : inv.date}</Text>
             </View>
           </View>
 
           <View style={styles.divider} />
 
+          {/* Card Footer */}
           <View style={styles.footer}>
             <View style={styles.footerLeft}>
-              {!isPaid && !isDisputed && inv.direction === 'payable' && (
-                <View style={styles.payBtn}>
-                  <Icon name="send" size={12} color="#fff" />
+              {/* Only Buyer sees Pay Now button */}
+              {isBuyer && !isPaid && !isDisputed && inv.direction === 'payable' && (
+                <TouchableOpacity style={styles.payBtn} activeOpacity={0.85}>
+                  <Icon name="send" size={11} color="#fff" />
                   <Text style={styles.payBtnText}>Pay Now</Text>
-                </View>
+                </TouchableOpacity>
               )}
-              {!isPaid && !isDisputed && inv.direction === 'receivable' && (
+              {!isBuyer && !isPaid && !isDisputed && (
                 <View style={styles.awaitNote}>
-                  <Icon name="clock" size={12} color={T.amber} />
-                  <Text style={styles.awaitText}>Awaiting payout</Text>
+                  <Icon name="clock" size={11} color={T.amber} />
+                  <Text style={styles.awaitText}>Awaiting Payout</Text>
                 </View>
               )}
               {isDisputed && (
                 <View style={styles.disputeNote}>
-                  <Icon name="alert" size={12} color={T.danger} />
-                  <Text style={styles.disputeText}>Resolution pending</Text>
+                  <Icon name="alert" size={11} color={T.danger} />
+                  <Text style={styles.disputeText}>Resolution Pending</Text>
                 </View>
               )}
               {isPaid && (
                 <View style={styles.paidNote}>
-                  <Icon name="checkCircle" size={12} color={T.green} />
-                  <Text style={styles.paidText}>{inv.direction === 'payable' ? 'Paid in full' : 'Settled in full'}</Text>
+                  <Icon name="checkCircle" size={11} color={T.green} />
+                  <Text style={styles.paidText}>{isBuyer ? 'Paid in Full' : 'Settled in Full'}</Text>
                 </View>
               )}
             </View>
+
+            <View style={styles.sourceChipInline}>
+              <Icon name={sourceIcon(inv)} size={10} color={T.text3} />
+              <Text style={styles.sourceTextInline}>{sourceText}</Text>
+            </View>
+
             <View style={styles.viewRow}>
               <Text style={styles.viewText}>View</Text>
-              <Icon name="chevronR" size={14} color={T.navy} />
+              <Icon name="chevronR" size={12} color={T.navy} />
             </View>
           </View>
         </View>
       </TouchableOpacity>
     );
-  }, [nav, directionLabel]);
+  }, [nav, isBuyer, role]);
 
   const onRefresh = useCallback(() => {
     loadData(true);
@@ -474,48 +536,61 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 11, color: T.text3, flex: 1, fontWeight: '600' },
 
   countText: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4, fontSize: 12, color: T.text3, fontWeight: '600' },
-  list: { padding: 16, paddingTop: 8, gap: 12 },
+  list: { padding: 16, paddingTop: 8, gap: 10 },
 
-  card: { borderRadius: 14, backgroundColor: T.card, borderWidth: 1, borderColor: T.cardBorder, overflow: 'hidden' },
+  card: {
+    borderRadius: 12,
+    backgroundColor: T.card,
+    borderWidth: 1,
+    borderColor: T.cardBorder,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+  },
   accent: { height: 3 },
-  cardBody: { padding: 14, gap: 6 },
+  cardBody: { padding: 12, gap: 6 },
 
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  idCol: { gap: 2 },
-  idLabel: { fontSize: 10, fontWeight: '800', color: T.text3, letterSpacing: 0.4 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  idCol: { gap: 1 },
+  idLabel: { fontSize: 9, fontWeight: '800', color: T.text3, letterSpacing: 0.5 },
   idText: { fontSize: 13, fontWeight: '800', color: T.navy, fontVariant: ['tabular-nums'] },
 
-  sourceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
-  sourceChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
-  sourceText: { fontSize: 11, fontWeight: '800' },
-  directionText: { fontSize: 11, color: T.text3, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
+  midSection: { gap: 2, marginTop: 2 },
+  counterpartyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  party: { fontSize: 15, fontWeight: '800', color: T.text1, flex: 1 },
+  bidTag: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5, backgroundColor: `${T.navy}12`, borderWidth: 1, borderColor: `${T.navy}30` },
+  bidTagText: { fontSize: 10, fontWeight: '800', color: T.navy },
+  product: { fontSize: 12, color: T.text2, fontWeight: '500' },
 
-  partyLabel: { fontSize: 10, fontWeight: '800', color: T.text3, letterSpacing: 0.4, marginTop: 6 },
-  party: { fontSize: 16, fontWeight: '800', color: T.text1 },
-  product: { fontSize: 12, color: T.text2, fontWeight: '600' },
+  amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10, borderRadius: 8, backgroundColor: T.bg, marginTop: 4 },
+  amountLabel: { fontSize: 9, fontWeight: '800', color: T.text3, letterSpacing: 0.5 },
+  amount: { fontSize: 18, fontWeight: '900', fontVariant: ['tabular-nums'], marginTop: 1 },
+  dueBlock: { alignItems: 'flex-end', gap: 3 },
+  dueChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
+  dueText: { fontSize: 10, fontWeight: '700' },
+  dateText: { fontSize: 10, color: T.text3, fontWeight: '600' },
 
-  amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12, borderRadius: 10, backgroundColor: T.bg, marginTop: 6 },
-  amountLabel: { fontSize: 10, fontWeight: '800', color: T.text3, letterSpacing: 0.4 },
-  amount: { fontSize: 22, fontWeight: '900', fontVariant: ['tabular-nums'], marginTop: 2 },
-  dueBlock: { alignItems: 'flex-end', gap: 4 },
-  dueChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 7, borderWidth: 1 },
-  dueText: { fontSize: 11, fontWeight: '800' },
-  dateText: { fontSize: 11, color: T.text3, fontWeight: '600' },
+  divider: { height: 1, backgroundColor: T.hairline, marginTop: 2 },
 
-  divider: { height: 1, backgroundColor: T.hairline, marginTop: 4 },
-
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 2 },
   footerLeft: { flex: 1 },
-  payBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: T.amber, alignSelf: 'flex-start' },
-  payBtnText: { fontSize: 12, fontWeight: '800', color: '#fff' },
-  awaitNote: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  payBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: T.amber, alignSelf: 'flex-start' },
+  payBtnText: { fontSize: 11, fontWeight: '800', color: '#fff' },
+  awaitNote: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   awaitText: { fontSize: 11, color: T.amber, fontWeight: '700' },
-  disputeNote: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  disputeNote: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   disputeText: { fontSize: 11, color: T.danger, fontWeight: '700' },
-  paidNote: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  paidNote: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   paidText: { fontSize: 11, color: T.green, fontWeight: '700' },
-  viewRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  viewText: { fontSize: 12, fontWeight: '800', color: T.navy },
+
+  sourceChipInline: { flexDirection: 'row', alignItems: 'center', gap: 4, marginRight: 10 },
+  sourceTextInline: { fontSize: 11, color: T.text3, fontWeight: '600' },
+
+  viewRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  viewText: { fontSize: 11, fontWeight: '800', color: T.navy },
 
   footerLoading: { paddingVertical: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   footerText: { fontSize: 13, color: T.text3 },
