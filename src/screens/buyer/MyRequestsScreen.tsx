@@ -21,54 +21,82 @@ const LOAD_DELAY_MS = 600;
 
 export const MyRequestsScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
-  const { setSelectedRequest } = useAppStore();
+  const { setSelectedRequest, apiBaseUrl, token } = useAppStore();
   const [seg, setSeg] = useState('All');
-  const [items, setItems] = useState<Request[]>([]);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const all = seg === 'All'
-    ? MY_REQUESTS
-    : seg === 'Proposals'
-      ? MY_REQUESTS.filter(r => r.proposals > 0)
-      : MY_REQUESTS.filter(r => r.status.toLowerCase() === seg.toLowerCase());
-  const hasMore = items.length < all.length;
+  const fetchMyRequests = useCallback(async () => {
+    setLoading(true);
+    try {
+      const url = `${apiBaseUrl.replace(/\/$/, '')}/api/v1/requests/mine`;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(url, { headers });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const rawList = Array.isArray(data) ? data : (data.items || data.data || data.requests || []);
+        const mapped = rawList.map((r: any, idx: number) => ({
+          id: r.id || idx,
+          buyer: r.buyerName || r.buyer || `Buyer #${r.buyerId || idx}`,
+          verified: !!r.verified,
+          loc: r.location || r.region || r.loc || 'India',
+          time: r.time || r.createdAt || 'Just now',
+          product: r.name || r.productName || r.product || 'Seafood Request',
+          sub: r.subcategoryName || r.categoryName || r.sub || 'Fish',
+          qty: r.quantity ? `${r.quantity} ${r.uom || 'kg'}` : (r.qty || '100 kg'),
+          price: r.targetPrice ? `₹${r.targetPrice}/${r.uom || 'kg'}` : (r.price || '₹0/kg'),
+          status: r.status || 'live',
+          proposals: Number(r.proposalsCount || r.proposals || 0),
+          note: r.note || r.description || '',
+          ...r,
+        }));
+        setItems(mapped);
+      } else {
+        setItems([]);
+      }
+    } catch (err) {
+      console.warn('[MyRequestsScreen] fetchMyRequests error:', err);
+      setItems([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [apiBaseUrl, token]);
 
   useEffect(() => {
-    setItems(all.slice(0, PAGE_SIZE));
-  }, [seg]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const loadMore = useCallback(() => {
-    if (loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    setTimeout(() => {
-      setItems(prev => all.slice(0, prev.length + PAGE_SIZE));
-      setLoadingMore(false);
-    }, LOAD_DELAY_MS);
-  }, [loadingMore, hasMore, all]);
+    fetchMyRequests();
+  }, [fetchMyRequests]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    setTimeout(() => {
-      setItems(all.slice(0, PAGE_SIZE));
-      setRefreshing(false);
-    }, LOAD_DELAY_MS);
-  }, [all]);
+    fetchMyRequests();
+  }, [fetchMyRequests]);
+
+  const loadMore = () => {};
+
+  const filteredItems = items.filter(r => {
+    if (seg === 'All') return true;
+    if (seg === 'Proposals') return Number(r.proposals || 0) > 0;
+    return String(r.status || '').toLowerCase() === seg.toLowerCase();
+  });
 
   const openDetail = (req: Request) => { setSelectedRequest(req); nav.navigate('MyRequestDetail'); };
 
-  const totalProposals = MY_REQUESTS.reduce((sum, r) => sum + r.proposals, 0);
-  const activeRequests = MY_REQUESTS.filter(r => r.status === 'live').length;
+  const totalProposals = items.reduce((sum, r) => sum + Number(r.proposals || 0), 0);
+  const activeRequests = items.filter(r => String(r.status || '').toLowerCase() === 'live').length;
 
-  const renderItem = useCallback(({ item: req }: { item: Request }) => {
-    const isLive = req.status === 'live';
+  const renderItem = useCallback(({ item: req }: { item: any }) => {
+    const isLive = String(req.status || '').toLowerCase() === 'live';
     return (
       <TouchableOpacity onPress={() => openDetail(req)} style={styles.card} activeOpacity={0.85}>
         <View style={styles.accent} />
         <View style={styles.cardBody}>
           <View style={styles.topRow}>
             <View style={styles.imgBox}>
-              <Text style={styles.emoji}>{productIcon(req.sub)}</Text>
+              <Text style={styles.emoji}>{productIcon(req.sub || req.product)}</Text>
             </View>
             <View style={styles.topInfo}>
               <View style={styles.nameRow}>
@@ -88,17 +116,14 @@ export const MyRequestsScreen: React.FC = () => {
               <Text style={styles.priceLabel}>Expected</Text>
               <Text style={styles.price}>{req.price}</Text>
             </View>
-            {isLive ? (
-              <View style={styles.timerBlock}>
-                <Text style={styles.timerLabel}>Closes in</Text>
-                <CountdownTimer seedSeconds={req.id * 4127 + 5400} compact />
-              </View>
-            ) : (
-              <View style={styles.timerBlock}>
-                <Text style={styles.timerLabel}>Expiry</Text>
-                <Text style={styles.expiryText}>{req.expiry}</Text>
-              </View>
-            )}
+            <View style={styles.timerBlock}>
+              <Text style={styles.timerLabel}>{isLive ? 'Closes in' : 'Status'}</Text>
+              {isLive ? (
+                <CountdownTimer seedSeconds={Number(req.id || 1) * 4127 + 5400} compact />
+              ) : (
+                <Text style={styles.expiryText}>{req.status}</Text>
+              )}
+            </View>
           </View>
 
           <View style={styles.metaRow}>
@@ -157,16 +182,14 @@ export const MyRequestsScreen: React.FC = () => {
       </View>
 
       <Text style={styles.countText}>
-        Showing {items.length} of {all.length} {all.length === 1 ? 'request' : 'requests'}
+        Showing {filteredItems.length} {filteredItems.length === 1 ? 'request' : 'requests'}
       </Text>
 
       <FlatList
-        data={items}
+        data={filteredItems}
         keyExtractor={r => String(r.id)}
         renderItem={renderItem}
         contentContainerStyle={styles.list}
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.4}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={T.amber} />}
         ListEmptyComponent={
           <View style={styles.empty}>
@@ -187,18 +210,6 @@ export const MyRequestsScreen: React.FC = () => {
               </TouchableOpacity>
             )}
           </View>
-        }
-        ListFooterComponent={
-          loadingMore ? (
-            <View style={styles.footerLoading}>
-              <ActivityIndicator color={T.amber} />
-              <Text style={styles.footerText}>Loading more…</Text>
-            </View>
-          ) : !hasMore && items.length > 0 ? (
-            <View style={styles.footerEnd}>
-              <Text style={styles.footerEndText}>You're all caught up</Text>
-            </View>
-          ) : null
         }
       />
     </View>

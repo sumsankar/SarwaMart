@@ -24,7 +24,7 @@ export const MyBidsScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const { setSelectedItem, token, apiBaseUrl } = useAppStore();
   const [seg, setSeg] = useState('All');
-  const [bidsList, setBidsList] = useState<BuyerBidItem[]>(MY_BIDS);
+  const [bidsList, setBidsList] = useState<BuyerBidItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   const extractNegotiationList = (payload: any): any[] => {
@@ -108,11 +108,11 @@ export const MyBidsScreen: React.FC = () => {
         });
         setBidsList(mapped);
       } else {
-        setBidsList([...MY_BIDS]);
+        setBidsList([]);
       }
     } catch (err) {
       console.warn('[MyBidsScreen] getMyBids note:', err);
-      setBidsList([...MY_BIDS]);
+      setBidsList([]);
     }
   }, [token, apiBaseUrl]);
 

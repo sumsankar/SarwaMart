@@ -21,7 +21,7 @@ const fmtINR = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
 const SEG_FILTERS: Record<string, (i: Invoice) => boolean> = {
   All: () => true,
-  Pending: i => i.status === 'pending' || i.status === 'payment pending',
+  Pending: i => i.status === 'pending',
   Settled: i => i.status === 'settled',
   Disputed: i => i.status === 'disputed',
 };
@@ -50,7 +50,7 @@ export const InvoiceListScreen: React.FC = () => {
   const hasMore = items.length < all.length;
 
   const totalOpen = useMemo(
-    () => myInvoices.filter(i => i.status === 'pending' || i.status === 'payment pending').reduce((s, i) => s + i.amountNum, 0),
+    () => myInvoices.filter(i => i.status === 'pending').reduce((s, i) => s + i.amountNum, 0),
     [myInvoices],
   );
   const totalSettled = useMemo(

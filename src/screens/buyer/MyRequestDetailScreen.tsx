@@ -172,8 +172,8 @@ export const MyRequestDetailScreen: React.FC = () => {
 };
 
 const ProposalCard: React.FC<{ p: Proposal; expectedNum: number; onView: () => void }> = ({ p, expectedNum, onView }) => {
-  const initials = p.sellerName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-  const status = STATUS_COLOR[p.status];
+  const initials = String(p.sellerName || 'Seller').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase();
+  const status = STATUS_COLOR[p.status] || { bg: '#FFF3E0', fg: '#BA7517', label: p.status || 'Pending' };
   const diff = expectedNum > 0 ? Math.round(((p.priceNum - expectedNum) / expectedNum) * 100) : 0;
   const diffColor = diff > 0 ? T.danger : diff < 0 ? T.green : T.text3;
   const diffLabel = diff > 0 ? `+${diff}% vs expected` : diff < 0 ? `${diff}% vs expected` : 'matches expected';

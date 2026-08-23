@@ -589,9 +589,8 @@ export const ItemDetailSellerScreen: React.FC = () => {
   }, [fetchNegotiations]);
 
   const bids = useMemo(() => {
-    if (apiBids && apiBids.length > 0) return apiBids;
-    return item ? bidsForItem(item) : [];
-  }, [apiBids, item]);
+    return apiBids || [];
+  }, [apiBids]);
   const filtered = useMemo(() => {
     if (seg === 'All') return bids;
     return bids.filter((b: ItemBid) => b.status.toLowerCase() === seg.toLowerCase());

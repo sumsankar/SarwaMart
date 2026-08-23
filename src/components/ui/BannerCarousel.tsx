@@ -10,19 +10,28 @@ interface Banner {
   emoji: string;
 }
 
-export const BannerCarousel: React.FC<{ banners: Banner[] }> = ({ banners }) => {
+const DEFAULT_BANNERS: Banner[] = [
+  { bg: ['#1B3770', '#2D5FA8'], tag: 'Direct From Farm', title: 'Source Fresh Seafood\nDirectly From Farmers', cta: 'Explore Now →', emoji: '🐟' },
+  { bg: ['#2D7A35', '#52A85E'], tag: 'Verified Sellers', title: 'Trusted Aqua Farmers\nAcross India', cta: 'View Listings →', emoji: '🦐' },
+  { bg: ['#E8921A', '#C4780F'], tag: 'Best Prices', title: 'Bid & Get the\nBest Market Price', cta: 'Join Free →', emoji: '🦀' },
+];
+
+export const BannerCarousel: React.FC<{ banners?: Banner[] }> = ({ banners }) => {
+  const list = (banners && banners.length > 0) ? banners : DEFAULT_BANNERS;
   const [cur, setCur] = useState(0);
 
   useEffect(() => {
-    const t = setInterval(() => setCur(c => (c + 1) % banners.length), 4000);
+    if (list.length <= 1) return;
+    const t = setInterval(() => setCur(c => (c + 1) % list.length), 4000);
     return () => clearInterval(t);
-  }, [banners.length]);
+  }, [list.length]);
 
-  const b = banners[cur];
+  const b = list[cur] || list[0] || DEFAULT_BANNERS[0];
+  const bgColors = b?.bg || ['#1B3770', '#2D5FA8'];
 
   return (
     <View style={styles.wrapper}>
-      <LinearGradient colors={b.bg} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.banner}>
+      <LinearGradient colors={bgColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.banner}>
         <View style={styles.content}>
           <Text style={styles.tag}>{b.tag}</Text>
           <Text style={styles.title}>{b.title}</Text>
@@ -33,7 +42,7 @@ export const BannerCarousel: React.FC<{ banners: Banner[] }> = ({ banners }) => 
         <Text style={styles.emoji}>{b.emoji}</Text>
       </LinearGradient>
       <View style={styles.dots}>
-        {banners.map((_, i) => (
+        {list.map((_, i) => (
           <TouchableOpacity key={i} onPress={() => setCur(i)}>
             <View style={[styles.dot, i === cur && styles.dotActive]} />
           </TouchableOpacity>

@@ -19,38 +19,70 @@ const LOAD_DELAY_MS = 600;
 
 export const ItemsForBidListScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
-  const { setSelectedItem } = useAppStore();
+  const { setSelectedItem, apiBaseUrl, token } = useAppStore();
   const [search, setSearch] = useState('');
-  const [items, setItems] = useState<Item[]>([]);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const q = search.trim().toLowerCase();
-  const all = SELLER_ITEMS
-    .filter(i => i.status === 'live')
-    .filter(i => !q || i.name.toLowerCase().includes(q) || i.sub.toLowerCase().includes(q) || i.region.toLowerCase().includes(q));
-  const hasMore = items.length < all.length;
+  const fetchPublicListings = useCallback(async () => {
+    setLoading(true);
+    try {
+      let url = `${apiBaseUrl.replace(/\/$/, '')}/api/v1/listings/public`;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      let res = await fetch(url, { headers });
+      if (!res.ok) {
+        url = `${apiBaseUrl.replace(/\/$/, '')}/api/v1/listings`;
+        res = await fetch(url, { headers });
+      }
+
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const rawList = Array.isArray(data) ? data : (data.items || data.data || data.listings || []);
+        const mapped = rawList.map((i: any, idx: number) => ({
+          id: i.id || idx,
+          name: i.name || i.title || 'Listing Item',
+          sub: i.subcategoryName || i.categoryName || i.subcategory || 'Seafood',
+          qty: i.quantity ? `${i.quantity} ${i.uom || 'kg'}` : (i.qty || '100 kg'),
+          priceNum: Number(i.pricePerUnit || i.priceNum || 0),
+          price: i.pricePerUnit ? `₹${i.pricePerUnit}/${i.uom || 'kg'}` : (i.price || '₹0/kg'),
+          status: i.status || 'live',
+          bids: Number(i.bidsCount || i.bids || 0),
+          img: i.imageUrl || i.defaultImageThumbnailUrl || '🐟',
+          grade: i.grade || 'A',
+          freshness: i.freshness || 'Fresh on ice',
+          region: i.region || i.location || 'India',
+          uom: i.uom || 'kg',
+          ...i,
+        }));
+        setItems(mapped);
+      } else {
+        setItems([]);
+      }
+    } catch (err) {
+      console.warn('[ItemsForBidListScreen] fetchPublicListings error:', err);
+      setItems([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [apiBaseUrl, token]);
 
   useEffect(() => {
-    setItems(all.slice(0, PAGE_SIZE));
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const loadMore = useCallback(() => {
-    if (loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    setTimeout(() => {
-      setItems(prev => all.slice(0, prev.length + PAGE_SIZE));
-      setLoadingMore(false);
-    }, LOAD_DELAY_MS);
-  }, [loadingMore, hasMore, all]);
+    fetchPublicListings();
+  }, [fetchPublicListings]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    setTimeout(() => {
-      setItems(all.slice(0, PAGE_SIZE));
-      setRefreshing(false);
-    }, LOAD_DELAY_MS);
-  }, [all]);
+    fetchPublicListings();
+  }, [fetchPublicListings]);
+
+  const q = search.trim().toLowerCase();
+  const filteredItems = items.filter(i =>
+    !q || String(i.name || '').toLowerCase().includes(q) || String(i.sub || '').toLowerCase().includes(q) || String(i.region || '').toLowerCase().includes(q)
+  );
 
   const renderItem = useCallback(({ item }: { item: Item }) => (
     <TouchableOpacity
@@ -131,38 +163,15 @@ export const ItemsForBidListScreen: React.FC = () => {
       </View>
 
       <Text style={styles.countText}>
-        Showing {items.length} of {all.length} {all.length === 1 ? 'item' : 'items'}
+        Showing {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
       </Text>
 
       <FlatList
-        data={items}
+        data={filteredItems}
         keyExtractor={i => String(i.id)}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.4}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={T.navy} />}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <View style={styles.emptyIconWrap}>
-              <Icon name="search" size={26} color={T.navy} />
-            </View>
-            <Text style={styles.emptyTitle}>{q ? `No items match “${search}”` : 'No live items right now'}</Text>
-            <Text style={styles.emptySub}>{q ? 'Try a broader search.' : 'New items go live throughout the day — check back soon.'}</Text>
-          </View>
-        }
-        ListFooterComponent={
-          loadingMore ? (
-            <View style={styles.footerLoading}>
-              <ActivityIndicator color={T.navy} />
-              <Text style={styles.footerText}>Loading more…</Text>
-            </View>
-          ) : !hasMore && items.length > 0 ? (
-            <View style={styles.footerEnd}>
-              <Text style={styles.footerEndText}>You're all caught up</Text>
-            </View>
-          ) : null
-        }
       />
     </View>
   );

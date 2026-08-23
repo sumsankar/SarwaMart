@@ -20,47 +20,74 @@ const LOAD_DELAY_MS = 600;
 
 export const BuyerRequestsListScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
-  const { setSelectedRequest } = useAppStore();
+  const { setSelectedRequest, apiBaseUrl, token } = useAppStore();
   const [search, setSearch] = useState('');
-  const [items, setItems] = useState<Request[]>([]);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const q = search.trim().toLowerCase();
-  const all = q
-    ? BUYER_REQUESTS.filter(r =>
-        r.product.toLowerCase().includes(q) ||
-        r.sub.toLowerCase().includes(q) ||
-        r.buyer.toLowerCase().includes(q) ||
-        r.loc.toLowerCase().includes(q),
-      )
-    : BUYER_REQUESTS;
-  const hasMore = items.length < all.length;
+  const fetchBuyerRequests = useCallback(async () => {
+    setLoading(true);
+    try {
+      let url = `${apiBaseUrl.replace(/\/$/, '')}/api/v1/requests`;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  // Reset visible window whenever the search query changes
+      let res = await fetch(url, { headers });
+      if (!res.ok) {
+        url = `${apiBaseUrl.replace(/\/$/, '')}/api/v1/requests/public`;
+        res = await fetch(url, { headers });
+      }
+
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const rawList = Array.isArray(data) ? data : (data.items || data.data || data.requests || []);
+        const mapped = rawList.map((r: any, idx: number) => ({
+          id: r.id || idx,
+          buyer: r.buyerName || r.buyer || `Buyer #${r.buyerId || idx}`,
+          verified: !!r.verified,
+          loc: r.location || r.region || r.loc || 'India',
+          time: r.time || r.createdAt || 'Just now',
+          product: r.name || r.productName || r.product || 'Seafood Request',
+          sub: r.subcategoryName || r.categoryName || r.sub || 'Fish',
+          qty: r.quantity ? `${r.quantity} ${r.uom || 'kg'}` : (r.qty || '100 kg'),
+          price: r.targetPrice ? `₹${r.targetPrice}/${r.uom || 'kg'}` : (r.price || '₹0/kg'),
+          note: r.note || r.description || '',
+          ...r,
+        }));
+        setItems(mapped);
+      } else {
+        setItems([]);
+      }
+    } catch (err) {
+      console.warn('[BuyerRequestsListScreen] fetchBuyerRequests error:', err);
+      setItems([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [apiBaseUrl, token]);
+
   useEffect(() => {
-    setItems(all.slice(0, PAGE_SIZE));
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const loadMore = useCallback(() => {
-    if (loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    setTimeout(() => {
-      setItems(prev => all.slice(0, prev.length + PAGE_SIZE));
-      setLoadingMore(false);
-    }, LOAD_DELAY_MS);
-  }, [loadingMore, hasMore, all]);
+    fetchBuyerRequests();
+  }, [fetchBuyerRequests]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    setTimeout(() => {
-      setItems(all.slice(0, PAGE_SIZE));
-      setRefreshing(false);
-    }, LOAD_DELAY_MS);
-  }, [all]);
+    fetchBuyerRequests();
+  }, [fetchBuyerRequests]);
 
-  const renderItem = useCallback(({ item: req }: { item: Request }) => {
-    const initials = req.buyer.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const q = search.trim().toLowerCase();
+  const filteredItems = items.filter(r =>
+    !q ||
+    String(r.product || '').toLowerCase().includes(q) ||
+    String(r.sub || '').toLowerCase().includes(q) ||
+    String(r.buyer || '').toLowerCase().includes(q) ||
+    String(r.loc || '').toLowerCase().includes(q)
+  );
+
+  const renderItem = useCallback(({ item: req }: { item: any }) => {
+    const initials = String(req.buyer || 'Buyer').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase();
     const openDetail = () => { setSelectedRequest(req); nav.navigate('BuyerRequestDetail'); };
     return (
       <TouchableOpacity onPress={openDetail} style={styles.card} activeOpacity={0.85}>
@@ -78,7 +105,7 @@ export const BuyerRequestsListScreen: React.FC = () => {
           </View>
           <View style={styles.productRow}>
             <View style={styles.iconBox}>
-              <Text style={styles.iconText}>{productIcon(req.sub)}</Text>
+              <Text style={styles.iconText}>{productIcon(req.sub || req.product)}</Text>
             </View>
             <View style={styles.productInfo}>
               <Text style={styles.product} numberOfLines={1}>{req.product}</Text>
@@ -86,10 +113,10 @@ export const BuyerRequestsListScreen: React.FC = () => {
             </View>
             <Text style={styles.priceRight} numberOfLines={1}>{req.price}</Text>
           </View>
-          <Text style={styles.note} numberOfLines={3}>{req.note}</Text>
+          {req.note ? <Text style={styles.note} numberOfLines={3}>{req.note}</Text> : null}
           <View style={styles.timerRow}>
             <Text style={styles.timerLabel}>Closes in</Text>
-            <CountdownTimer seedSeconds={req.id * 4127 + 5400} />
+            <CountdownTimer seedSeconds={Number(req.id || 1) * 3821 + 3600} />
           </View>
           <Button label="View Details →" onPress={openDetail} fullWidth size="sm" style={styles.proposeBtn} />
         </View>
@@ -108,7 +135,7 @@ export const BuyerRequestsListScreen: React.FC = () => {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search products, buyers, regions…"
+            placeholder="Search product, buyer, region…"
             placeholderTextColor={T.text3}
             style={styles.searchInput}
             returnKeyType="search"
@@ -123,38 +150,15 @@ export const BuyerRequestsListScreen: React.FC = () => {
       </View>
 
       <Text style={styles.countText}>
-        Showing {items.length} of {all.length} {all.length === 1 ? 'request' : 'requests'}
+        Showing {filteredItems.length} {filteredItems.length === 1 ? 'request' : 'requests'}
       </Text>
 
       <FlatList
-        data={items}
+        data={filteredItems}
         keyExtractor={r => String(r.id)}
         renderItem={renderItem}
         contentContainerStyle={styles.listContent}
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.4}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={T.navy} />}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <View style={styles.emptyIconWrap}>
-              <Icon name="search" size={26} color={T.navy} />
-            </View>
-            <Text style={styles.emptyTitle}>{q ? `No requests match “${search}”` : 'No buyer requests yet'}</Text>
-            <Text style={styles.emptySub}>{q ? 'Try a broader search.' : 'Check back soon — new requests come in throughout the day.'}</Text>
-          </View>
-        }
-        ListFooterComponent={
-          loadingMore ? (
-            <View style={styles.footerLoading}>
-              <ActivityIndicator color={T.navy} />
-              <Text style={styles.footerText}>Loading more…</Text>
-            </View>
-          ) : !hasMore && items.length > 0 ? (
-            <View style={styles.footerEnd}>
-              <Text style={styles.footerEndText}>You're all caught up</Text>
-            </View>
-          ) : null
-        }
       />
     </View>
   );
