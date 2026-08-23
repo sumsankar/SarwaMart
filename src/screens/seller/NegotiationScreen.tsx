@@ -222,7 +222,7 @@ export const NegotiationScreen: React.FC = () => {
                             <Icon name="thumbsUp" size={16} color="#fff" />
                           </TouchableOpacity>
                           <TouchableOpacity style={[styles.actionBtn, styles.counterBtn]} onPress={() => setShowCounterModal(true)} accessibilityLabel="Counter">
-                            <Icon name="edit" size={16} color="#fff" />
+                            <Icon name="repeat" size={16} color="#fff" />
                           </TouchableOpacity>
                           <TouchableOpacity style={[styles.actionBtn, styles.rejectBtn]} onPress={() => handleRejectOffer(m.id || 'msg-02')} accessibilityLabel="Reject">
                             <Icon name="thumbsDown" size={16} color="#fff" />
@@ -303,7 +303,7 @@ export const NegotiationScreen: React.FC = () => {
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={submitCounter} style={styles.submitCounterBtn}>
-                <Icon name="edit" size={14} color="#fff" />
+                <Icon name="repeat" size={14} color="#fff" />
                 <Text style={styles.submitCounterBtnText}>Submit Counter</Text>
               </TouchableOpacity>
             </View>

@@ -1057,7 +1057,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
                                 activeOpacity={0.85}
                                 accessibilityLabel="Counter"
                               >
-                                <Icon name="edit" size={16} color="#fff" />
+                                <Icon name="repeat" size={16} color="#fff" />
                               </TouchableOpacity>
 
                               <TouchableOpacity 
@@ -1076,7 +1076,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
                               activeOpacity={0.85}
                               accessibilityLabel="Counter Again"
                             >
-                              <Icon name="edit" size={16} color="#fff" />
+                              <Icon name="repeat" size={16} color="#fff" />
                             </TouchableOpacity>
                           )}
                         </View>
@@ -1158,7 +1158,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={submitCounterOffer} style={styles.submitCounterBtn}>
-                <Icon name="edit" size={14} color="#fff" />
+                <Icon name="repeat" size={14} color="#fff" />
                 <Text style={styles.submitCounterBtnText}>Send Counter</Text>
               </TouchableOpacity>
             </View>
@@ -1243,7 +1243,7 @@ const BidCard: React.FC<BidCardProps> = ({ bid, startingPriceNum, onView, onAcce
                 {/* Right: Counter Offer (BESIDE PRICE & QTY) */}
                 <View style={styles.myBidCompareColCounter}>
                   <View style={styles.counterBadgeHeader}>
-                    <Icon name="edit" size={9} color="#fff" />
+                    <Icon name="repeat" size={9} color="#fff" />
                     <Text style={styles.counterBadgeHeaderText}>
                       {bid.counterBy ? `${bid.counterBy.toUpperCase()} COUNTER` : 'COUNTER OFFER'}
                     </Text>
@@ -1305,7 +1305,7 @@ const BidCard: React.FC<BidCardProps> = ({ bid, startingPriceNum, onView, onAcce
                   activeOpacity={0.85}
                   accessibilityLabel="Counter"
                 >
-                  <Icon name="edit" size={16} color="#fff" />
+                  <Icon name="repeat" size={16} color="#fff" />
                 </TouchableOpacity>
               )}
 

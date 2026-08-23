@@ -204,7 +204,7 @@ export const MyBidsScreen: React.FC = () => {
                         {isCountered && (
                           <View style={styles.counterBidSide}>
                             <View style={styles.counterSideHeader}>
-                              <Icon name="edit" size={9} color="#fff" />
+                              <Icon name="repeat" size={9} color="#fff" />
                               <Text style={styles.counterSideHeaderText}>
                                 {bid.counterBy ? `${bid.counterBy.toUpperCase()} COUNTER` : 'SELLER COUNTER'}
                               </Text>

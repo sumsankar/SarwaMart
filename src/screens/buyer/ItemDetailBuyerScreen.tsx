@@ -1225,7 +1225,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                                 activeOpacity={0.85}
                                 accessibilityLabel="Counter"
                               >
-                                <Icon name="edit" size={16} color="#fff" />
+                                <Icon name="repeat" size={16} color="#fff" />
                               </TouchableOpacity>
 
                               <TouchableOpacity 
@@ -1244,7 +1244,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                               activeOpacity={0.85}
                               accessibilityLabel="Counter Again"
                             >
-                              <Icon name="edit" size={16} color="#fff" />
+                              <Icon name="repeat" size={16} color="#fff" />
                             </TouchableOpacity>
                           )}
                         </View>
@@ -1326,7 +1326,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={submitCounterOffer} style={styles.submitCounterBtn}>
-                <Icon name="edit" size={14} color="#fff" />
+                <Icon name="repeat" size={14} color="#fff" />
                 <Text style={styles.submitCounterBtnText}>Submit Counter</Text>
               </TouchableOpacity>
             </View>
@@ -1419,7 +1419,7 @@ const ListingBidCard: React.FC<ListingBidCardProps> = ({ bid, startingPriceNum, 
                 {/* Right: Counter Offer (BESIDE PRICE & QTY) */}
                 <View style={styles.myBidCompareColCounter}>
                   <View style={styles.counterBadgeHeader}>
-                    <Icon name="edit" size={9} color="#fff" />
+                    <Icon name="repeat" size={9} color="#fff" />
                     <Text style={styles.counterBadgeHeaderText}>
                       {bid.counterBy ? `${bid.counterBy.toUpperCase()} COUNTER` : 'SELLER COUNTER'}
                     </Text>
