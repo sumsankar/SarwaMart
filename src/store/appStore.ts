@@ -48,6 +48,7 @@ interface AppState {
   isLoggedIn: boolean;
   token: string | null;
   registeredPhone: string;
+  registrationStatus: string | null;
   user: UserProfile | null;
   selectedItem: any;
   selectedRequest: any;
@@ -57,6 +58,7 @@ interface AppState {
   setLoggedIn: (val: boolean) => void;
   setToken: (token: string | null) => void;
   setRegisteredPhone: (phone: string) => void;
+  setRegistrationStatus: (status: string | null) => void;
   setUser: (user: UserProfile | null) => void;
   fetchUserProfile: (tokenOverride?: string) => Promise<UserProfile | null>;
   loadToken: () => Promise<void>;
@@ -90,6 +92,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   isLoggedIn: false,
   token: null,
   registeredPhone: '',
+  registrationStatus: null,
   user: null,
   selectedItem: null,
   selectedRequest: null,
@@ -122,6 +125,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       AsyncStorage.setItem('sm_registered_phone', cleanPhone);
     } else {
       AsyncStorage.removeItem('sm_registered_phone');
+    }
+  },
+
+  setRegistrationStatus: (status) => {
+    set({ registrationStatus: status });
+    if (status) {
+      AsyncStorage.setItem('sm_registration_status', status);
+    } else {
+      AsyncStorage.removeItem('sm_registration_status');
     }
   },
 

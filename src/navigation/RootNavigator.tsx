@@ -16,12 +16,7 @@ import { PINSetupScreen } from '../screens/auth/PINSetupScreen';
 import { PINLoginScreen } from '../screens/auth/PINLoginScreen';
 
 // Registration
-import { RolePickerScreen } from '../screens/registration/RolePickerScreen';
-import { AccountTypeScreen } from '../screens/registration/AccountTypeScreen';
-import { PersonalDetailsScreen } from '../screens/registration/PersonalDetailsScreen';
-import { BranchPickerScreen } from '../screens/registration/BranchPickerScreen';
-import { ProductsScreen } from '../screens/registration/ProductsScreen';
-import { RegistrationPreviewScreen } from '../screens/registration/RegistrationPreviewScreen';
+import { BusinessProfileScreen } from '../screens/registration/BusinessProfileScreen';
 import { UnderReviewScreen } from '../screens/registration/UnderReviewScreen';
 
 // Public
@@ -62,6 +57,7 @@ export type RootStackParams = {
   OTP: { phone: string; mode?: 'login' | 'register'; sentOtp?: string };
   PINSetup: { token?: string; mode?: 'login' | 'register'; phone?: string } | undefined;
   PINLogin: undefined;
+  BusinessProfile: { token?: string; phone?: string; initialStep?: number } | undefined;
   RolePicker: { token?: string; phone?: string } | undefined;
   AccountType: { token?: string; phone?: string } | undefined;
   PersonalDetails: { token?: string; phone?: string } | undefined;
@@ -147,12 +143,13 @@ export const RootNavigator = () => (
       <Stack.Screen name="OTP" component={OTPScreen} />
       <Stack.Screen name="PINSetup" component={PINSetupScreen} />
       <Stack.Screen name="PINLogin" component={PINLoginScreen} />
-      <Stack.Screen name="RolePicker" component={RolePickerScreen} />
-      <Stack.Screen name="AccountType" component={AccountTypeScreen} />
-      <Stack.Screen name="PersonalDetails" component={PersonalDetailsScreen} />
-      <Stack.Screen name="BranchPicker" component={BranchPickerScreen} />
-      <Stack.Screen name="Products" component={ProductsScreen} />
-      <Stack.Screen name="RegistrationPreview" component={RegistrationPreviewScreen} />
+      <Stack.Screen name="BusinessProfile" component={BusinessProfileScreen} />
+      <Stack.Screen name="RolePicker" component={BusinessProfileScreen} />
+      <Stack.Screen name="AccountType" component={BusinessProfileScreen} />
+      <Stack.Screen name="PersonalDetails" component={BusinessProfileScreen} />
+      <Stack.Screen name="BranchPicker" component={BusinessProfileScreen} />
+      <Stack.Screen name="Products" component={BusinessProfileScreen} />
+      <Stack.Screen name="RegistrationPreview" component={BusinessProfileScreen} />
       <Stack.Screen name="UnderReview" component={UnderReviewScreen} />
       <Stack.Screen name="SellerTabs" component={SellerTabNavigator} />
       <Stack.Screen name="BuyerTabs" component={BuyerTabNavigator} />

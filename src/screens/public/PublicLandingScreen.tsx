@@ -344,7 +344,7 @@ const LoginBottomSheet: React.FC<{
 };
 
 export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
-  const { apiBaseUrl, setToken, setRole, setLoggedIn, setUser } = useAppStore();
+  const { apiBaseUrl, setToken, setRole, setLoggedIn, setUser, setRegisteredPhone, setRegistrationStatus } = useAppStore();
   const [promptOpen, setPromptOpen] = useState(false);
   const [loginSheetOpen, setLoginSheetOpen] = useState(false);
   const [promptAction, setPromptAction] = useState<PromptAction>('bid');
@@ -494,9 +494,11 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
             await AsyncStorage.setItem('sm_refresh_token', refreshToken);
           }
           setToken(accessToken);
+          setRegisteredPhone(phone);
 
-          // 3. Fetch User Profile & Role from GET /api/v1/auth/me
+          // 3. Fetch User Profile & Role from GET /api/v1/auth/me and Registration Status
           let resolvedRole: 'seller' | 'buyer' = 'seller';
+          let regStatus = loginData.registrationStatus || loginData.status || '';
           try {
             const meUrl = getApiUrl('/api/v1/auth/me', apiBaseUrl);
             const meRes = await fetch(meUrl, {
@@ -511,6 +513,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
               const meData = await meRes.json();
               console.log('GET /api/v1/auth/me success profile:', meData);
               setUser(meData);
+              regStatus = meData.registrationStatus || meData.status || regStatus;
               const userRoleStr = (meData.role || meData.tradeRole || meData.userRole || meData.type || '').toLowerCase();
               if (userRoleStr.includes('buyer') || userRoleStr.includes('trader')) {
                 resolvedRole = 'buyer';
@@ -519,9 +522,23 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
               }
             } else {
               console.warn('/api/v1/auth/me returned status:', meRes.status);
-              // Fallback to role from loginData if available
               const loginRole = (loginData.role || loginData.userRole || '').toLowerCase();
               if (loginRole.includes('buyer')) resolvedRole = 'buyer';
+            }
+
+            if (!regStatus) {
+              const regUrl = getApiUrl('/api/v1/registration/status', apiBaseUrl);
+              const regRes = await fetch(regUrl, {
+                method: 'GET',
+                headers: {
+                  'Authorization': `Bearer ${accessToken}`,
+                  'Content-Type': 'application/json',
+                },
+              });
+              if (regRes.ok) {
+                const regData = await regRes.json();
+                regStatus = regData.status || (regData.isLocked ? 'UnderReview' : '');
+              }
             }
           } catch (meErr) {
             console.warn('Error fetching /api/v1/auth/me:', meErr);
@@ -531,9 +548,21 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
           setRole(resolvedRole);
           setLoggedIn(true);
           setLoginSheetOpen(false);
+          if (regStatus) {
+            setRegistrationStatus(regStatus);
+          }
 
-          // 4. Navigate based on role
-          navigation.replace(resolvedRole === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
+          // 4. Navigate based on registrationStatus (§1 of BUSINESS_PROFILE_SPEC.md)
+          const normalizedStatus = String(regStatus || '').toLowerCase();
+          if (normalizedStatus === 'registered') {
+            navigation.replace('BusinessProfile', { token: accessToken, phone });
+          } else if (normalizedStatus === 'rejected') {
+            navigation.replace('BusinessProfile', { token: accessToken, phone, initialStep: 7 });
+          } else if (normalizedStatus === 'underreview' || normalizedStatus === 'under_review') {
+            navigation.replace('UnderReview');
+          } else {
+            navigation.replace(resolvedRole === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
+          }
         } else {
           setLoggingIn(false);
           setError('Login succeeded but no access token was returned.');

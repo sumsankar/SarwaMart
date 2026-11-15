@@ -1,0 +1,1176 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  ActivityIndicator,
+  Alert,
+  BackHandler,
+} from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Logo } from '../../components/ui/Logo';
+import { Icon } from '../../components/ui/Icon';
+import { T } from '../../constants/tokens';
+import { useI18n } from '../../constants/i18n';
+import { useAppStore } from '../../store/appStore';
+import { useRegistrationStore } from '../../store/registrationStore';
+import {
+  isAquaProductType,
+  registrationService,
+  sameGuid,
+} from '../../services/registrationService';
+import { RoleStep } from './steps/RoleStep';
+import { AccountTypeStep } from './steps/AccountTypeStep';
+import { ProfileStep } from './steps/ProfileStep';
+import { BranchStep } from './steps/BranchStep';
+import { OperationsStep } from './steps/OperationsStep';
+import { ProductFocusStep } from './steps/ProductFocusStep';
+import { ReviewStep } from './steps/ReviewStep';
+
+const STEP_META = [
+  {
+    step: 1,
+    label: 'Trading Role',
+    title: 'How will you use SarwaMart?',
+    subtitle: 'Choose your trading role. You can talk to our team later if you need both.',
+  },
+  {
+    step: 2,
+    label: 'Account Type',
+    title: 'Tell us about your business',
+    subtitle: 'This helps our team verify your account the right way.',
+  },
+  {
+    step: 3,
+    label: 'Profile',
+    title: 'Your contact details',
+    subtitle: 'We use these to reach you and to verify your registration.',
+  },
+  {
+    step: 4,
+    label: 'Branch',
+    title: 'Sawramart Nearest Branch',
+    subtitle: 'Your branch officer handles your onboarding and trades.',
+  },
+  {
+    step: 5,
+    label: 'Operations',
+    title: 'What you trade and where',
+    subtitle:
+      'Your product type and operating locations help us match you with the right partners.',
+  },
+  {
+    step: 6,
+    label: 'Product Focus',
+    title: 'Pick your product focus',
+    subtitle: 'Pick your product focus.',
+  },
+  {
+    step: 7,
+    label: 'Review & Submit',
+    title: 'Review your application',
+    subtitle: 'Check everything below, then submit for verification.',
+  },
+];
+
+export interface BusinessProfileScreenProps {
+  navigation: any;
+  route: any;
+  forcedInitialStep?: number;
+}
+
+export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
+  navigation,
+  route,
+  forcedInitialStep,
+}) => {
+  const { tr } = useI18n();
+  const {
+    token: storeToken,
+    registeredPhone,
+    user,
+    apiBaseUrl,
+    setRole: setAppRole,
+    setUser: setAppUser,
+    setRegisteredPhone,
+    setRegistrationStatus,
+  } = useAppStore();
+
+  const reg = useRegistrationStore();
+
+  const tokenFromParams = route?.params?.token;
+  const phoneFromParams = route?.params?.phone;
+  const stepFromParams = forcedInitialStep || route?.params?.initialStep;
+
+  const [activeToken, setActiveToken] = useState<string | null>(
+    tokenFromParams || storeToken || null
+  );
+  const [mobileNumber, setMobileNumber] = useState<string>(
+    phoneFromParams ||
+      registeredPhone ||
+      user?.phoneNumber ||
+      user?.phone ||
+      user?.mobile ||
+      ''
+  );
+
+  // Loading & error states for master data
+  const [loadingInit, setLoadingInit] = useState(true);
+  const [loadingRoles, setLoadingRoles] = useState(false);
+  const [rolesError, setRolesError] = useState('');
+  const [loadingStates, setLoadingStates] = useState(false);
+  const [statesError, setStatesError] = useState('');
+  const [loadingBranches, setLoadingBranches] = useState(false);
+  const [branchesError, setBranchesError] = useState('');
+  const [loadingProductTypes, setLoadingProductTypes] = useState(false);
+  const [loadingDistricts, setLoadingDistricts] = useState(false);
+  const [loadingCategories, setLoadingCategories] = useState(false);
+  const [categoriesError, setCategoriesError] = useState('');
+
+  // Saving / submitting & step error banner
+  const [saving, setSaving] = useState(false);
+  const [stepError, setStepError] = useState('');
+
+  const resolveToken = useCallback(async () => {
+    const tok =
+      tokenFromParams ||
+      storeToken ||
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+    if (tok) setActiveToken(tok);
+    return tok;
+  }, [tokenFromParams, storeToken]);
+
+  const loadRolesAndProductTypes = useCallback(
+    async (tok?: string | null) => {
+      setLoadingRoles(true);
+      setLoadingProductTypes(true);
+      setRolesError('');
+      try {
+        const [rolesList, ptList] = await Promise.all([
+          registrationService.fetchRoles(apiBaseUrl, tok),
+          registrationService.fetchProductTypes(apiBaseUrl, tok).catch(() => []),
+        ]);
+        reg.setMasterRoles(rolesList);
+        if (ptList.length > 0) {
+          reg.setMasterProductTypes(ptList);
+        }
+      } catch (err: any) {
+        setRolesError(err?.message || 'Unable to load roles.');
+      } finally {
+        setLoadingRoles(false);
+        setLoadingProductTypes(false);
+      }
+    },
+    [apiBaseUrl]
+  );
+
+  const loadStates = useCallback(
+    async (tok?: string | null) => {
+      setLoadingStates(true);
+      setStatesError('');
+      try {
+        const statesList = await registrationService.fetchStates(apiBaseUrl, tok);
+        reg.setMasterStates(statesList);
+      } catch (err: any) {
+        setStatesError(err?.message || 'Unable to load states.');
+      } finally {
+        setLoadingStates(false);
+      }
+    },
+    [apiBaseUrl]
+  );
+
+  const loadBranches = useCallback(
+    async (tok?: string | null) => {
+      setLoadingBranches(true);
+      setBranchesError('');
+      try {
+        const branchesList = await registrationService.fetchBranches(apiBaseUrl, tok);
+        reg.setMasterBranches(branchesList);
+      } catch (err: any) {
+        setBranchesError(
+          err?.message || 'Unable to load operational branches. Please go back and try again.'
+        );
+      } finally {
+        setLoadingBranches(false);
+      }
+    },
+    [apiBaseUrl]
+  );
+
+  const loadDistricts = useCallback(
+    async (tok?: string | null) => {
+      setLoadingDistricts(true);
+      try {
+        const districtsList = await registrationService.fetchDistricts(apiBaseUrl, tok);
+        reg.setMasterDistricts(districtsList);
+      } catch (err) {
+        console.warn('Error loading districts:', err);
+      } finally {
+        setLoadingDistricts(false);
+      }
+    },
+    [apiBaseUrl]
+  );
+
+  const loadCategoriesForProductType = useCallback(
+    async (productTypeId: string, tok?: string | null) => {
+      setLoadingCategories(true);
+      setCategoriesError('');
+      try {
+        const cats = await registrationService.fetchCategories(
+          apiBaseUrl,
+          tok,
+          productTypeId
+        );
+        reg.setMasterCategories(cats);
+      } catch (err: any) {
+        setCategoriesError(
+          err?.message || 'Unable to load product categories. Please go back and try again.'
+        );
+      } finally {
+        setLoadingCategories(false);
+      }
+    },
+    [apiBaseUrl]
+  );
+
+  // Initial mount: load local draft, mobile number, master data, and /registration/status
+  useEffect(() => {
+    let mounted = true;
+    const init = async () => {
+      setLoadingInit(true);
+      const tok = await resolveToken();
+      const savedPhone =
+        phoneFromParams ||
+        registeredPhone ||
+        user?.phoneNumber ||
+        user?.phone ||
+        user?.mobile ||
+        (await AsyncStorage.getItem('sm_registered_phone')) ||
+        '';
+      if (mounted && savedPhone) {
+        setMobileNumber(String(savedPhone));
+        setRegisteredPhone(String(savedPhone));
+      }
+
+      // Prefill email if user account already has one
+      if (user?.email && !reg.email) {
+        reg.setProfileField('email', user.email);
+      }
+
+      const userKey = user?.id || String(savedPhone || '');
+      await reg.loadDraft(userKey);
+
+      // Load Roles, ProductTypes, and States on screen open (§3.3)
+      loadRolesAndProductTypes(tok);
+      loadStates(tok);
+
+      // Call GET /registration/status (§4)
+      if (tok) {
+        try {
+          const [statusRes, profileRes] = await Promise.all([
+            registrationService.fetchRegistrationStatus(apiBaseUrl, tok),
+            registrationService.fetchRegistrationProfile(apiBaseUrl, tok),
+          ]);
+          if (mounted && statusRes) {
+            const apiPhone =
+              statusRes?.phone ||
+              statusRes?.phoneNumber ||
+              statusRes?.mobileNumber ||
+              profileRes?.phone ||
+              profileRes?.phoneNumber;
+            if (apiPhone && !savedPhone) {
+              setMobileNumber(String(apiPhone));
+              setRegisteredPhone(String(apiPhone));
+            }
+
+            if (
+              statusRes.isLocked ||
+              String(statusRes.status || '').toLowerCase() === 'underreview'
+            ) {
+              setRegistrationStatus('UnderReview');
+              navigation.reset({ index: 0, routes: [{ name: 'UnderReview' }] });
+              return;
+            }
+            if (String(statusRes.status || '').toLowerCase() === 'active') {
+              setRegistrationStatus('Active');
+              const targetRole =
+                String(statusRes.role || '').toLowerCase() === 'buyer'
+                  ? 'BuyerTabs'
+                  : 'SellerTabs';
+              navigation.reset({ index: 0, routes: [{ name: targetRole }] });
+              return;
+            }
+            reg.applyStatusResponse(statusRes, profileRes);
+          }
+        } catch (err) {
+          console.warn('Error fetching registration status on open:', err);
+        }
+      }
+
+      if (mounted && stepFromParams) {
+        reg.setStep(stepFromParams);
+      }
+
+      if (mounted) {
+        setLoadingInit(false);
+      }
+    };
+
+    init();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Load step-specific master data when entering steps 4, 5, 6 (§3.3)
+  useEffect(() => {
+    setStepError('');
+    if (reg.currentStep === 4) {
+      loadBranches(activeToken);
+    } else if (reg.currentStep === 5) {
+      if (reg.productTypes.length === 0) {
+        loadRolesAndProductTypes(activeToken);
+      }
+      if (reg.states.length === 0) {
+        loadStates(activeToken);
+      }
+      loadDistricts(activeToken);
+    } else if (reg.currentStep === 6) {
+      loadCategoriesForProductType(reg.productTypeId, activeToken);
+    }
+  }, [reg.currentStep, reg.productTypeId]);
+
+  // Prompt before leaving on step 1 (§3.1)
+  const confirmLeaveRegistration = useCallback(() => {
+    if (Platform.OS === 'web') {
+      navigation.reset({ index: 0, routes: [{ name: 'PublicLanding' }] });
+      return;
+    }
+    Alert.alert(
+      'Leave registration?',
+      'Leave registration? Your saved steps are kept.',
+      [
+        { text: 'Stay', style: 'cancel' },
+        {
+          text: 'Leave',
+          style: 'destructive',
+          onPress: () => {
+            navigation.reset({ index: 0, routes: [{ name: 'PublicLanding' }] });
+          },
+        },
+      ]
+    );
+  }, [navigation]);
+
+  const handleBack = useCallback(() => {
+    if (saving) return;
+    setStepError('');
+    if (reg.currentStep > 1) {
+      reg.setStep(reg.currentStep - 1);
+    } else {
+      confirmLeaveRegistration();
+    }
+  }, [saving, reg.currentStep, confirmLeaveRegistration]);
+
+  // Hardware back handler
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      handleBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, [handleBack]);
+
+  // Handle API error status codes (§3.2)
+  const handleFailureResponse = (
+    status: number,
+    errorMsg: string | undefined,
+    reloadFn?: () => void
+  ) => {
+    const msg = errorMsg || 'Something went wrong. Please try again.';
+    if (status === 401) {
+      setStepError('Your session has expired. Please sign in again.');
+      navigation.reset({ index: 0, routes: [{ name: 'MobileEntry', params: { mode: 'register' } }] });
+      return;
+    }
+    if (status === 404 && reloadFn) {
+      reloadFn();
+    }
+    if (
+      status === 409 &&
+      /under review|locked|already submitted/i.test(msg)
+    ) {
+      setRegistrationStatus('UnderReview');
+      navigation.reset({ index: 0, routes: [{ name: 'UnderReview' }] });
+      return;
+    }
+    setStepError(msg);
+  };
+
+  // Validate and save the current step (§3.2 & §5)
+  const handleContinueOrSubmit = async () => {
+    if (saving) return;
+    setStepError('');
+    const tok = (await resolveToken()) || activeToken;
+    const userKey = user?.id || mobileNumber || '';
+
+    // STEP 1: Trading Role
+    if (reg.currentStep === 1) {
+      if (!reg.role) {
+        setStepError(tr('Please choose whether you want to sell or buy.'));
+        return;
+      }
+      setSaving(true);
+      const res = await registrationService.saveRole(apiBaseUrl, tok, reg.role);
+      setSaving(false);
+      if (!res.ok) {
+        handleFailureResponse(res.status, res.error);
+        return;
+      }
+      setAppRole(reg.role === 'Buyer' ? 'buyer' : 'seller');
+      reg.markStepCompleted(1);
+      reg.setStep(2);
+      await reg.saveDraft(userKey);
+      return;
+    }
+
+    // STEP 2: Account Type
+    if (reg.currentStep === 2) {
+      setSaving(true);
+      const res = await registrationService.saveAccountType(
+        apiBaseUrl,
+        tok,
+        reg.accountType
+      );
+      setSaving(false);
+      if (!res.ok) {
+        handleFailureResponse(res.status, res.error);
+        return;
+      }
+      reg.markStepCompleted(2);
+      reg.setStep(3);
+      await reg.saveDraft(userKey);
+      return;
+    }
+
+    // STEP 3: Profile
+    if (reg.currentStep === 3) {
+      const trimmedName = reg.name.trim();
+      const trimmedCity = reg.city.trim();
+      const trimmedPin = reg.pincode.trim();
+      const trimmedAddress = reg.address.trim();
+      const trimmedEmail = reg.email.trim();
+
+      // Client checks in exact order (§5 Step 3):
+      if (!trimmedName || trimmedName.length < 2) {
+        setStepError(tr('Full Name is required'));
+        return;
+      }
+      if (!trimmedCity) {
+        setStepError(tr('City is required'));
+        return;
+      }
+      if (!/^\d{6}$/.test(trimmedPin)) {
+        setStepError(tr('Please enter a valid 6-digit pincode'));
+        return;
+      }
+      if (!trimmedAddress) {
+        setStepError(tr('Address is required'));
+        return;
+      }
+      if (!reg.stateId) {
+        setStepError(tr('State selection is required'));
+        return;
+      }
+      if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+        setStepError('Please enter a valid email address');
+        return;
+      }
+
+      setSaving(true);
+      const res = await registrationService.savePersonalDetails(apiBaseUrl, tok, {
+        name: trimmedName,
+        email: trimmedEmail.length > 0 ? trimmedEmail : null,
+        stateId: reg.stateId,
+        city: trimmedCity,
+        pincode: trimmedPin,
+        address: trimmedAddress,
+      });
+      setSaving(false);
+      if (!res.ok) {
+        handleFailureResponse(res.status, res.error, () => loadStates(tok));
+        return;
+      }
+      reg.markStepCompleted(3);
+      reg.setStep(4);
+      await reg.saveDraft(userKey);
+      return;
+    }
+
+    // STEP 4: Branch
+    if (reg.currentStep === 4) {
+      if (!reg.branchId) {
+        setStepError(tr('Please select an operational branch'));
+        return;
+      }
+      setSaving(true);
+      const res = await registrationService.saveBranch(apiBaseUrl, tok, reg.branchId);
+      setSaving(false);
+      if (!res.ok) {
+        handleFailureResponse(res.status, res.error, () => loadBranches(tok));
+        return;
+      }
+      reg.markStepCompleted(4);
+      reg.setStep(5);
+      await reg.saveDraft(userKey);
+      return;
+    }
+
+    // STEP 5: Operations
+    if (reg.currentStep === 5) {
+      const isSeller = reg.role !== 'Buyer';
+      const isAqua = isAquaProductType(reg.productTypeName);
+
+      // Client checks in exact order (§5 Step 5):
+      if (!reg.productTypeId) {
+        setStepError(tr('Please select the product type you trade in'));
+        return;
+      }
+      if (reg.operatingStateIds.length === 0) {
+        setStepError(tr('Please select at least one operating state'));
+        return;
+      }
+      if (reg.operatingDistrictIds.length === 0) {
+        setStepError(tr('Please select at least one operating district'));
+        return;
+      }
+      if (isSeller && reg.supplyLocations.length === 0) {
+        setStepError(
+          isAqua
+            ? tr('Please select at least one of the inland aqua farms you trade from')
+            : tr('Please select at least one of the coastal ports you trade from')
+        );
+        return;
+      }
+
+      const payload = {
+        productTypeId: reg.productTypeId,
+        operatingStateIds: reg.operatingStateIds,
+        operatingDistrictIds: reg.operatingDistrictIds,
+        coastalPortIds: [],
+        inlandAquaFarmIds: [],
+        newCoastalPorts: isAqua
+          ? []
+          : reg.supplyLocations.map(loc => ({
+              name: loc.name.trim(),
+              districtId: loc.districtId,
+              city: loc.city.trim(),
+              pincode: loc.pincode.trim(),
+              comments: loc.comments.trim() ? loc.comments.trim() : null,
+            })),
+        newInlandAquaFarms: isAqua
+          ? reg.supplyLocations.map(loc => ({
+              name: loc.name.trim(),
+              districtId: loc.districtId,
+              addressLine1: loc.addressLine1.trim(),
+              addressLine2: loc.addressLine2.trim() ? loc.addressLine2.trim() : null,
+              city: loc.city.trim(),
+              pincode: loc.pincode.trim(),
+              comments: loc.comments.trim() ? loc.comments.trim() : null,
+            }))
+          : [],
+      };
+
+      setSaving(true);
+      const res = await registrationService.saveOperations(apiBaseUrl, tok, payload);
+      setSaving(false);
+      if (!res.ok) {
+        handleFailureResponse(res.status, res.error, () => loadDistricts(tok));
+        return;
+      }
+      reg.markStepCompleted(5);
+      reg.setStep(6);
+      await reg.saveDraft(userKey);
+      return;
+    }
+
+    // STEP 6: Product Focus
+    if (reg.currentStep === 6) {
+      if (reg.categoryIds.length === 0) {
+        setStepError(tr('Please select at least one product category of interest'));
+        return;
+      }
+      setSaving(true);
+      const res = await registrationService.saveProducts(apiBaseUrl, tok, {
+        categoryIds: reg.categoryIds,
+        subcategoryIds: reg.subcategoryIds,
+      });
+      setSaving(false);
+      if (!res.ok) {
+        handleFailureResponse(res.status, res.error, () =>
+          loadCategoriesForProductType(reg.productTypeId, tok)
+        );
+        return;
+      }
+      reg.markStepCompleted(6);
+      reg.setStep(7);
+      await reg.saveDraft(userKey);
+      return;
+    }
+
+    // STEP 7: Review & Submit
+    if (reg.currentStep === 7) {
+      setSaving(true);
+      const res = await registrationService.submitRegistration(apiBaseUrl, tok);
+      setSaving(false);
+
+      if (!res.ok) {
+        if (res.status === 400 && res.error) {
+          // If server says "Cannot submit. Please complete: Step N: ...", move to that step
+          const stepMatch = res.error.match(/Step\s+([1-6])/i);
+          if (stepMatch) {
+            const missingStep = Number(stepMatch[1]);
+            reg.setStep(missingStep);
+          }
+          setStepError(res.error);
+          return;
+        }
+        handleFailureResponse(res.status, res.error);
+        return;
+      }
+
+      // §5 Step 7 On success:
+      // 1. Set local registrationStatus to UnderReview
+      setRegistrationStatus('UnderReview');
+      // 2. Store name, role and branch in appStore
+      const finalRole = reg.role === 'Buyer' ? 'buyer' : 'seller';
+      setAppRole(finalRole);
+      setAppUser({
+        ...user,
+        name: reg.name.trim(),
+        fullName: reg.name.trim(),
+        phoneNumber: mobileNumber,
+        phone: mobileNumber,
+        email: reg.email.trim() || undefined,
+        role: reg.role || 'Seller',
+        accountType: reg.accountType,
+        branchName: reg.branchName,
+        stateName: reg.stateName,
+        city: reg.city.trim(),
+        pincode: reg.pincode.trim(),
+        address: reg.address.trim(),
+      });
+      // 3. Clear the sm_bp_draft draft
+      await reg.clearDraft(userKey);
+      // 4. Replace navigation stack with UnderReview so Back can't return into the wizard
+      navigation.reset({ index: 0, routes: [{ name: 'UnderReview' }] });
+    }
+  };
+
+  const currentMeta = STEP_META[reg.currentStep - 1] || STEP_META[0];
+  const progressPercent = `${Math.round((reg.currentStep / 7) * 100)}%`;
+
+  if (loadingInit) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.initLoader}>
+          <ActivityIndicator size="large" color={T.navy} />
+          <Text style={styles.initLoaderText}>Loading business profile…</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* 1. Top Bar & 2. Progress Bar + 7 Step Dots */}
+      <LinearGradient colors={['#F8FAFC', '#FFFFFF']} style={styles.topHeader}>
+        <View style={styles.headerRow}>
+          <TouchableOpacity
+            onPress={handleBack}
+            disabled={saving}
+            style={styles.backCircleBtn}
+            accessibilityLabel="Back"
+          >
+            <Icon name="chevronL" size={16} color={T.navy} />
+          </TouchableOpacity>
+          <Logo width={115} dark />
+          <View style={styles.stepPill}>
+            <Text style={styles.stepPillText}>
+              {tr('Business profile · Step {0} of 7', reg.currentStep)}
+            </Text>
+          </View>
+        </View>
+
+        {/* Thin progress bar */}
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: progressPercent as any }]} />
+        </View>
+
+        {/* 7 Step Dots */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.dotsRow}
+        >
+          {STEP_META.map(m => {
+            const isCurrent = m.step === reg.currentStep;
+            const isCompleted =
+              m.step < reg.currentStep || reg.completedSteps.includes(m.step);
+            const canTap = !saving && (m.step < reg.currentStep || isCompleted);
+
+            return (
+              <TouchableOpacity
+                key={m.step}
+                disabled={!canTap}
+                onPress={() => {
+                  if (canTap) {
+                    setStepError('');
+                    reg.setStep(m.step);
+                  }
+                }}
+                style={styles.dotItem}
+                activeOpacity={canTap ? 0.75 : 1}
+              >
+                <View
+                  style={[
+                    styles.dotCircle,
+                    isCompleted && styles.dotCircleCompleted,
+                    isCurrent && styles.dotCircleCurrent,
+                  ]}
+                >
+                  {isCompleted && !isCurrent ? (
+                    <Icon name="check" size={11} color="#FFFFFF" />
+                  ) : (
+                    <Text
+                      style={[
+                        styles.dotNumText,
+                        (isCurrent || isCompleted) && styles.dotNumTextActive,
+                      ]}
+                    >
+                      {m.step}
+                    </Text>
+                  )}
+                </View>
+                <Text
+                  style={[
+                    styles.dotLabel,
+                    isCurrent && styles.dotLabelCurrent,
+                    isCompleted && !isCurrent && styles.dotLabelCompleted,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tr(m.label)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </LinearGradient>
+
+      {/* 3. Step Header & 4. Step Body inside KeyboardAvoidingView */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.body}>
+            {/* Step Header */}
+            <View style={styles.stepHeaderBlock}>
+              <Text style={styles.eyebrowText}>{tr(currentMeta.label).toUpperCase()}</Text>
+              <Text style={styles.stepTitleText}>{tr(currentMeta.title)}</Text>
+              <Text style={styles.stepSubText}>{tr(currentMeta.subtitle)}</Text>
+            </View>
+
+            {/* Step Body */}
+            {reg.currentStep === 1 && (
+              <RoleStep
+                selectedRole={reg.role}
+                onSelectRole={r => {
+                  setStepError('');
+                  reg.setWizardRole(r);
+                }}
+                roles={reg.roles}
+                productTypes={reg.productTypes}
+                loading={loadingRoles}
+                loadError={rolesError}
+                onRetry={() => loadRolesAndProductTypes(activeToken)}
+              />
+            )}
+
+            {reg.currentStep === 2 && (
+              <AccountTypeStep
+                selectedAccountType={reg.accountType}
+                onSelectAccountType={t => {
+                  setStepError('');
+                  reg.setWizardAccountType(t);
+                }}
+              />
+            )}
+
+            {reg.currentStep === 3 && (
+              <ProfileStep
+                accountType={reg.accountType}
+                mobileNumber={mobileNumber}
+                name={reg.name}
+                email={reg.email}
+                address={reg.address}
+                city={reg.city}
+                stateId={reg.stateId}
+                stateName={reg.stateName}
+                pincode={reg.pincode}
+                states={reg.states}
+                loadingStates={loadingStates}
+                statesError={statesError}
+                onRetryStates={() => loadStates(activeToken)}
+                onChangeField={(field, value) => {
+                  setStepError('');
+                  reg.setProfileField(field, value);
+                }}
+              />
+            )}
+
+            {reg.currentStep === 4 && (
+              <BranchStep
+                branches={reg.branches}
+                selectedBranchId={reg.branchId}
+                onSelectBranch={b => {
+                  setStepError('');
+                  reg.setBranchSelection(b);
+                }}
+                loading={loadingBranches}
+                loadError={branchesError}
+                onRetry={() => loadBranches(activeToken)}
+              />
+            )}
+
+            {reg.currentStep === 5 && (
+              <OperationsStep
+                role={reg.role}
+                productTypes={reg.productTypes}
+                states={reg.states}
+                districts={reg.districts}
+                loadingProductTypes={loadingProductTypes}
+                loadingDistricts={loadingDistricts}
+                selectedProductTypeId={reg.productTypeId}
+                selectedProductTypeName={reg.productTypeName}
+                operatingStateIds={reg.operatingStateIds}
+                operatingDistrictIds={reg.operatingDistrictIds}
+                supplyLocations={reg.supplyLocations}
+                onSelectProductType={(id, name) => {
+                  setStepError('');
+                  reg.setProductType(id, name);
+                }}
+                onToggleState={sId => {
+                  setStepError('');
+                  reg.toggleOperatingState(sId);
+                }}
+                onToggleDistrict={dId => {
+                  setStepError('');
+                  reg.toggleOperatingDistrict(dId);
+                }}
+                onSetDistricts={dIds => {
+                  setStepError('');
+                  reg.setOperatingDistricts(dIds);
+                }}
+                onSaveLocation={(entry, editIdx) => {
+                  setStepError('');
+                  reg.saveSupplyLocation(entry, editIdx);
+                }}
+                onRemoveLocation={idx => {
+                  setStepError('');
+                  reg.removeSupplyLocation(idx);
+                }}
+                onRetryDistricts={() => loadDistricts(activeToken)}
+              />
+            )}
+
+            {reg.currentStep === 6 && (
+              <ProductFocusStep
+                productTypeName={reg.productTypeName}
+                categories={reg.categories}
+                selectedCategoryIds={reg.categoryIds}
+                selectedSubcategoryIds={reg.subcategoryIds}
+                loading={loadingCategories}
+                loadError={categoriesError}
+                onRetry={() =>
+                  loadCategoriesForProductType(reg.productTypeId, activeToken)
+                }
+                onToggleCategory={cat => {
+                  setStepError('');
+                  reg.toggleCategory(cat);
+                }}
+                onToggleVariety={(subId, catId) => {
+                  setStepError('');
+                  reg.toggleVariety(subId, catId);
+                }}
+              />
+            )}
+
+            {reg.currentStep === 7 && (
+              <ReviewStep
+                rejectionReason={reg.rejectionReason}
+                role={reg.role}
+                accountType={reg.accountType}
+                name={reg.name}
+                mobileNumber={mobileNumber}
+                email={reg.email}
+                address={reg.address}
+                city={reg.city}
+                stateName={
+                  reg.stateName ||
+                  reg.states.find(s => sameGuid(s.id, reg.stateId))?.name ||
+                  ''
+                }
+                pincode={reg.pincode}
+                branchName={reg.branchName}
+                branchCity={reg.branchCity}
+                branchStateName={reg.branchStateName}
+                productTypeName={reg.productTypeName}
+                operatingStateIds={reg.operatingStateIds}
+                operatingDistrictIds={reg.operatingDistrictIds}
+                states={reg.states}
+                districts={reg.districts}
+                supplyLocations={reg.supplyLocations}
+                categoryCount={reg.categoryIds.length}
+                varietyCount={reg.subcategoryIds.length}
+                onGoToStep={step => {
+                  setStepError('');
+                  reg.setStep(step);
+                }}
+              />
+            )}
+
+            {/* 5. Error Banner */}
+            {Boolean(stepError) && (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Icon name="alert" size={18} color={T.danger} />
+                <Text style={styles.errorBannerText}>{stepError}</Text>
+              </View>
+            )}
+          </View>
+        </ScrollView>
+
+        {/* 6. Sticky Footer */}
+        <View style={styles.footer}>
+          <View style={styles.footerButtonsRow}>
+            {reg.currentStep >= 2 && (
+              <TouchableOpacity
+                onPress={handleBack}
+                disabled={saving}
+                style={[styles.backBtn, saving && styles.btnDisabled]}
+                activeOpacity={0.8}
+              >
+                <Icon name="chevronL" size={16} color={T.navy} />
+                <Text style={styles.backBtnText}>{tr('Back')}</Text>
+              </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              onPress={handleContinueOrSubmit}
+              disabled={saving}
+              style={[
+                styles.primaryBtn,
+                reg.currentStep === 7 && styles.submitPrimaryBtn,
+                saving && styles.btnDisabled,
+              ]}
+              activeOpacity={0.85}
+            >
+              {saving ? (
+                <View style={styles.primaryBtnInner}>
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <Text style={styles.primaryBtnText}>
+                    {reg.currentStep === 7 ? tr('Submitting…') : tr('Saving…')}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.primaryBtnInner}>
+                  {reg.currentStep === 7 && (
+                    <Icon name="shield" size={16} color="#FFFFFF" />
+                  )}
+                  <Text style={styles.primaryBtnText}>
+                    {reg.currentStep === 7
+                      ? tr('Submit application')
+                      : tr('Continue →')}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: T.bg },
+  initLoader: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  initLoaderText: { fontSize: 14, color: T.text2, fontWeight: '600' },
+
+  topHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: T.hairline,
+    gap: 10,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  backCircleBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: `${T.navy}10`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepPill: {
+    backgroundColor: T.amber,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  stepPillText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  progressTrack: {
+    height: 4,
+    backgroundColor: T.cardBorder,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  progressFill: { height: 4, backgroundColor: T.amber, borderRadius: 2 },
+
+  dotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingTop: 2,
+  },
+  dotItem: { alignItems: 'center', width: 70, gap: 4 },
+  dotCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: T.hairline,
+    borderWidth: 1.5,
+    borderColor: T.cardBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dotCircleCompleted: {
+    backgroundColor: T.green,
+    borderColor: T.green,
+  },
+  dotCircleCurrent: {
+    backgroundColor: T.navy,
+    borderColor: T.navy,
+  },
+  dotNumText: { fontSize: 11, fontWeight: '800', color: T.text3 },
+  dotNumTextActive: { color: '#FFFFFF' },
+  dotLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: T.text3,
+    textAlign: 'center',
+  },
+  dotLabelCurrent: { color: T.navy, fontWeight: '800' },
+  dotLabelCompleted: { color: T.green, fontWeight: '700' },
+
+  scrollContent: { paddingBottom: 32 },
+  body: { padding: 20, gap: 16 },
+  stepHeaderBlock: { gap: 4 },
+  eyebrowText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: T.amber,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  stepTitleText: { fontSize: 24, fontWeight: '900', color: T.text1 },
+  stepSubText: { fontSize: 13, color: T.text2, lineHeight: 19 },
+
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: T.danger,
+    lineHeight: 18,
+  },
+
+  footer: {
+    backgroundColor: T.card,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: T.hairline,
+    ...T.shadowSoft,
+  },
+  footerButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backBtn: {
+    height: 50,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: T.navy,
+    backgroundColor: T.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  backBtnText: { fontSize: 14, fontWeight: '800', color: T.navy },
+  primaryBtn: {
+    flex: 1,
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: T.amber,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+  },
+  submitPrimaryBtn: {
+    backgroundColor: T.navy,
+  },
+  primaryBtnInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryBtnText: { fontSize: 15, fontWeight: '800', color: '#FFFFFF' },
+  btnDisabled: { opacity: 0.6 },
+});
+

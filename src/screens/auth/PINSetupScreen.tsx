@@ -85,7 +85,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
           setLoggedIn(true);
           navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
         } else {
-          navigation.replace('RolePicker', { token: activeToken, phone: phoneFromParams });
+          navigation.replace('BusinessProfile', { token: activeToken, phone: phoneFromParams });
         }
       } else {
         console.warn('PIN setup API status:', response.status);
@@ -93,7 +93,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
           setLoggedIn(true);
           navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
         } else {
-          navigation.replace('RolePicker', { token: activeToken, phone: phoneFromParams });
+          navigation.replace('BusinessProfile', { token: activeToken, phone: phoneFromParams });
         }
       }
     } catch (err) {
@@ -103,7 +103,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
         setLoggedIn(true);
         navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
       } else {
-        navigation.replace('RolePicker', { token: activeToken, phone: phoneFromParams });
+        navigation.replace('BusinessProfile', { token: activeToken, phone: phoneFromParams });
       }
     }
   };

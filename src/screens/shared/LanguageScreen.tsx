@@ -14,6 +14,7 @@ export const LanguageScreen: React.FC = () => {
   const languages = [
     { code: 'en', label: 'English', native: 'English', region: 'All India' },
     { code: 'te', label: 'Telugu', native: 'తెలుగు', region: 'Andhra Pradesh, Telangana' },
+    { code: 'hi', label: 'Hindi', native: 'हिन्दी', region: 'North & Central India' },
   ];
 
   return (
@@ -27,7 +28,7 @@ export const LanguageScreen: React.FC = () => {
             <TouchableOpacity
               key={l.code}
               style={[styles.row, lang === l.code && styles.rowActive]}
-              onPress={() => setLang(l.code as 'en' | 'te')}
+              onPress={() => setLang(l.code as 'en' | 'te' | 'hi')}
               activeOpacity={0.7}
             >
               <View style={styles.rowLeft}>

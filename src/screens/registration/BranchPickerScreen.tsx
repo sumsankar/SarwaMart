@@ -218,9 +218,9 @@ export const BranchPickerScreen: React.FC<Props> = ({ navigation, route }) => {
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.body}>
-          <Text style={styles.title}>Operational Branch Assignment</Text>
+          <Text style={styles.title}>Sawramart Nearest Branch</Text>
           <Text style={styles.sub}>
-            Select your assigned SarwaMart operational trade branch for local fulfillment, Escrow settlement & Quality inspection.
+            Your branch officer handles your onboarding and trades.
           </Text>
 
           {loadingBranches ? (
