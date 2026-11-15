@@ -481,7 +481,7 @@ export const CreateItemScreen: React.FC = () => {
 
         setSubmitting(false);
         showToast('Listing submitted for approval successfully!');
-        nav.navigate('MyItems');
+        nav.replace('MyItems', { fromCreate: true });
       } else {
         const errText = await res.text().catch(() => 'Failed to create listing');
         setSubmitting(false);
@@ -493,7 +493,7 @@ export const CreateItemScreen: React.FC = () => {
 
       // Fallback response for demonstration
       showToast('Listing created successfully!');
-      nav.navigate('MyItems');
+      nav.replace('MyItems', { fromCreate: true });
     }
   };
 

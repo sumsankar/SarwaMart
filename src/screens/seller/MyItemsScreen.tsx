@@ -1,6 +1,6 @@
 import React, { useCallback, useState, useMemo } from 'react';
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl, Image, ScrollView } from 'react-native';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl, Image, ScrollView, BackHandler } from 'react-native';
+import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { Header } from '../../components/ui/Header';
@@ -61,8 +61,41 @@ const PAGE_SIZE = 15;
 
 export const MyItemsScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
+  const route = useRoute<any>();
   const { apiBaseUrl, token, setSelectedItem } = useAppStore();
   const [seg, setSeg] = useState('All');
+  const fromCreate = route.params?.fromCreate;
+
+  const handleBack = useCallback(() => {
+    const state = nav.getState();
+    const routes = state?.routes || [];
+    const prevRoute = routes.length >= 2 ? routes[routes.length - 2] : null;
+
+    if (fromCreate || (prevRoute && prevRoute.name === 'CreateItem') || !nav.canGoBack()) {
+      nav.navigate('SellerTabs');
+    } else {
+      nav.goBack();
+    }
+  }, [nav, fromCreate]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const onBackPress = () => {
+        const state = nav.getState();
+        const routes = state?.routes || [];
+        const prevRoute = routes.length >= 2 ? routes[routes.length - 2] : null;
+
+        if (fromCreate || (prevRoute && prevRoute.name === 'CreateItem')) {
+          nav.navigate('SellerTabs');
+          return true;
+        }
+        return false;
+      };
+
+      const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+      return () => subscription.remove();
+    }, [nav, fromCreate])
+  );
   
   const [items, setItems] = useState<any[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -251,7 +284,7 @@ export const MyItemsScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <AppBar />
-      <Header noSafeArea title="My Items" onBack={() => nav.goBack()}
+      <Header noSafeArea title="My Items" onBack={handleBack}
         right={
           <TouchableOpacity onPress={() => nav.navigate('CreateItem')} style={styles.addBtn}>
             <Icon name="plus" size={18} color="#fff" />
