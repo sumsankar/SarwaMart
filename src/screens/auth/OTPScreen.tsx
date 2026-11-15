@@ -66,7 +66,7 @@ const getErrorMessage = async (response: Response, defaultMsg: string): Promise<
 
 export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
   const { phone, mode } = route.params ?? { phone: '', mode: 'login' };
-  const { apiBaseUrl, setToken } = useAppStore();
+  const { apiBaseUrl, setToken, setRegisteredPhone } = useAppStore();
 
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
@@ -161,9 +161,12 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
         if (extractedToken) {
           await setToken(extractedToken);
         }
+        if (phone) {
+          setRegisteredPhone(phone);
+        }
 
         setLoading(false);
-        navigation.replace('PINSetup', { token: extractedToken, mode });
+        navigation.replace('PINSetup', { token: extractedToken, mode, phone });
       } else {
         let fallbackMsg = "Verification failed. Please try again later.";
         if (response.status === 400 || response.status === 422) {

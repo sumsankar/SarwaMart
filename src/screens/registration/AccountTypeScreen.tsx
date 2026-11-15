@@ -36,8 +36,9 @@ export const AccountTypeScreen: React.FC<Props> = ({ navigation, route }) => {
   const [type, setType] = useState<'individual' | 'company' | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const { token: storeToken, apiBaseUrl } = useAppStore();
+  const { token: storeToken, registeredPhone, apiBaseUrl } = useAppStore();
   const tokenFromParams = route.params?.token;
+  const phoneFromParams = route.params?.phone || registeredPhone;
 
   const options = [
     {
@@ -96,15 +97,15 @@ export const AccountTypeScreen: React.FC<Props> = ({ navigation, route }) => {
 
       setLoading(false);
       if (response.ok || response.status === 200 || response.status === 204) {
-        navigation.navigate('PersonalDetails', { token: activeToken });
+        navigation.navigate('PersonalDetails', { token: activeToken, phone: phoneFromParams });
       } else {
         console.warn('Account type registration API status:', response.status);
-        navigation.navigate('PersonalDetails', { token: activeToken });
+        navigation.navigate('PersonalDetails', { token: activeToken, phone: phoneFromParams });
       }
     } catch (err) {
       console.warn('Error calling registration account-type PUT API:', err);
       setLoading(false);
-      navigation.navigate('PersonalDetails', { token: activeToken });
+      navigation.navigate('PersonalDetails', { token: activeToken, phone: phoneFromParams });
     }
   };
 

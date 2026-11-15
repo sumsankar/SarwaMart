@@ -69,7 +69,7 @@ const getErrorMessage = async (response: Response, defaultMsg: string): Promise<
 
 export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
   const mode = route.params?.mode ?? 'login';
-  const { apiBaseUrl } = useAppStore();
+  const { apiBaseUrl, setRegisteredPhone } = useAppStore();
   
   const [phone, setPhone] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(true);
@@ -86,6 +86,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
     if (!canSubmit) return;
     setLoading(true);
     setError('');
+    setRegisteredPhone(phone);
 
     const targetUrl = getApiUrl('/api/v1/auth/otp/send', apiBaseUrl);
     console.log(`Sending OTP to: ${targetUrl}`);

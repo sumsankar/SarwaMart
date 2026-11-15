@@ -47,6 +47,7 @@ interface AppState {
   role: Role;
   isLoggedIn: boolean;
   token: string | null;
+  registeredPhone: string;
   user: UserProfile | null;
   selectedItem: any;
   selectedRequest: any;
@@ -55,6 +56,7 @@ interface AppState {
   setRole: (role: Role) => void;
   setLoggedIn: (val: boolean) => void;
   setToken: (token: string | null) => void;
+  setRegisteredPhone: (phone: string) => void;
   setUser: (user: UserProfile | null) => void;
   fetchUserProfile: (tokenOverride?: string) => Promise<UserProfile | null>;
   loadToken: () => Promise<void>;
@@ -87,6 +89,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   role: 'seller',
   isLoggedIn: false,
   token: null,
+  registeredPhone: '',
   user: null,
   selectedItem: null,
   selectedRequest: null,
@@ -112,8 +115,24 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  setRegisteredPhone: (phone) => {
+    const cleanPhone = (phone || '').trim();
+    set({ registeredPhone: cleanPhone });
+    if (cleanPhone) {
+      AsyncStorage.setItem('sm_registered_phone', cleanPhone);
+    } else {
+      AsyncStorage.removeItem('sm_registered_phone');
+    }
+  },
+
   setUser: (user) => {
-    set({ user });
+    const userPhone = user?.phoneNumber || user?.phone || user?.mobile;
+    if (userPhone) {
+      set({ user, registeredPhone: String(userPhone) });
+      AsyncStorage.setItem('sm_registered_phone', String(userPhone));
+    } else {
+      set({ user });
+    }
     if (user) {
       AsyncStorage.setItem('sm_user_profile', JSON.stringify(user));
     } else {
@@ -159,17 +178,19 @@ export const useAppStore = create<AppState>((set, get) => ({
   loadToken: async () => {
     const savedToken = await AsyncStorage.getItem('sm_auth_token');
     const savedProfile = await AsyncStorage.getItem('sm_user_profile');
+    const savedPhone = await AsyncStorage.getItem('sm_registered_phone');
     let userObj: UserProfile | null = null;
     if (savedProfile) {
       try {
         userObj = JSON.parse(savedProfile);
       } catch (e) {}
     }
+    const resolvedPhone = savedPhone || userObj?.phoneNumber || userObj?.phone || userObj?.mobile || '';
     if (savedToken) {
-      set({ token: savedToken, user: userObj });
+      set({ token: savedToken, user: userObj, registeredPhone: resolvedPhone });
       get().fetchUserProfile(savedToken);
-    } else if (userObj) {
-      set({ user: userObj });
+    } else if (userObj || resolvedPhone) {
+      set({ user: userObj, registeredPhone: resolvedPhone });
     }
   },
 
@@ -216,6 +237,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     await AsyncStorage.removeItem('sm_access_token');
     await AsyncStorage.removeItem('sm_refresh_token');
     await AsyncStorage.removeItem('sm_user_profile');
-    set({ isLoggedIn: false, role: 'seller', token: null, user: null });
+    await AsyncStorage.removeItem('sm_registered_phone');
+    set({ isLoggedIn: false, role: 'seller', token: null, registeredPhone: '', user: null });
   },
 }));

@@ -40,8 +40,9 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const { role, token: storeToken, apiBaseUrl, setLoggedIn, fetchUserProfile } = useAppStore();
+  const { role, token: storeToken, registeredPhone, apiBaseUrl, setLoggedIn, fetchUserProfile } = useAppStore();
   const tokenFromParams = route.params?.token;
+  const phoneFromParams = route.params?.phone || registeredPhone;
   const mode = route.params?.mode || 'register';
 
   const current = step === 'set' ? pin : confirmPin;
@@ -84,7 +85,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
           setLoggedIn(true);
           navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
         } else {
-          navigation.replace('RolePicker', { token: activeToken });
+          navigation.replace('RolePicker', { token: activeToken, phone: phoneFromParams });
         }
       } else {
         console.warn('PIN setup API status:', response.status);
@@ -92,7 +93,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
           setLoggedIn(true);
           navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
         } else {
-          navigation.replace('RolePicker', { token: activeToken });
+          navigation.replace('RolePicker', { token: activeToken, phone: phoneFromParams });
         }
       }
     } catch (err) {
@@ -102,7 +103,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
         setLoggedIn(true);
         navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
       } else {
-        navigation.replace('RolePicker', { token: activeToken });
+        navigation.replace('RolePicker', { token: activeToken, phone: phoneFromParams });
       }
     }
   };

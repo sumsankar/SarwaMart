@@ -51,8 +51,19 @@ const getApiUrl = (endpoint: string, base: string) => {
 };
 
 export const PersonalDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { token: storeToken, apiBaseUrl } = useAppStore();
+  const { token: storeToken, registeredPhone, user, setRegisteredPhone, apiBaseUrl } = useAppStore();
   const tokenFromParams = route.params?.token;
+  const phoneFromParams = route.params?.phone;
+
+  const initialPhone =
+    phoneFromParams ||
+    registeredPhone ||
+    user?.phoneNumber ||
+    user?.phone ||
+    user?.mobile ||
+    '';
+
+  const [mobileNumber, setMobileNumber] = useState(initialPhone);
 
   const [form, setForm] = useState({
     name: '',
@@ -81,6 +92,64 @@ export const PersonalDetailsScreen: React.FC<Props> = ({ navigation, route }) =>
   const isAddressValid = form.address.trim().length > 0;
 
   const isFormValid = isNameValid && isEmailValid && isStateValid && isCityValid && isPincodeValid && isAddressValid;
+
+  // Sync mobile number from store/params/AsyncStorage/API
+  useEffect(() => {
+    const syncPhone = async () => {
+      if (phoneFromParams) {
+        setMobileNumber(phoneFromParams);
+        setRegisteredPhone(phoneFromParams);
+        return;
+      }
+      if (registeredPhone) {
+        setMobileNumber(registeredPhone);
+        return;
+      }
+      const userPhone = user?.phoneNumber || user?.phone || user?.mobile;
+      if (userPhone) {
+        setMobileNumber(String(userPhone));
+        return;
+      }
+
+      const savedPhone = await AsyncStorage.getItem('sm_registered_phone');
+      if (savedPhone) {
+        setMobileNumber(savedPhone);
+        setRegisteredPhone(savedPhone);
+        return;
+      }
+
+      const activeToken = tokenFromParams || storeToken || (await AsyncStorage.getItem('sm_auth_token')) || undefined;
+      if (activeToken) {
+        try {
+          const statusUrl = getApiUrl('/api/v1/registration/status', apiBaseUrl);
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'Authorization': activeToken.startsWith('Bearer ') ? activeToken : `Bearer ${activeToken}`,
+          };
+          const res = await fetch(statusUrl, { method: 'GET', headers });
+          if (res.ok) {
+            const data = await res.json();
+            const apiPhone =
+              data?.phone ||
+              data?.phoneNumber ||
+              data?.mobileNumber ||
+              data?.mobile ||
+              data?.personalDetails?.phone ||
+              data?.personalDetails?.phoneNumber ||
+              data?.personalDetails?.mobileNumber;
+            if (apiPhone) {
+              setMobileNumber(String(apiPhone));
+              setRegisteredPhone(String(apiPhone));
+            }
+          }
+        } catch (err) {
+          console.warn('Could not fetch registration status for phone:', err);
+        }
+      }
+    };
+
+    syncPhone();
+  }, [phoneFromParams, registeredPhone, user, tokenFromParams, storeToken, apiBaseUrl]);
 
   // Fetch States API
   useEffect(() => {
@@ -144,6 +213,9 @@ export const PersonalDetailsScreen: React.FC<Props> = ({ navigation, route }) =>
     const payload = {
       name: form.name.trim(),
       email: form.email.trim(),
+      phone: mobileNumber || undefined,
+      phoneNumber: mobileNumber || undefined,
+      mobileNumber: mobileNumber || undefined,
       state: form.state.trim(),
       stateId: form.stateId || undefined,
       city: form.city.trim(),
@@ -169,15 +241,15 @@ export const PersonalDetailsScreen: React.FC<Props> = ({ navigation, route }) =>
 
       setLoading(false);
       if (response.ok || response.status === 200 || response.status === 204) {
-        navigation.navigate('BranchPicker', { token: activeToken });
+        navigation.navigate('BranchPicker', { token: activeToken, phone: mobileNumber });
       } else {
         console.warn('Personal details registration API status:', response.status);
-        navigation.navigate('BranchPicker', { token: activeToken });
+        navigation.navigate('BranchPicker', { token: activeToken, phone: mobileNumber });
       }
     } catch (err) {
       console.warn('Error calling registration personal-details PUT API:', err);
       setLoading(false);
-      navigation.navigate('BranchPicker', { token: activeToken });
+      navigation.navigate('BranchPicker', { token: activeToken, phone: mobileNumber });
     }
   };
 
@@ -214,6 +286,23 @@ export const PersonalDetailsScreen: React.FC<Props> = ({ navigation, route }) =>
             <Text style={styles.sub}>Enter your details for official trade identity & KYC verification</Text>
 
             <View style={styles.formCard}>
+              {/* Registered Mobile Number */}
+              <View style={styles.mobileFieldWrap}>
+                <View style={styles.mobileLabelRow}>
+                  <Text style={styles.mobileLabel}>Registered Mobile Number</Text>
+                  <View style={styles.verifiedPill}>
+                    <Text style={styles.verifiedPillText}>✓ OTP Verified</Text>
+                  </View>
+                </View>
+                <Input
+                  prefix="🇮🇳 +91  |  "
+                  value={mobileNumber}
+                  placeholder="Mobile number provided at registration"
+                  keyboardType="phone-pad"
+                  disabled
+                />
+              </View>
+
               {/* Full Name */}
               <Input
                 label="Full Name / Authorized Signatory *"
@@ -391,6 +480,12 @@ const styles = StyleSheet.create({
     marginTop: 8,
     ...T.shadowSoft,
   },
+
+  mobileFieldWrap: { gap: 6 },
+  mobileLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  mobileLabel: { fontSize: 12, fontWeight: '600', color: T.text2, letterSpacing: 0.4, textTransform: 'uppercase' },
+  verifiedPill: { backgroundColor: `${T.green}16`, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  verifiedPillText: { fontSize: 11, fontWeight: '800', color: T.green },
 
   dropdownField: { gap: 8 },
   dropdownLabel: { fontSize: 13, fontWeight: '700', color: T.text1 },
