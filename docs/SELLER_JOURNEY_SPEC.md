@@ -492,12 +492,19 @@ Show this banner on the listing:
 | Make offer | `POST /negotiation/thread/{id}/offer` with `{ "pricePerUnit", "quantity" }` | At most 20 offers and counters per thread ("Maximum of 20 exchanges reached.") |
 | Counter | `PUT /negotiation/thread/{id}/offer/{msgId}/counter` with `{ "pricePerUnit", "quantity" }` | Only on the other side's latest offer |
 | Accept | `PUT /negotiation/thread/{id}/offer/{msgId}/accept` | Only on the other side's latest offer. **Creates the deal immediately** (§8). Handles the same `PARTIAL_QUANTITY_CONFIRMATION_REQUIRED` 409 as bids; retry with `?confirmPartialQuantity=true` |
-| Reject | `PUT /negotiation/thread/{id}/offer/{msgId}/reject` | Only on the other side's latest offer |
+| Reject | `PUT /negotiation/thread/{id}/offer/{msgId}/reject` | Only on the other side's latest offer. **Sets the whole bid or proposal to Declined**, not just the offer. Confirm first: "Reject this offer? This ends the negotiation and the {bid\|proposal} is closed. To keep negotiating, send a counter instead." |
 | Confirm deal | `POST /negotiation/thread/{id}/confirm` | Shown only if an accepted offer exists and no deal was created for it |
 
 **Resolved threads.** When the thread is resolved, hide the message box and show "This negotiation is closed."
 
-**Refreshing.** Poll the messages every 10 seconds while the screen is open. Also refresh when a push notification "New Offer in Negotiation" arrives.
+**Requests where "Open to counter offers" is off** (decided 2026-11-18; see BUYER_JOURNEY_SPEC §10 and B7):
+- **Hidden actions:** in a proposal thread for such a request, hide **Make offer** and **Counter**.
+- **Banner:** show "This buyer is not accepting counter offers. The buyer will accept or decline your proposal as sent."
+- **Still allowed:** the seller can send text messages and edit or withdraw a Pending proposal. The buyer can't counter either (revised 2026-12-13), so the proposal is accepted or declined as submitted.
+- **Server answer** if the seller tries anyway: 409 "This buyer is not accepting counter offers on this request."
+- **Request cards and detail (§9):** show the chip "No counter offers" whenever `openToCounter` is false.
+
+**Refreshing.** The API has a SignalR hub at `/hubs/negotiation` (`JoinThread(threadId)`); use it when available. Otherwise poll the messages every 10 seconds while the screen is open. In both cases, also refresh when a push notification "New Offer in Negotiation" arrives.
 
 ---
 
@@ -655,7 +662,7 @@ Use `STATUS_PILL` in `tokens.ts`, extended with the keys below. The label goes t
 
 | # | Item | Impact | Proposal |
 |---|---|---|---|
-| S1 | Nothing moves a Live listing to **Expired** when `expiresAt` passes (no job; only the public feed hides it) | Expired listings stay "Live" in My Listings and can still receive bids | Add an expiry sweep, like `DownpaymentExpiryJob`, for listings and requests. Until then, mobile shows "Expired" when `expiresAt < now` and hides the actions |
+| S1 | *Corrected 2026-11-18:* `ListingExpiryJob` and `RequestExpiryJob` **do** expire items, but only every 15 minutes, and `BidProposalExpiryJob` expires only **Pending** bids and proposals | A listing can look Live for up to 15 minutes after `expiresAt`. Countered and Negotiating bids stay open on an expired listing | Mobile treats `expiresAt < now` as Expired and hides the actions. API: include Countered and Negotiating in the bid and proposal expiry job |
 | S2 | A **Rejected** listing can't be edited or resubmitted (updates are allowed only for Draft and Pending) | The seller must re-enter everything | Mobile offers "Duplicate as new listing". Alternatively, the API allows Rejected → Draft on edit |
 | S3 | `region` is free text holding the port or farm **name**, not an id | Renaming or merging a port breaks the link; buyers can't filter by port or farm | Add `coastalPortId` / `inlandAquaFarmId` to listings |
 | S4 | The listing create API doesn't check that `region` is one of the seller's mapped ports or farms | A modified client could send any text | Validate on the server |
