@@ -54,6 +54,7 @@ New role: **CompanyAdmin** (`UserRole = 6`). New permissions:
 | `CompaniesManage` — create/edit company, documents, commercial terms, activate/deactivate | ✅ | ✅ | ✅ (own branches) | — |
 | `CompanyBranchesManage` — add/edit company branches | ✅ | ✅ | ✅ (own branches) | ✅ own company (not commercial terms) |
 | `CompanyUsersManage` — add/edit company users | ✅ | ✅ | ✅ (own branches) | ✅ own company |
+| `CompanyItemsReview` — approve/reject company users' listings and requests before SarwaMart (§5.7) | — | — | — | ✅ own company |
 
 A Branch Manager may only pick one of their own SarwaMart branches as a company's nearest branch.
 
@@ -166,6 +167,30 @@ might be set up for, say, five; its users then work only within those five.
   buyers and sellers without products get the company's full list.
 - Individual traders are unaffected.
 
+### 5.7 Company Admin reviews listings and requests first
+
+A company user's listing or request is checked by their Company Admin before SarwaMart sees it, and goes live only
+after both approve.
+
+```
+Draft ──submit──▶ Pending Company Review ──Company Admin approves──▶ Pending Approval ──SarwaMart approves──▶ Live
+                          │                                                │
+                          └──Company Admin rejects (reason)──▶ Rejected    └──SarwaMart rejects──▶ Rejected
+```
+
+- **Who:** company buyers' requests and company sellers' listings, when the company has at least one active Company
+  Admin. With no active Company Admin they go straight to SarwaMart, as before.
+- **Not affected:** individual traders, and SarwaMart admins creating or submitting on someone's behalf.
+- **Company Admin:** sees only their own company's items. Approving sends the item to SarwaMart's queue; rejecting
+  needs a reason (up to 500 characters). The user is notified either way, and the Company Admin is notified of each
+  submission with a link to the item.
+- **SarwaMart:** can't approve or reject an item still waiting for the company. Its queue shows which Company Admin
+  approved each company item, and when.
+- **Edits:** editing an item that is waiting (for the company or SarwaMart) puts it back to Draft; submitting it
+  again starts with the Company Admin.
+- A rejected item stays rejected, as for SarwaMart rejections.
+- Recorded on the item: reviewing Company Admin, review time, approved or not.
+
 ## 6. Commercial terms: inheritance
 
 ```
@@ -187,7 +212,7 @@ Effective terms for a company buyer/seller =
 
 **Navigation**
 - Super Admin, Admin, Branch Manager: new sidebar item **Companies**.
-- Company Admin: sidebar **My Company**, **Company Branches**, **Company Users** (`/my/company`, `/my/company/branches`, `/my/company/users`, each opening their company's page on that tab) — the dashboard sends them to My Company on sign-in. Company Admins don't trade, so they get no trading menus.
+- Company Admin: sidebar **My Company**, **Company Branches**, **Company Users** (`/my/company`, `/my/company/branches`, `/my/company/users`, each opening their company's page on that tab) and **Company Reviews** (`/my/company/reviews`, with a badge counting items waiting) — the dashboard sends them to My Company on sign-in. Company Admins don't trade, so they get no trading menus.
 
 **7.1 Companies list** (`/companies`)
 - Search by name, GST, phone or email; filter by status; paged.
@@ -212,6 +237,13 @@ Effective terms for a company buyer/seller =
 **7.5 Add / Edit Company User** (`/companies/:id/users/new`, `.../:userId/edit`)
 - Name, phone, email, company branch, role (Buyer / Seller / Company Admin), PIN + Confirm PIN (on edit: optional "Reset PIN").
 
+**7.6 Company Reviews** (`/my/company/reviews`, Company Admin)
+- Tabs **Seller Listings** / **Buyer Requests** with waiting counts; filter **Waiting for review** / **Reviewed** / **All**.
+- Columns: item, product, seller or buyer (and company branch), quantity, price, submitted, status, actions.
+- Details in a side drawer (photos, all item details, any earlier decision) with **Approve** and **Reject** (reason).
+- SarwaMart's **Listings Approval** and **Requests Approval** queues tag company items "Company approved: {company}",
+  naming the Company Admin and time.
+
 ## 8. API
 
 All under `/api/v1/companies`, authorised by the permissions in §4 and scoped by role.
@@ -235,6 +267,18 @@ All under `/api/v1/companies`, authorised by the permissions in §4 and scoped b
 | PUT | `/companies/{id}/users/{userId}` | Update user (optional `newPin`) |
 | PUT | `/companies/{id}/users/{userId}/status` | `{ isActive }` |
 
+Company Admin review (§5.7), under `/api/v1/company-reviews`, `kind` = `listings` or `requests`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/company-reviews/{kind}?status=pending\|reviewed\|all&page=&pageSize=` | Own company's items |
+| GET | `/company-reviews/counts` | `{ listings, requests }` waiting |
+| PUT | `/company-reviews/{kind}/{id}/approve` | → Pending Approval (SarwaMart) |
+| PUT | `/company-reviews/{kind}/{id}/reject` | `{ reason }` → Rejected |
+
+SarwaMart's pending queues (`/admin/listings/pending`, `/admin/requests/pending`) return `companyApproval`
+(`companyName`, `approvedByName`, `approvedAt`) on company items.
+
 ## 9. Acceptance criteria
 
 1. A SarwaMart admin can create a company with only the required fields; logo and documents are optional.
@@ -247,6 +291,8 @@ All under `/api/v1/companies`, authorised by the permissions in §4 and scoped b
 8. A Branch Manager only sees and manages companies linked to their own SarwaMart branches.
 9. Deactivating a company or user stops them signing in.
 10. All new screen text is available in English, Telugu and Hindi.
+11. A company user's listing or request goes to their Company Admin first and reaches SarwaMart only after the Company Admin approves it; it is tradable only after SarwaMart also approves it.
+12. A Company Admin can't see or review another company's items, and a rejection needs a reason that the user sees.
 
 ## 10. Later (not in v1)
 
