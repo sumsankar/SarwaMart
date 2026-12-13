@@ -221,6 +221,15 @@ buyers and sellers.
     SarwaMart → got offers → traded.
   - **Invoice aging** and **downpayments at risk**, for the company's users.
 - A Company Admin can open their users' invoices and listings from these screens (read only).
+- **Invoices & Billing:** the same list SarwaMart admins use (status tabs with counts, filters, invoice detail,
+  settlement history, PDF), limited to the invoices of the company's buyers and sellers. A Direction column says
+  whether the company's buyer pays or the company's seller receives. The other party stays anonymous until the
+  invoice is settled, as it does for the company user.
+- **Pending Downpayments:** deals the company's buyers or sellers are on that are waiting for a downpayment, with
+  the countdown and whether the buyer has reported a payment. People outside the company show as "Other trader",
+  and an outside buyer's payment report isn't shown.
+- Both are **read only**. Approving and settling invoices, recording or verifying downpayments, rejecting a payment
+  report and expiring a deal stay with SarwaMart.
 
 ## 6. Commercial terms: inheritance
 
@@ -243,7 +252,7 @@ Effective terms for a company buyer/seller =
 
 **Navigation**
 - Super Admin, Admin, Branch Manager: new sidebar item **Companies**.
-- Company Admin: sidebar **Dashboard** (their company's dashboard, §5.8; the page they land on), **Team & Reports** (`/my/company/reports`), **My Company**, **Company Branches**, **Company Users** (`/my/company`, `/my/company/branches`, `/my/company/users`, each opening their company's page on that tab) and **Company Reviews** (`/my/company/reviews`, with a badge counting items waiting). Company Admins don't trade, so they get no trading menus.
+- Company Admin: sidebar **Dashboard** (their company's dashboard, §5.8; the page they land on), **Team & Reports** (`/my/company/reports`), **My Company**, **Company Branches**, **Company Users** (`/my/company`, `/my/company/branches`, `/my/company/users`, each opening their company's page on that tab) **Company Reviews** (`/my/company/reviews`, with a badge counting items waiting), **Invoices & Billing** (`/invoices`, company-scoped) and **Pending Downpayments** (`/my/company/downpayments`). Company Admins don't trade, so they get no trading menus.
 
 **7.1 Companies list** (`/companies`)
 - Search by name, GST, phone or email; filter by status; paged.
@@ -279,6 +288,12 @@ Effective terms for a company buyer/seller =
 - Filter bar (as the dashboard), headline tiles (sold, bought, active people, money owed), then tabs: **Team
   performance**, **Trade & products**, **Listings & requests funnel**, **Invoice aging**, **Downpayments**.
 - Clicking a person opens their activity in a side drawer; invoices open the invoice.
+
+**7.8 Invoices & Billing and Pending Downpayments** (`/invoices`, `/my/company/downpayments`, Company Admin)
+- The SarwaMart admin screens with the company's data only (§5.8): status tabs, filters and the Seller, Buyer and
+  Direction columns; invoice detail with settlements and PDF; downpayment rows with countdowns.
+- No action buttons. A downpayment row says "Waiting for the buyer", "Payment reported · SarwaMart is verifying" or
+  "Overdue · SarwaMart will follow up". The dashboard's invoice and downpayment tiles open these pages.
 
 ## 8. API
 
@@ -324,6 +339,12 @@ Dashboard endpoints take the `/admin/dashboard` filters (`productTypeId`, `categ
 | GET | `/company-dashboard/members/{userId}` | One buyer's or seller's activity |
 | GET | `/company-dashboard/reports/invoice-aging` | Company users' unpaid invoices by age |
 | GET | `/company-dashboard/reports/downpayment-risk` | Company deals waiting for a downpayment |
+| POST | `/company-dashboard/invoices/search?page=&pageSize=` | Invoices & Billing list; body as `/admin/invoices` |
+| POST | `/company-dashboard/invoices/status-counts` | Counts per status tab; body as the search |
+| GET | `/company-dashboard/downpayments/pending` | As `/admin/deals/downpayments/pending`, company deals only |
+
+A Company Admin may also read `/invoices/{id}`, `/invoices/{id}/settlements` and `/invoices/{id}/pdf` for invoices of
+their company's users (403 otherwise).
 
 SarwaMart's pending queues (`/admin/listings/pending`, `/admin/requests/pending`) return `companyApproval`
 (`companyName`, `approvedByName`, `approvedAt`) on company items.
