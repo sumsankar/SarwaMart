@@ -55,6 +55,7 @@ New role: **CompanyAdmin** (`UserRole = 6`). New permissions:
 | `CompanyBranchesManage` — add/edit company branches | ✅ | ✅ | ✅ (own branches) | ✅ own company (not commercial terms) |
 | `CompanyUsersManage` — add/edit company users | ✅ | ✅ | ✅ (own branches) | ✅ own company |
 | `CompanyItemsReview` — approve/reject company users' listings and requests before SarwaMart (§5.7) | — | — | — | ✅ own company |
+| `CompanyDashboardView` — company dashboard, team performance and reports (§5.8) | — | — | — | ✅ own company |
 
 A Branch Manager may only pick one of their own SarwaMart branches as a company's nearest branch.
 
@@ -191,6 +192,36 @@ Draft ──submit──▶ Pending Company Review ──Company Admin approves�
 - A rejected item stays rejected, as for SarwaMart rejections.
 - Recorded on the item: reviewing Company Admin, review time, approved or not.
 
+### 5.8 Company Admin dashboard and reports
+
+The Company Admin monitors their company the way SarwaMart admins monitor the marketplace, limited to their own
+buyers and sellers.
+
+- **Scope:** the company's sellers' listings and its buyers' requests; bids and proposals on them or sent by the
+  company's users; deals where the company bought or sold; and the company users' own invoices (not the other
+  side's).
+- **Privacy:** people outside the company show as "Other trader", with no phone number, as company users see the
+  market (§5.4).
+- **Dashboard** (same tiles and drilldowns as SarwaMart's, as of now unless noted):
+  - **Needs action:** listings and requests waiting for the Company Admin's review (§5.7), overdue downpayments,
+    stuck negotiations, overdue invoices. Registrations don't apply to companies.
+  - **Invoices & payments:** what the company's buyers owe, what is owed to its sellers, disputes, aging; billed,
+    collected and paid out in the period.
+  - **Supply & demand:** live listings, open requests, no response, expiring in 24 hours.
+  - **Activity in the period:** new listings, requests, bids and proposals against the previous period.
+  - Filters: product type, product, sub-product, date range (default the last 90 days).
+- **Team & Reports:**
+  - **Team performance:** one row per buyer and seller with listings or requests created, live, waiting for
+    review and rejected; offers sent and received; deals, trade value and quantity; money owed and overdue; late
+    downpayments; last active. Sortable and searchable. Opening a person shows all their listings or requests,
+    offers, deals and invoices.
+  - **Trade & products:** sold by the company's sellers vs bought by its buyers over time; value, quantity and
+    average price by product; service charges billed.
+  - **Funnel:** listings and requests created in the period → submitted → approved by the company → approved by
+    SarwaMart → got offers → traded.
+  - **Invoice aging** and **downpayments at risk**, for the company's users.
+- A Company Admin can open their users' invoices and listings from these screens (read only).
+
 ## 6. Commercial terms: inheritance
 
 ```
@@ -212,7 +243,7 @@ Effective terms for a company buyer/seller =
 
 **Navigation**
 - Super Admin, Admin, Branch Manager: new sidebar item **Companies**.
-- Company Admin: sidebar **My Company**, **Company Branches**, **Company Users** (`/my/company`, `/my/company/branches`, `/my/company/users`, each opening their company's page on that tab) and **Company Reviews** (`/my/company/reviews`, with a badge counting items waiting) — the dashboard sends them to My Company on sign-in. Company Admins don't trade, so they get no trading menus.
+- Company Admin: sidebar **Dashboard** (their company's dashboard, §5.8; the page they land on), **Team & Reports** (`/my/company/reports`), **My Company**, **Company Branches**, **Company Users** (`/my/company`, `/my/company/branches`, `/my/company/users`, each opening their company's page on that tab) and **Company Reviews** (`/my/company/reviews`, with a badge counting items waiting). Company Admins don't trade, so they get no trading menus.
 
 **7.1 Companies list** (`/companies`)
 - Search by name, GST, phone or email; filter by status; paged.
@@ -243,6 +274,11 @@ Effective terms for a company buyer/seller =
 - Details in a side drawer (photos, all item details, any earlier decision) with **Approve** and **Reject** (reason).
 - SarwaMart's **Listings Approval** and **Requests Approval** queues tag company items "Company approved: {company}",
   naming the Company Admin and time.
+
+**7.7 Team & Reports** (`/my/company/reports`, Company Admin)
+- Filter bar (as the dashboard), headline tiles (sold, bought, active people, money owed), then tabs: **Team
+  performance**, **Trade & products**, **Listings & requests funnel**, **Invoice aging**, **Downpayments**.
+- Clicking a person opens their activity in a side drawer; invoices open the invoice.
 
 ## 8. API
 
@@ -276,6 +312,19 @@ Company Admin review (§5.7), under `/api/v1/company-reviews`, `kind` = `listing
 | PUT | `/company-reviews/{kind}/{id}/approve` | → Pending Approval (SarwaMart) |
 | PUT | `/company-reviews/{kind}/{id}/reject` | `{ reason }` → Rejected |
 
+Company Admin dashboard and reports (§5.8), under `/api/v1/company-dashboard`, always the caller's own company.
+Dashboard endpoints take the `/admin/dashboard` filters (`productTypeId`, `categoryId`, `subcategoryId`, `from`, `to`):
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/company-dashboard/overview` | Tiles, as `/admin/dashboard/overview` |
+| GET | `/company-dashboard/invoices` | Invoice position, as `/admin/dashboard/invoices` |
+| GET | `/company-dashboard/drilldown/{metric}` | Records behind a tile; outsiders anonymous |
+| GET | `/company-dashboard/performance` | Totals, trend, products, funnel, one row per person |
+| GET | `/company-dashboard/members/{userId}` | One buyer's or seller's activity |
+| GET | `/company-dashboard/reports/invoice-aging` | Company users' unpaid invoices by age |
+| GET | `/company-dashboard/reports/downpayment-risk` | Company deals waiting for a downpayment |
+
 SarwaMart's pending queues (`/admin/listings/pending`, `/admin/requests/pending`) return `companyApproval`
 (`companyName`, `approvedByName`, `approvedAt`) on company items.
 
@@ -293,6 +342,8 @@ SarwaMart's pending queues (`/admin/listings/pending`, `/admin/requests/pending`
 10. All new screen text is available in English, Telugu and Hindi.
 11. A company user's listing or request goes to their Company Admin first and reaches SarwaMart only after the Company Admin approves it; it is tradable only after SarwaMart also approves it.
 12. A Company Admin can't see or review another company's items, and a rejection needs a reason that the user sees.
+13. A Company Admin's dashboard and reports count only their company's users and match the underlying records; other traders are never named.
+14. A Company Admin can see each of their buyers' and sellers' performance and activity, but not another company's users.
 
 ## 10. Later (not in v1)
 
