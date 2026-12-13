@@ -1,0 +1,256 @@
+# Company Setup — Requirements & Design
+
+**Module:** Company Setup (companies, company branches, company users)
+**Apps:** Web portal (SarwaMart_UI), API (SarwaMart_API). Mobile: company users sign in and trade as today; no new mobile screens in v1.
+**Status:** v1 in build (2026-12-13)
+
+---
+
+## 1. Purpose
+
+Many SarwaMart customers are businesses with several locations and several people who buy or sell. Today every
+trader is set up one by one, each with their own payment terms and service charges. Company Setup lets SarwaMart:
+
+1. Record a customer **company** once: logo, short name, description, GST, contacts, head office, supporting
+   documents, and the commercial terms SarwaMart agreed with it (payment agreement + service charges).
+2. Record the company's own **branches** (its locations), each with a contact person, address and nearest
+   SarwaMart branch. A branch uses the company's commercial terms unless SarwaMart sets different terms for it.
+3. Let a **Company Admin** add the company's **users** (buyers and sellers, and other company admins). Each user
+   trades under their branch's commercial terms automatically.
+
+## 2. Decisions taken
+
+| # | Question | Decision |
+|---|---|---|
+| D1 | How do company users sign in? | **Phone + 6-digit PIN**, the same as every SarwaMart user, on web and mobile. The form collects PIN + Confirm PIN instead of username/password. No new login method. |
+| D2 | Where do company branches live? | A **new Company Branch** record under each company. SarwaMart's own branches (Branch Management) stay separate. Each company branch points to a **SarwaMart-operated** branch as its nearest branch. |
+| D3 | Who manages a company? | **SarwaMart admins** (Super Admin, Admin, and Branch Manager for companies linked to their branches) create the company and its first Company Admin. The **Company Admin** (new role) then manages the company's branches and users. |
+| D4 | Who sets commercial terms? | **SarwaMart admins only** (company level and branch overrides). Company Admins can see them but not change them. |
+| D5 | How do terms reach invoices? | Company users' payment agreement and service charges are **written onto the user** whenever the company, the branch or the user changes. The existing deal, downpayment and invoice logic is reused unchanged. |
+| D6 | What makes a company user tradeable? | Each buyer/seller gets **one product type and products from the company's list** (§5.6), and their branch's **state and district** as their operating region, so the existing product-type and region rules apply. |
+
+## 3. Reused from what is already built
+
+| Existing piece | Reused for |
+|---|---|
+| Payment Agreement Type (Downpayment 15% / 30%) on users, `DownpaymentService` | Company and branch payment terms; downpayment % for company buyers |
+| Service charge master (`/admin/service-charges`, Fixed ₹ or Percentage, per transaction or commission) and `UserServiceCharge` with optional custom value | Company and branch charge assignments; applied to company users' invoices by `DealChargeService` |
+| SarwaMart branches with the **SarwaMart Operating Branch** flag | "Nearest SarwaMart branch" pickers show operated branches only |
+| States, districts master | Company branch location |
+| Product types, categories, subcategories | What the company and its users trade in (§5.6) |
+| Phone + PIN login, PIN rules (6 digits, not all the same, not a sequence) | Company user sign-in |
+| Image upload (`IImageProcessor` + `IFileStorageService`) | Company logo |
+| File storage (`IFileStorageService`) | Supporting documents |
+| Roles from `/metadata/roles` + role permissions in the database | New Company Admin role and company permissions |
+| Trader rules (`TradeEligibility`, `ProductTypeScope`) | Company buyers/sellers follow the same rules |
+
+## 4. Roles and permissions
+
+New role: **CompanyAdmin** (`UserRole = 6`). New permissions:
+
+| Permission | Super Admin | Admin | Branch Manager | Company Admin |
+|---|---|---|---|---|
+| `CompaniesView` — see companies | All | All | Companies whose nearest SarwaMart branch is theirs | Own company |
+| `CompaniesManage` — create/edit company, documents, commercial terms, activate/deactivate | ✅ | ✅ | ✅ (own branches) | — |
+| `CompanyBranchesManage` — add/edit company branches | ✅ | ✅ | ✅ (own branches) | ✅ own company (not commercial terms) |
+| `CompanyUsersManage` — add/edit company users | ✅ | ✅ | ✅ (own branches) | ✅ own company |
+
+A Branch Manager may only pick one of their own SarwaMart branches as a company's nearest branch.
+
+## 5. Data model
+
+### 5.1 Company
+| Field | Rules |
+|---|---|
+| Logo | Optional. JPG/PNG/WebP, ≤ 2 MB. Stored as WebP. Can be replaced or removed. |
+| Short name | Required, 2–100 characters, unique (case-insensitive). |
+| Description | Optional, ≤ 1000 characters. |
+| GST number (GSTIN) | Optional. When given: 15 characters, valid GSTIN format, stored upper-case, unique. |
+| Products | Required. The product types, products (categories) and sub-products (subcategories) the company trades in, picked from the catalog; can span more than one product type. Every product needs at least one sub-product. See §5.6. |
+| Nearest SarwaMart branch | Required. Active and SarwaMart-operated. |
+| Head office authorised person | Required, ≤ 100 characters. |
+| Office contact number | Required, 8–15 digits (spaces, hyphens and a leading + allowed). |
+| Office email | Required, valid email, ≤ 254 characters. |
+| Head office address | Required free text, ≤ 500 characters. |
+| Supporting documents | **Optional**. PDF/JPG/PNG, ≤ 5 MB each, up to 10 per company. Each can be removed. |
+| Payment agreement | Required: Downpayment 15% or Downpayment 30%. |
+| Service charges | At least one active service charge from the master; each with an optional custom value (₹ for Fixed, % for Percentage). |
+| Active | Default active. A deactivated company's users can't sign in. |
+
+### 5.2 Company Branch
+| Field | Rules |
+|---|---|
+| Branch name | Required, ≤ 100 characters, unique within the company. |
+| Contact person | Required, ≤ 100 characters. |
+| Contact number | Required, 10-digit mobile. |
+| Contact email | Optional, valid email. |
+| State, District | Required; district must belong to the state. Becomes the operating region of the branch's users. |
+| Address | Required free text, ≤ 500 characters. |
+| Nearest SarwaMart branch | Required. Active and SarwaMart-operated. Defaults to the company's. |
+| Commercial terms | **Use company terms** (default) or **Custom terms for this branch** (SarwaMart admins only): its own payment agreement and service charges, same rules as the company. |
+| Active | Default active. Users can't be added to an inactive branch. |
+
+### 5.3 Company User (a SarwaMart user linked to a company)
+| Field | Rules |
+|---|---|
+| Name | Required, 3–100 characters. |
+| Phone | Required, 10 digits, unique across SarwaMart. Used to sign in. |
+| Email | Optional, valid, unique across SarwaMart. |
+| Company branch | Required; active branch of this company. |
+| Role | **Buyer**, **Seller** or **Company Admin**. Fixed after creation (create a new user to change it). |
+| PIN / Confirm PIN | Required on create: 6 digits, the same in both, not all one digit, not a sequence. Optional on edit (reset). |
+| Status | Active on creation. Can be deactivated and reactivated. Deactivation signs the user out everywhere. |
+| Product type, products | Buyers and sellers only, required: one of the company's product types, and products and sub-products from the company's list (§5.6). Company Admins get none. The product type can't change once the user has listings or requests. |
+
+On save the user also gets: account type Business, SarwaMart branch access = the branch's nearest SarwaMart
+branch, and (buyers/sellers) the branch's state and district as operating region,
+and the effective commercial terms (§6).
+
+**One mobile number = one SarwaMart user.** Company users are ordinary rows in the Users table, so they sign in
+the same way as everyone else (mobile + PIN, web and app) and get permissions from their role. Every entry point
+(OTP sign-up, PIN sign-in, PIN setup, admin-created system/trader users, company users) stores the number in one
+10-digit form: "+91 98765-43210", "919876543210" and "09876543210" are all "9876543210". Lookups also match older
+rows saved with a +91/91/0 prefix, so those users still sign in and their number can't be registered again.
+A number already used anywhere in SarwaMart (individual trader, staff or another company) is refused.
+Token refresh is refused for a deactivated user or a user of a deactivated company.
+
+### 5.4 What company buyers and sellers can see of other users
+Company users see user information **only within their own company and their own role**:
+
+| Viewer | Sees | Never sees |
+|---|---|---|
+| Company seller | All sellers of the same company: name, phone, email, company branch, status, and their listings, proposals, deals and invoices (read-only) | The company's buyers and Company Admins, other companies' users, individual traders |
+| Company buyer | All buyers of the same company: same details, with their requests, bids, deals and invoices (read-only) | The company's sellers and Company Admins, other companies' users, individual traders |
+
+- Web: **Company Sellers** / **Company Buyers** in the sidebar (`/my/team`); click a colleague to open their activity in a side panel.
+- API: `GET /companies/team?search=` and `GET /companies/team/{userId}`. The caller's company and role are read from the
+  database. Anyone outside the scope returns the same "not found" as a missing user, so existence isn't revealed.
+  Individual traders, Company Admins and deactivated users get no team view. Each activity list shows the 50 most recent.
+- Trade counterparties are unchanged: on their own (and their colleagues') bids, proposals and deals a trader still sees
+  the other side's name, as trading requires. Traders have no other way to look up users.
+
+### 5.5 No trading inside a company
+Members of the same company never trade with each other:
+
+| Action | Same company | Other companies / individual traders |
+|---|---|---|
+| Buyer bids on or buys (Buy Now) a listing | Blocked: "This listing is from a seller in your own company…" | Allowed |
+| Seller sends a proposal on a request | Blocked: "This request is from a buyer in your own company…" | Allowed |
+| SarwaMart admin bids / proposes on a trader's behalf | Blocked: "…belong to the same company. Members of a company can't trade with each other." | Allowed |
+
+- Enforced in the API's shared trade-eligibility check, so every bid, direct-buy and proposal path (trader or admin on
+  behalf) applies it, and the listing/request detail page shows the same message in place of the bid/proposal form.
+- In the marketplace, the buyer's own company's listings stay visible but are greyed with a **Your company** badge, and
+  "Only listings I can trade on" hides them.
+- Individual traders are unaffected; product type and region rules still apply on top.
+
+### 5.6 What a company trades in
+
+A SarwaMart admin decides which products the company may trade in. Out of all the products on SarwaMart, a company
+might be set up for, say, five; its users then work only within those five.
+
+- **Company:** a SarwaMart admin picks product types → products → sub-products when creating or editing the
+  company. Company Admins can see the list but not change it.
+- **Company users:** whoever adds a buyer or seller (SarwaMart admin or Company Admin) picks one product type and
+  products and sub-products **from the company's list only**. The generic admin user editor applies the same limit
+  to company users.
+- **Trading:** a company buyer or seller creates listings or requests, bids, buys and sends proposals only in the
+  products assigned to them. This includes admins acting on their behalf. For a request that covers a whole
+  product (no sub-product), having the product is enough.
+- **Marketplace:** listings outside a company buyer's products stay visible but are greyed with a **Not your
+  product** badge.
+- **Narrowing the list:** removing a product or sub-product from the company removes it from every company user
+  who has it. A user left with a product but none of its sub-products loses that product too. Existing listings
+  and requests are not touched.
+- **Upgrade:** companies created before this change keep everything under their old product type, and their
+  buyers and sellers without products get the company's full list.
+- Individual traders are unaffected.
+
+## 6. Commercial terms: inheritance
+
+```
+Effective terms for a company buyer/seller =
+    their branch uses company terms ? company terms : branch's custom terms
+```
+
+- Terms are applied to the user (payment agreement + service charge assignments) when: the company is saved,
+  the branch is saved, a user is created, or a user moves branch. Editing a company user's charges from the
+  trader user screen is overwritten at the next save of the company or branch, so make changes at company or
+  branch level.
+- Each user gets only the charges for their side, from the charge's "Applies to": a buyer gets the
+  buyer-only and both-sides charges, a seller the seller-only and both-sides charges. So one company can carry
+  a buyer platform fee and a seller commission, and each lands on the right invoices.
+- Company Admins don't trade, so no terms are applied to them.
+- Deals already made keep the charges they were invoiced with; new terms apply to new deals only.
+
+## 7. Screens (web portal)
+
+**Navigation**
+- Super Admin, Admin, Branch Manager: new sidebar item **Companies**.
+- Company Admin: sidebar **My Company**, **Company Branches**, **Company Users** (`/my/company`, `/my/company/branches`, `/my/company/users`, each opening their company's page on that tab) — the dashboard sends them to My Company on sign-in. Company Admins don't trade, so they get no trading menus.
+
+**7.1 Companies list** (`/companies`)
+- Search by name, GST, phone or email; filter by status; paged.
+- Columns: logo + short name, GST, nearest SarwaMart branch, branches count, users count, payment agreement, status.
+- **Add Company** button (SarwaMart admins).
+
+**7.2 Add / Edit Company** (`/companies/new`, `/companies/:id/edit`) — one page, three sections
+1. **Company profile** — logo upload with preview, short name, description, GST, nearest SarwaMart branch; then the products the company trades in (product type → product → sub-product tree).
+2. **Head office** — authorised person, office contact number, office email, head office address.
+3. **Commercial terms** — payment agreement; service charges (tick, optional custom value).
+4. **Supporting documents (optional)** — add files, see name/size, remove.
+
+**7.3 Company page** (`/companies/:id`) — header (logo, name, status, GST) and three tabs
+- **Overview** — profile, head office, commercial terms, documents (open/download, add, remove).
+- **Branches** — list (name, contact, phone, district, nearest SarwaMart branch, terms = Company/Custom, status) and **Add Branch**.
+- **Users** — list (name, phone, email, branch, role, status) and **Add User**.
+
+**7.4 Add / Edit Company Branch** (`/companies/:id/branches/new`, `.../:branchId/edit`)
+- Contact person, number, email; state, district, address; nearest SarwaMart branch.
+- Commercial terms: "Use company terms" or "Custom terms" (SarwaMart admins only) with payment agreement + charges.
+
+**7.5 Add / Edit Company User** (`/companies/:id/users/new`, `.../:userId/edit`)
+- Name, phone, email, company branch, role (Buyer / Seller / Company Admin), PIN + Confirm PIN (on edit: optional "Reset PIN").
+
+## 8. API
+
+All under `/api/v1/companies`, authorised by the permissions in §4 and scoped by role.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/companies?search=&status=&page=&pageSize=` | List |
+| GET | `/companies/mine` | Company Admin / company user: own company id |
+| GET | `/companies/{id}` | Detail incl. charges, documents, counts |
+| POST | `/companies` | Create (logo and documents as base64, optional) |
+| PUT | `/companies/{id}` | Update (logo: replace or `removeLogo`) |
+| PUT | `/companies/{id}/status` | `{ isActive }` |
+| POST | `/companies/{id}/documents` | Add documents (base64) |
+| DELETE | `/companies/{id}/documents/{documentId}` | Remove a document |
+| GET | `/companies/{id}/branches` | List branches |
+| POST | `/companies/{id}/branches` | Create branch |
+| PUT | `/companies/{id}/branches/{branchId}` | Update branch |
+| PUT | `/companies/{id}/branches/{branchId}/status` | `{ isActive }` |
+| GET | `/companies/{id}/users` | List users |
+| POST | `/companies/{id}/users` | Create user |
+| PUT | `/companies/{id}/users/{userId}` | Update user (optional `newPin`) |
+| PUT | `/companies/{id}/users/{userId}/status` | `{ isActive }` |
+
+## 9. Acceptance criteria
+
+1. A SarwaMart admin can create a company with only the required fields; logo and documents are optional.
+2. GST, when entered, is validated and unique; a duplicate short name or GST is refused with a clear message.
+3. Only SarwaMart-operated, active branches appear as "Nearest SarwaMart branch".
+4. A company can have many branches; each defaults to company terms; a SarwaMart admin can switch a branch to custom terms.
+5. A Company Admin signs in with phone + PIN, lands on My Company, and can add branches and users but can't edit company details or any commercial terms.
+6. A company buyer's downpayment % and every company user's invoice service charges follow their branch's effective terms.
+7. Changing the company's terms updates all users on branches that use company terms; branches with custom terms are unaffected.
+8. A Branch Manager only sees and manages companies linked to their own SarwaMart branches.
+9. Deactivating a company or user stops them signing in.
+10. All new screen text is available in English, Telugu and Hindi.
+
+## 10. Later (not in v1)
+
+- Company users self-service on mobile (My Company screen).
+- Company-level reports (deals, invoices, outstanding downpayments per company/branch).
+- Approval step for users added by a Company Admin.
+- Moving existing individual traders into a company.
