@@ -27,7 +27,7 @@ trader is set up one by one, each with their own payment terms and service charg
 | D3 | Who manages a company? | **SarwaMart admins** (Super Admin, Admin, and Branch Manager for companies linked to their branches) create the company and its first Company Admin. The **Company Admin** (new role) then manages the company's branches and users. |
 | D4 | Who sets commercial terms? | **SarwaMart admins only** (company level and branch overrides). Company Admins can see them but not change them. |
 | D5 | How do terms reach invoices? | Company users' payment agreement and service charges are **written onto the user** whenever the company, the branch or the user changes. The existing deal, downpayment and invoice logic is reused unchanged. |
-| D6 | What makes a company user tradeable? | Each buyer/seller gets **one product type and products from the company's list** (§5.6), and their branch's **state and district** as their operating region, so the existing product-type and region rules apply. |
+| D6 | What makes a company user tradeable? | Each buyer/seller gets **one product type and products from the company's list** (§5.6), and **operating locations, coastal sea ports and inland aqua farms from the company's** (§5.9), set by the Company Admin and defaulting to their branch's state and district, so the existing product-type and region rules apply. |
 
 ## 3. Reused from what is already built
 
@@ -70,6 +70,7 @@ A Branch Manager may only pick one of their own SarwaMart branches as a company'
 | GST number (GSTIN) | Optional. When given: 15 characters, valid GSTIN format, stored upper-case, unique. |
 | Products | Required. The product types, products (categories) and sub-products (subcategories) the company trades in, picked from the catalog; can span more than one product type. Every product needs at least one sub-product. See §5.6. |
 | Nearest SarwaMart branch | Required. Active and SarwaMart-operated. |
+| Operating locations & supply mapping | Required: operating states and districts, coastal sea ports (if it trades Sea Food) and inland aqua farms (if Aqua Food). See §5.9. |
 | Head office authorised person | Required, ≤ 100 characters. |
 | Office contact number | Required, 8–15 digits (spaces, hyphens and a leading + allowed). |
 | Office email | Required, valid email, ≤ 254 characters. |
@@ -86,7 +87,7 @@ A Branch Manager may only pick one of their own SarwaMart branches as a company'
 | Contact person | Required, ≤ 100 characters. |
 | Contact number | Required, 10-digit mobile. |
 | Contact email | Optional, valid email. |
-| State, District | Required; district must belong to the state. Becomes the operating region of the branch's users. |
+| State, District | Required; district must belong to the state. The default operating location of the branch's buyers and sellers (§5.3). |
 | Address | Required free text, ≤ 500 characters. |
 | Nearest SarwaMart branch | Required. Active and SarwaMart-operated. Defaults to the company's. |
 | Commercial terms | **Use company terms** (default) or **Custom terms for this branch** (SarwaMart admins only): its own payment agreement and service charges, same rules as the company. |
@@ -102,11 +103,13 @@ A Branch Manager may only pick one of their own SarwaMart branches as a company'
 | Role | **Buyer**, **Seller** or **Company Admin**. Fixed after creation (create a new user to change it). |
 | PIN / Confirm PIN | Required on create: 6 digits, the same in both, not all one digit, not a sequence. Optional on edit (reset). |
 | Status | Active on creation. Can be deactivated and reactivated. Deactivation signs the user out everywhere. |
+| Operating locations, ports, farms | Buyers and sellers only, from the company's (§5.9): one or more states and at least one district; ports for Sea Food or farms for Aqua Food (by the user's product type). Sellers must map at least one port or farm; buyers may skip it. Pre-filled with the branch's state and district. Company Admins get none. |
 | Product type, products | Buyers and sellers only, required: one of the company's product types, and products and sub-products from the company's list (§5.6). Company Admins get none. The product type can't change once the user has listings or requests. |
 
 On save the user also gets: account type Business, SarwaMart branch access = the branch's nearest SarwaMart
-branch, and (buyers/sellers) the branch's state and district as operating region,
-and the effective commercial terms (§6).
+branch, and (buyers/sellers) the effective commercial terms (§6). If no operating locations are sent, the user gets
+the branch's state and district. When a branch moves to another state or district, its users whose only location is
+the branch's old one move with it; users given other locations keep them.
 
 **One mobile number = one SarwaMart user.** Company users are ordinary rows in the Users table, so they sign in
 the same way as everyone else (mobile + PIN, web and app) and get permissions from their role. Every entry point
@@ -231,6 +234,30 @@ buyers and sellers.
 - Both are **read only**. Approving and settling invoices, recording or verifying downpayments, rejecting a payment
   report and expiring a deal stay with SarwaMart.
 
+### 5.9 Operating locations and supply mapping
+
+Companies and their buyers and sellers get the same **Step 2** as traders created by SarwaMart admins: where they
+operate, and the coastal sea ports or inland aqua farms they trade from. The company's set is the outer limit for its
+users, the way its product list is (§5.6).
+
+- **Company** (SarwaMart admins, on Add / Edit Company):
+  - Operating states (at least one) and operating districts (at least one, in those states). A state with none of its
+    districts picked covers the whole state.
+  - **Coastal sea ports** when the company trades in Sea Food, **inland aqua farms** when it trades in Aqua Food (both
+    when it trades in both). At least one of each that applies; none for a product type it doesn't trade in. Each must
+    lie inside the company's operating locations. Only ports and farms in the picked districts are offered; a new
+    one can be added to the master list from the form.
+  - Narrowing the company removes, from its users, the districts, states, ports and farms it no longer has. A user left
+    with no location gets the company's, never none (none would mean "trades anywhere").
+  - Existing companies start with their branches' states and districts (migration); ports and farms are mapped on
+    their next edit. Their sellers can't be added until then.
+- **Company buyer or seller** (Company Admin or SarwaMart admin):
+  - Operating states and districts only from the company's (at least one district). A whole state only if the company
+    covers it whole.
+  - Ports (Sea Food user) or farms (Aqua Food user), only the company's, and only inside the user's own locations.
+    Sellers must map at least one; buyers may skip it. Changing the user's product type clears the other kind.
+  - Their locations decide who they trade with and where their requests source from, as for individual traders.
+
 ## 6. Commercial terms: inheritance
 
 ```
@@ -260,7 +287,7 @@ Effective terms for a company buyer/seller =
 - **Add Company** button (SarwaMart admins).
 
 **7.2 Add / Edit Company** (`/companies/new`, `/companies/:id/edit`) — one page, three sections
-1. **Company profile** — logo upload with preview, short name, description, GST, nearest SarwaMart branch; then the products the company trades in (product type → product → sub-product tree).
+1. **Company profile** — logo upload with preview, short name, description, GST, nearest SarwaMart branch; then the products the company trades in (product type → product → sub-product tree); then **Operating Locations & Supply Mapping** (states and districts multi-selects; ports and/or farms by the chosen products, with "Add a new port/farm"). The company page shows the same.
 2. **Head office** — authorised person, office contact number, office email, head office address.
 3. **Commercial terms** — payment agreement; service charges (tick, optional custom value).
 4. **Supporting documents (optional)** — add files, see name/size, remove.
@@ -276,6 +303,9 @@ Effective terms for a company buyer/seller =
 
 **7.5 Add / Edit Company User** (`/companies/:id/users/new`, `.../:userId/edit`)
 - Name, phone, email, company branch, role (Buyer / Seller / Company Admin), PIN + Confirm PIN (on edit: optional "Reset PIN").
+- Buyers and sellers: products, and **Operating Locations & Supply Mapping** from the company's (states, districts,
+  then ports or farms by the user's product type), pre-filled with the branch's location; until changed by hand it
+  follows the branch picked. The users list shows each user's locations and ports or farms.
 
 **7.6 Company Reviews** (`/my/company/reviews`, Company Admin)
 - Tabs **Seller Listings** / **Buyer Requests** with waiting counts; filter **Waiting for review** / **Reviewed** / **All**.
@@ -304,8 +334,8 @@ All under `/api/v1/companies`, authorised by the permissions in §4 and scoped b
 | GET | `/companies?search=&status=&page=&pageSize=` | List |
 | GET | `/companies/mine` | Company Admin / company user: own company id |
 | GET | `/companies/{id}` | Detail incl. charges, documents, counts |
-| POST | `/companies` | Create (logo and documents as base64, optional) |
-| PUT | `/companies/{id}` | Update (logo: replace or `removeLogo`) |
+| POST | `/companies` | Create (logo and documents as base64, optional; `operatingStateIds`, `operatingDistrictIds`, `coastalPortIds`, `inlandAquaFarmIds` required per §5.9) |
+| PUT | `/companies/{id}` | Update (logo: replace or `removeLogo`; the four supply lists, omitted → unchanged). `GET /companies/{id}` returns them as `supply` |
 | PUT | `/companies/{id}/status` | `{ isActive }` |
 | POST | `/companies/{id}/documents` | Add documents (base64) |
 | DELETE | `/companies/{id}/documents/{documentId}` | Remove a document |
@@ -314,8 +344,8 @@ All under `/api/v1/companies`, authorised by the permissions in §4 and scoped b
 | PUT | `/companies/{id}/branches/{branchId}` | Update branch |
 | PUT | `/companies/{id}/branches/{branchId}/status` | `{ isActive }` |
 | GET | `/companies/{id}/users` | List users |
-| POST | `/companies/{id}/users` | Create user |
-| PUT | `/companies/{id}/users/{userId}` | Update user (optional `newPin`) |
+| POST | `/companies/{id}/users` | Create user (`operatingStateIds`, `operatingDistrictIds` — omitted → the branch's; `coastalPortIds`, `inlandAquaFarmIds`) |
+| PUT | `/companies/{id}/users/{userId}` | Update user (optional `newPin`; the four supply lists omitted → unchanged) |
 | PUT | `/companies/{id}/users/{userId}/status` | `{ isActive }` |
 
 Company Admin review (§5.7), under `/api/v1/company-reviews`, `kind` = `listings` or `requests`:
