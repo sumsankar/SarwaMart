@@ -54,7 +54,7 @@ New role: **CompanyAdmin** (`UserRole = 6`). New permissions:
 | `CompaniesManage` — create/edit company, documents, commercial terms, activate/deactivate | ✅ | ✅ | ✅ (own branches) | — |
 | `CompanyBranchesManage` — add/edit company branches | ✅ | ✅ | ✅ (own branches) | ✅ own company (not commercial terms) |
 | `CompanyUsersManage` — add/edit company users | ✅ | ✅ | ✅ (own branches) | ✅ own company |
-| `CompanyItemsReview` — approve/reject company users' listings and requests before SarwaMart (§5.7) | — | — | — | ✅ own company |
+| `CompanyItemsReview` — approve/reject/edit company users' listings and requests before SarwaMart decides (§5.7) | — | — | — | ✅ own company |
 | `CompanyDashboardView` — company dashboard, team performance and reports (§5.8) | — | — | — | ✅ own company |
 
 A Branch Manager may only pick one of their own SarwaMart branches as a company's nearest branch.
@@ -173,13 +173,14 @@ might be set up for, say, five; its users then work only within those five.
 
 ### 5.7 Company Admin reviews listings and requests first
 
-A company user's listing or request is checked by their Company Admin before SarwaMart sees it, and goes live only
-after both approve.
+A company user's listing or request goes to their Company Admin first, then to SarwaMart. SarwaMart has the final
+say and can approve or reject at any time, including before the Company Admin has reviewed it.
 
 ```
 Draft ──submit──▶ Pending Company Review ──Company Admin approves──▶ Pending Approval ──SarwaMart approves──▶ Live
-                          │                                                │
-                          └──Company Admin rejects (reason)──▶ Rejected    └──SarwaMart rejects──▶ Rejected
+                          │      │                                         │
+                          │      └──Company Admin rejects (reason)──▶ Rejected   └──SarwaMart rejects──▶ Rejected
+                          └──SarwaMart approves / rejects directly──▶ Live / Rejected
 ```
 
 - **Who:** company buyers' requests and company sellers' listings, when the company has at least one active Company
@@ -188,10 +189,18 @@ Draft ──submit──▶ Pending Company Review ──Company Admin approves�
 - **Company Admin:** sees only their own company's items. Approving sends the item to SarwaMart's queue; rejecting
   needs a reason (up to 500 characters). The user is notified either way, and the Company Admin is notified of each
   submission with a link to the item.
-- **SarwaMart:** can't approve or reject an item still waiting for the company. Its queue shows which Company Admin
-  approved each company item, and when.
-- **Edits:** editing an item that is waiting (for the company or SarwaMart) puts it back to Draft; submitting it
-  again starts with the Company Admin.
+- **Company Admin edits:** the Company Admin can edit a company user's listing or request, including its images, while
+  it is Pending Company Review or Pending Approval. It uses the same form as the user, limited to the user's products,
+  ports/farms and operating locations. The SarwaMart branch can't be changed. The item keeps its status and its place
+  in the queue, and the user is notified that it changed. Once SarwaMart decides (Live, Rejected), only SarwaMart can
+  change it.
+- **SarwaMart:** its approval queues also list items still waiting for the company, marked "Waiting for company
+  review". SarwaMart can approve or reject them directly. The company's active Company Admins are then notified that
+  the item no longer needs them, and it leaves their waiting list. For other items the queue shows which Company
+  Admin approved each one, and when.
+- **Edits by the user:** editing an item that is waiting (for the company or SarwaMart) puts it back to Draft;
+  submitting it again starts with the Company Admin. A SarwaMart admin's edit of an item waiting for the company
+  keeps it there.
 - A rejected item stays rejected, as for SarwaMart rejections.
 - Recorded on the item: reviewing Company Admin, review time, approved or not.
 
@@ -352,10 +361,17 @@ Company Admin review (§5.7), under `/api/v1/company-reviews`, `kind` = `listing
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/company-reviews/{kind}?status=pending\|reviewed\|all&page=&pageSize=` | Own company's items |
+| GET | `/company-reviews/{kind}?status=pending\|reviewed\|all&page=&pageSize=` | Own company's items (`all` = every submitted item, including ones SarwaMart decided first) |
 | GET | `/company-reviews/counts` | `{ listings, requests }` waiting |
 | PUT | `/company-reviews/{kind}/{id}/approve` | → Pending Approval (SarwaMart) |
 | PUT | `/company-reviews/{kind}/{id}/reject` | `{ reason }` → Rejected |
+| GET | `/company-reviews/owners/{userId}` | A company user's products, operating locations, ports and farms, for the edit form |
+| PUT | `/company-reviews/listings/{id}` | Edit a listing (same body as the admin on-behalf edit); status unchanged |
+| PUT | `/company-reviews/requests/{id}` | Edit a request (same body as the admin on-behalf edit; `branchId` ignored); status unchanged |
+| POST / DELETE | `/company-reviews/{kind}/{id}/images[/{imageId}]` | Add / remove images |
+
+SarwaMart's `/admin/listings/pending` and `/admin/requests/pending` include Pending Company Review items
+(`companyApproval.waitingForCompany = true`), and `/admin/{listings|requests}/{id}/approve` and `/reject` accept them.
 
 Company Admin dashboard and reports (§5.8), under `/api/v1/company-dashboard`, always the caller's own company.
 Dashboard endpoints take the `/admin/dashboard` filters (`productTypeId`, `categoryId`, `subcategoryId`, `from`, `to`):
