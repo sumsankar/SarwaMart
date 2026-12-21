@@ -75,7 +75,7 @@ const SixDigitPinInput: React.FC<{
   value: string;
   onChange: (val: string) => void;
 }> = ({ value, onChange }) => {
-  const inputRefs = useRef<Array<TextInput | null>>([]);
+  const inputRefs = useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
   const digits = value.split('').concat(Array(6).fill('')).slice(0, 6);
 
   const handleChangeText = (text: string, index: number) => {
@@ -360,8 +360,8 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [selectedSubcategoryName, setSelectedSubcategoryName] = useState<string | null>(null);
 
-  const listingsScrollRef = useRef<ScrollView>(null);
-  const requestsScrollRef = useRef<ScrollView>(null);
+  const listingsScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const requestsScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [listingsOffset, setListingsOffset] = useState(0);
   const [requestsOffset, setRequestsOffset] = useState(0);
 

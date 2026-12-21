@@ -51,7 +51,7 @@ interface NormalizedMessage {
 export const NegotiationScreen: React.FC = () => {
   const nav = useNavigation<any>();
   const route = useRoute<any>();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { role, selectedItem, selectedRequest, token, apiBaseUrl, showToast, user } = useAppStore();
 
   const sourceType: 1 | 2 =

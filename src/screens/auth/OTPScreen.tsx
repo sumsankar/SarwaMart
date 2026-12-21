@@ -71,7 +71,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
   const [otp, setOtp] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const inputs = useRef<(TextInput | null)[]>([]);
+  const inputs = useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
 
   const handleChange = (val: string, idx: number) => {
     const v = val.replace(/\D/g, '').slice(0, 1);

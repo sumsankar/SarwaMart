@@ -558,7 +558,7 @@ export const ItemsForBidListScreen: React.FC = () => {
               <View style={{ paddingVertical: 16, alignItems: 'center' }}>
                 <ActivityIndicator size="small" color={T.navy} />
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.empty}>
