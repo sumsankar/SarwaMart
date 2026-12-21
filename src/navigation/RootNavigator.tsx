@@ -2,9 +2,7 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { T } from '../constants/tokens';
-import { useAppStore } from '../store/appStore';
 import { Icon } from '../components/ui/Icon';
 
 // Auth & onboarding
@@ -41,6 +39,8 @@ import { MyRequestsScreen } from '../screens/buyer/MyRequestsScreen';
 import { CreateRequestScreen } from '../screens/buyer/CreateRequestScreen';
 import { ItemsForBidListScreen } from '../screens/buyer/ItemsForBidListScreen';
 import { MyRequestDetailScreen } from '../screens/buyer/MyRequestDetailScreen';
+import { DownpaymentDetailScreen } from '../screens/buyer/DownpaymentDetailScreen';
+import { useAppStore } from '../store/appStore';
 
 // Shared
 import { InvoiceListScreen } from '../screens/shared/InvoiceListScreen';
@@ -65,22 +65,55 @@ export type RootStackParams = {
   Products: { token?: string; phone?: string } | undefined;
   RegistrationPreview: { token?: string; phone?: string } | undefined;
   UnderReview: undefined;
-  SellerTabs: undefined;
-  BuyerTabs: undefined;
-  MyItems: undefined;
-  CreateItem: undefined;
-  ItemDetailSeller: undefined;
-  Negotiation: undefined;
+  SellerTabs: { screen?: string } | undefined;
+  BuyerTabs: { screen?: string } | undefined;
+  MyItems: { initialTab?: string } | undefined;
+  CreateItem:
+    | {
+        mode?: 'create' | 'edit' | 'duplicate';
+        listingId?: string;
+        initialListing?: any;
+      }
+    | undefined;
+  ItemDetailSeller: { listingId?: string; item?: any } | undefined;
+  Negotiation:
+    | {
+        sourceType?: 1 | 2;
+        sourceId?: string;
+        threadId?: string;
+        counterpartyName?: string;
+        itemTitle?: string;
+        unit?: string;
+        initialPrice?: number;
+        initialQuantity?: number;
+      }
+    | undefined;
   BuyerRequestsList: undefined;
-  BuyerRequestDetail: undefined;
-  ItemDetailBuyer: { openBidModal?: boolean } | undefined;
+  BuyerRequestDetail: { requestId?: string; request?: any; openProposalSheet?: boolean } | undefined;
+  MyProposals: { initialTab?: string } | undefined;
+  ItemDetailBuyer:
+    | {
+        listingId?: string;
+        item?: any;
+        openBidModal?: boolean;
+        openBuyNowModal?: boolean;
+        readOnly?: boolean;
+      }
+    | undefined;
   PlaceBid: undefined;
-  MyBids: undefined;
-  MyRequests: undefined;
-  CreateRequest: undefined;
-  ItemsForBidList: undefined;
-  MyRequestDetail: undefined;
-  InvoiceList: undefined;
+  MyBids: { initialTab?: string } | undefined;
+  MyRequests: { initialTab?: string } | undefined;
+  CreateRequest:
+    | {
+        mode?: 'create' | 'edit' | 'duplicate';
+        requestId?: string;
+        initialRequest?: any;
+      }
+    | undefined;
+  ItemsForBidList: { readOnly?: boolean; initialCategoryId?: string } | undefined;
+  MyRequestDetail: { requestId?: string; request?: any } | undefined;
+  DownpaymentDetail: { dealId?: string; deal?: any } | undefined;
+  InvoiceList: { initialTab?: string; initialSegment?: 'Downpayments' | 'Invoices' } | undefined;
   InvoiceDetail: { invoiceId?: string; invoice?: any } | undefined;
   Notifications: undefined;
   Profile: undefined;
@@ -99,39 +132,68 @@ const SellerTabNavigator = () => (
       tabBarActiveTintColor: T.navy,
       tabBarInactiveTintColor: T.text3,
       tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
-      tabBarIcon: ({ color, size }) => {
-        const icons: Record<string, string> = { Home: 'home', 'My Items': 'package', 'My Proposals': 'send', 'My Invoices': 'invoice' };
-        return <Icon name={icons[route.name] || 'home'} size={22} color={color} />;
+      tabBarIcon: ({ color }) => {
+        const icons: Record<string, string> = {
+          Home: 'home',
+          'My Listings': 'package',
+          Requests: 'search',
+          Proposals: 'send',
+          Invoices: 'invoice',
+        };
+        return <Icon name={icons[route.name] || 'home'} size={21} color={color} />;
       },
     })}
   >
     <SellerTab.Screen name="Home" component={SellerHomeScreen} />
-    <SellerTab.Screen name="My Items" component={MyItemsScreen} />
-    <SellerTab.Screen name="My Proposals" component={MyProposalsScreen} />
-    <SellerTab.Screen name="My Invoices" component={InvoiceListScreen} />
+    <SellerTab.Screen name="My Listings" component={MyItemsScreen} />
+    <SellerTab.Screen name="Requests" component={BuyerRequestsListScreen} />
+    <SellerTab.Screen name="Proposals" component={MyProposalsScreen} />
+    <SellerTab.Screen name="Invoices" component={InvoiceListScreen} />
   </SellerTab.Navigator>
 );
 
-const BuyerTabNavigator = () => (
-  <BuyerTab.Navigator
-    screenOptions={({ route }) => ({
-      headerShown: false,
-      tabBarStyle: { height: 64, borderTopColor: T.hairline, backgroundColor: T.card },
-      tabBarActiveTintColor: T.navy,
-      tabBarInactiveTintColor: T.text3,
-      tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
-      tabBarIcon: ({ color }) => {
-        const icons: Record<string, string> = { Home: 'home', 'My Bids': 'gavel', 'My Requests': 'edit', 'My Invoices': 'invoice' };
-        return <Icon name={icons[route.name] || 'home'} size={22} color={color} />;
-      },
-    })}
-  >
-    <BuyerTab.Screen name="Home" component={BuyerHomeScreen} />
-    <BuyerTab.Screen name="My Bids" component={MyBidsScreen} />
-    <BuyerTab.Screen name="My Requests" component={MyRequestsScreen} />
-    <BuyerTab.Screen name="My Invoices" component={InvoiceListScreen} />
-  </BuyerTab.Navigator>
-);
+const BuyerTabNavigator = () => {
+  const dueDownpaymentsCount = useAppStore(s => s.dueDownpaymentsCount);
+  return (
+    <BuyerTab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarStyle: { height: 64, borderTopColor: T.hairline, backgroundColor: T.card },
+        tabBarActiveTintColor: T.navy,
+        tabBarInactiveTintColor: T.text3,
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
+        tabBarIcon: ({ color }) => {
+          const icons: Record<string, string> = {
+            Home: 'home',
+            Market: 'package',
+            'My Bids': 'gavel',
+            'My Requests': 'edit',
+            Payments: 'invoice',
+          };
+          return <Icon name={icons[route.name] || 'home'} size={21} color={color} />;
+        },
+      })}
+    >
+      <BuyerTab.Screen name="Home" component={BuyerHomeScreen} />
+      <BuyerTab.Screen name="Market" component={ItemsForBidListScreen} />
+      <BuyerTab.Screen name="My Bids" component={MyBidsScreen} />
+      <BuyerTab.Screen name="My Requests" component={MyRequestsScreen} />
+      <BuyerTab.Screen
+        name="Payments"
+        component={InvoiceListScreen}
+        options={{
+          tabBarBadge: dueDownpaymentsCount > 0 ? dueDownpaymentsCount : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: T.danger,
+            color: '#fff',
+            fontSize: 10,
+            fontWeight: '800',
+          },
+        }}
+      />
+    </BuyerTab.Navigator>
+  );
+};
 
 export const RootNavigator = () => (
   <NavigationContainer>
@@ -159,6 +221,7 @@ export const RootNavigator = () => (
       <Stack.Screen name="Negotiation" component={NegotiationScreen} />
       <Stack.Screen name="BuyerRequestsList" component={BuyerRequestsListScreen} />
       <Stack.Screen name="BuyerRequestDetail" component={BuyerRequestDetailScreen} />
+      <Stack.Screen name="MyProposals" component={MyProposalsScreen} />
       <Stack.Screen name="ItemDetailBuyer" component={ItemDetailBuyerScreen} />
       <Stack.Screen name="PlaceBid" component={PlaceBidScreen} />
       <Stack.Screen name="MyBids" component={MyBidsScreen} />
@@ -166,6 +229,7 @@ export const RootNavigator = () => (
       <Stack.Screen name="CreateRequest" component={CreateRequestScreen} />
       <Stack.Screen name="ItemsForBidList" component={ItemsForBidListScreen} />
       <Stack.Screen name="MyRequestDetail" component={MyRequestDetailScreen} />
+      <Stack.Screen name="DownpaymentDetail" component={DownpaymentDetailScreen} />
       <Stack.Screen name="InvoiceList" component={InvoiceListScreen} />
       <Stack.Screen name="InvoiceDetail" component={InvoiceDetailScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />

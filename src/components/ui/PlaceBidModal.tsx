@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -10,80 +10,23 @@ import {
   KeyboardAvoidingView,
   Platform,
   Image,
+  Alert,
 } from 'react-native';
 import { Icon } from './Icon';
 import { Button } from './Button';
-import { Toast } from './Toast';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
-import { placeBid } from '../../services/negotiationService';
-import { addMyBid } from '../../constants/mockData';
+import { placeBuyerBid, updateBuyerBid, isBuyerAqua } from '../../services/buyerService';
 
-const formatUom = (uomStr?: string): string => {
-  if (!uomStr) return 'kg';
-  let s = String(uomStr).trim();
-  s = s.replace(/kilograms?\s*\((?:kg|kgs)\)/gi, 'kg');
-  s = s.replace(/kilograms?/gi, 'kg');
-  s = s.replace(/\((?:kg|kgs)\)/gi, 'kg');
-  s = s.replace(/^\(|\)$/g, '').trim();
-  if (s.toLowerCase() === 'kg' || s.toLowerCase() === 'kgs') return 'kg';
-  if (s.toLowerCase() === 'tonnes' || s.toLowerCase() === 'tons' || s.toLowerCase() === 'tonne' || s.toLowerCase() === 'ton') return 'ton';
-  if (s.toLowerCase() === 'quintals' || s.toLowerCase() === 'quintal') return 'quintal';
-  return s || 'kg';
-};
-
-const getItemImageUri = (item: any): string | null => {
-  if (!item) return null;
-
-  if (typeof item.imageUrl === 'string' && item.imageUrl) return item.imageUrl;
-  if (typeof item.defaultImageThumbnailUrl === 'string' && item.defaultImageThumbnailUrl) return item.defaultImageThumbnailUrl;
-  if (typeof item.thumbnailUrl === 'string' && item.thumbnailUrl) return item.thumbnailUrl;
-  if (typeof item.defaultImageUrl === 'string' && item.defaultImageUrl) return item.defaultImageUrl;
-  if (typeof item.coverImageUrl === 'string' && item.coverImageUrl) return item.coverImageUrl;
-  if (typeof item.primaryImageUrl === 'string' && item.primaryImageUrl) return item.primaryImageUrl;
-
-  if (typeof item.img === 'string' && item.img) {
-    if (item.img.startsWith('http') || item.img.startsWith('data:') || item.img.includes('/images/') || item.img.includes('.jpg') || item.img.includes('.png')) {
-      return item.img;
-    }
-  }
-
-  if (Array.isArray(item.images) && item.images.length > 0) {
-    const coverObj = item.images.find((img: any) => img && (img.isCover || img.isDefault || img.isPrimary));
-    const targetObj = coverObj || item.images[0];
-
-    if (typeof targetObj === 'string') {
-      return targetObj.startsWith('data:') || targetObj.startsWith('http') || targetObj.includes('/images/')
-        ? targetObj
-        : `data:image/jpeg;base64,${targetObj}`;
-    }
-
-    if (targetObj && typeof targetObj === 'object') {
-      const url = targetObj.imageUrl || targetObj.url || targetObj.thumbnailUrl || targetObj.defaultImageUrl || targetObj.imagePath;
-      if (url && typeof url === 'string') return url;
-
-      const base64 = targetObj.base64Data || targetObj.base64 || targetObj.data;
-      if (base64 && typeof base64 === 'string') {
-        return base64.startsWith('data:') ? base64 : `data:image/jpeg;base64,${base64}`;
-      }
-    }
-  }
-
-  return null;
-};
-
-const productIcon = (nameStr?: string) => {
-  const n = String(nameStr || '').toLowerCase();
-  if (n.includes('prawn') || n.includes('shrimp') || n.includes('vannamei')) return '🦐';
-  if (n.includes('crab')) return '🦀';
-  if (n.includes('lobster')) return '🦞';
-  if (n.includes('squid')) return '🦑';
-  return '🐟';
-};
-
-interface PlaceBidModalProps {
+export interface PlaceBidModalProps {
   visible: boolean;
   item: any;
+  editBid?: {
+    id: string;
+    pricePerUnit: number;
+    quantityRequested: number;
+    note?: string;
+  } | null;
   onClose: () => void;
   onSuccess?: () => void;
 }
@@ -91,581 +34,495 @@ interface PlaceBidModalProps {
 export const PlaceBidModal: React.FC<PlaceBidModalProps> = ({
   visible,
   item,
+  editBid = null,
   onClose,
   onSuccess,
 }) => {
-  const { token, apiBaseUrl, showToast } = useAppStore();
+  const { token, apiBaseUrl, showToast, user } = useAppStore();
+  const aqua = isBuyerAqua(user);
 
-  const [qtyType, setQtyType] = useState<'full' | 'partial'>('full');
-  const [partialQty, setPartialQty] = useState('');
-  const [price, setPrice] = useState('');
-  const [delivery, setDelivery] = useState<'pickup' | 'delivery' | 'either'>('either');
-  const [note, setNote] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [toastVisible, setToastVisible] = useState(false);
+  const uom = String(item?.uom || item?.unit || 'kg').trim();
+  const askingPrice = Number(
+    item?.pricePerUnit ?? item?.askingPrice ?? item?.priceNum ?? 0
+  );
+  const totalQty = Number(item?.quantity ?? item?.totalQuantity ?? 100);
+  const remainingQty = Number(
+    item?.remainingQuantity ?? item?.availableQuantity ?? item?.remQty ?? totalQty
+  );
+  const allowPartialBids = item?.allowPartialBids !== false;
+  const rawMinBid = Number(item?.minBidQuantity ?? item?.minQuantity ?? 0);
 
-  // Extract details matching ItemDetailBuyerScreen
-  const cleanUom = formatUom(item?.uom || item?.unit);
-  const startingPrice = item?.pricePerUnit ?? (item?.priceNum ?? (item?.price ? parseFloat(String(item.price).replace(/[^0-9.]/g, '')) : 145));
-  const itemName = item?.name || item?.title || 'Listing Item';
-  const imgUri = getItemImageUri(item);
-  const emoji = productIcon(item?.subcategoryName || item?.categoryName || item?.subcategory || item?.name || item?.title);
-  const region = item?.region || item?.branchName || item?.port || 'India';
+  // Effective minimum per §6.1: min(minBidQuantity, remaining)
+  const effectiveMinQty = useMemo(() => {
+    if (!allowPartialBids) return remainingQty;
+    if (rawMinBid > 0) return Math.min(rawMinBid, remainingQty);
+    return 0.001;
+  }, [allowPartialBids, rawMinBid, remainingQty]);
 
-  const rawQtyStr = item?.quantity
-    ? `${item.quantity} ${cleanUom}`
-    : (item?.quantityRemaining
-      ? `${item.quantityRemaining} ${cleanUom}`
-      : (item?.qty
-        ? String(item.qty).replace(/kilograms|\((?:kg|kgs)\)/gi, 'kg')
-        : `500 ${cleanUom}`));
-  
-  const totalAvailableQtyNum = parseFloat(String(item?.quantity || item?.quantityRemaining || item?.qty || '500').replace(/[^0-9.]/g, '')) || 500;
+  const [qtyMode, setQtyMode] = useState<'full' | 'partial'>('full');
+  const [priceInput, setPriceInput] = useState<string>('');
+  const [qtyInput, setQtyInput] = useState<string>('');
+  const [noteInput, setNoteInput] = useState<string>('');
+  const [errorMsg, setErrorMsg] = useState<string>('');
+  const [submitting, setSubmitting] = useState<boolean>(false);
 
-  const allowPartialBids = !!(item?.allowPartialBids || item?.allowPartialFill);
-  const minBidQuantityRaw = item?.minBidQuantity ?? item?.minQuantity ?? item?.minQty ?? item?.minimumBidQuantity;
-  const minBidQuantityNum = minBidQuantityRaw != null && !isNaN(Number(minBidQuantityRaw)) ? Number(minBidQuantityRaw) : null;
-
-  // Default value to prefill partial quantity:
-  // Use minBidQuantity if available, unless total available is smaller than min order quantity
-  const defaultPartialQtyVal = minBidQuantityNum != null && minBidQuantityNum > 0
-    ? Math.min(minBidQuantityNum, totalAvailableQtyNum)
-    : totalAvailableQtyNum;
-
-  const numPrice = parseFloat(price) || 0;
-  const diff = numPrice ? numPrice - startingPrice : 0;
-  const selectedQtyNum = qtyType === 'full' ? totalAvailableQtyNum : (parseFloat(partialQty) || 0);
-  const totalEst = numPrice && selectedQtyNum ? (numPrice * selectedQtyNum).toLocaleString('en-IN') : null;
-
-  // Reset form when modal opens or item changes
   useEffect(() => {
-    if (visible) {
-      setQtyType('full');
-      setPartialQty(String(defaultPartialQtyVal));
-      setPrice(startingPrice ? String(startingPrice) : '');
-      setDelivery('either');
-      setNote('');
-      setSubmitting(false);
+    if (!visible) return;
+    setErrorMsg('');
+    if (editBid) {
+      setPriceInput(String(editBid.pricePerUnit || askingPrice || ''));
+      setQtyInput(String(editBid.quantityRequested || remainingQty || ''));
+      setQtyMode(
+        allowPartialBids && editBid.quantityRequested < remainingQty ? 'partial' : 'full'
+      );
+      setNoteInput(editBid.note || '');
+    } else {
+      setPriceInput(askingPrice > 0 ? String(askingPrice) : '');
+      setQtyInput(String(remainingQty));
+      setQtyMode('full');
+      setNoteInput('');
     }
-  }, [visible, item, startingPrice, defaultPartialQtyVal]);
+  }, [visible, item, editBid, askingPrice, remainingQty, allowPartialBids]);
 
-  const handleSelectQtyType = (type: 'full' | 'partial') => {
-    setQtyType(type);
-    if (type === 'partial') {
-      if (!partialQty || parseFloat(partialQty) <= 0) {
-        setPartialQty(String(defaultPartialQtyVal));
-      }
+  const parsedPrice = parseFloat(priceInput);
+  const parsedQty = !allowPartialBids || qtyMode === 'full' ? remainingQty : parseFloat(qtyInput);
+  const totalAmount =
+    !isNaN(parsedPrice) && parsedPrice > 0 && !isNaN(parsedQty) && parsedQty > 0
+      ? parsedPrice * parsedQty
+      : 0;
+
+  const handleSelectQtyMode = (mode: 'full' | 'partial') => {
+    if (!allowPartialBids && mode === 'partial') return;
+    setQtyMode(mode);
+    setErrorMsg('');
+    if (mode === 'full') {
+      setQtyInput(String(remainingQty));
+    } else {
+      const prefill = rawMinBid > 0 ? Math.min(rawMinBid, remainingQty) : remainingQty;
+      setQtyInput(String(prefill));
     }
   };
 
-  const handleSubmit = async () => {
-    if (!price || parseFloat(price) <= 0) {
-      showToast('Please enter a valid price per unit', 'error');
+  const validateAndConfirm = () => {
+    setErrorMsg('');
+
+    if (isNaN(parsedPrice) || parsedPrice <= 0) {
+      const msg = 'Price per unit must be greater than ₹0.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
       return;
     }
-    if (qtyType === 'partial') {
-      const requestedQty = parseFloat(partialQty);
-      if (!partialQty || isNaN(requestedQty) || requestedQty <= 0) {
-        showToast('Please enter a valid quantity', 'error');
-        return;
-      }
-      if (requestedQty > totalAvailableQtyNum) {
-        showToast(`Quantity cannot exceed total available quantity (${totalAvailableQtyNum} ${cleanUom})`, 'error');
-        return;
-      }
-      // If total available quantity is >= min order quantity, enforce min order quantity validation.
-      // If total available quantity is less than min order quantity, allow bidding the available quantity (validation bypassed).
-      if (minBidQuantityNum != null && minBidQuantityNum > 0 && totalAvailableQtyNum >= minBidQuantityNum) {
-        if (requestedQty < minBidQuantityNum) {
-          showToast(`Minimum order quantity is ${minBidQuantityNum} ${cleanUom}`, 'error');
-          return;
-        }
-      }
+
+    if (!allowPartialBids && parsedQty !== remainingQty) {
+      const msg = 'This listing does not allow partial bids. You must bid for the full quantity.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+      return;
     }
 
-    const listingId = item?.id || item?.listingId || item?.listing_id;
-    if (!listingId) {
-      showToast('Invalid listing ID', 'error');
+    if (isNaN(parsedQty) || parsedQty <= 0) {
+      const msg = 'Quantity must be a positive number greater than 0.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (parsedQty > remainingQty) {
+      const msg = `Requested quantity (${parsedQty}) exceeds available quantity (${remainingQty}).`;
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (allowPartialBids && rawMinBid > 0 && parsedQty < effectiveMinQty) {
+      const msg = `Minimum bid quantity is ${effectiveMinQty} ${uom}.`;
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (noteInput.length > 500) {
+      const msg = 'Note cannot exceed 500 characters.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    const formattedPrice = parsedPrice.toLocaleString('en-IN');
+    const formattedTotal = totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+    // Confirm step per §6.1
+    Alert.alert(
+      editBid ? 'Update Bid?' : 'Confirm Bid',
+      `Place bid of ₹${formattedPrice}/${uom} for ${parsedQty} ${uom}? Total ₹${formattedTotal}. If the seller accepts, you must pay a downpayment within 60 minutes.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: editBid ? 'Update bid' : 'Place bid',
+          onPress: executeSubmit,
+        },
+      ]
+    );
+  };
+
+  const executeSubmit = async () => {
+    const listingId = String(item?.id || item?.listingId || '');
+    if (!listingId && !editBid?.id) {
+      setErrorMsg('Listing ID is missing.');
       return;
     }
 
     setSubmitting(true);
-    const formattedPrice = `₹${numPrice.toLocaleString('en-IN')}/${cleanUom}`;
-    const formattedQty = `${selectedQtyNum} ${cleanUom}`;
-
-    const saveBidLocally = () => {
-      addMyBid({
-        itemId: listingId,
-        item: itemName,
-        price: formattedPrice,
-        priceNum: numPrice,
-        qty: formattedQty,
-        status: 'pending',
-        img: emoji,
-      });
-    };
-
+    setErrorMsg('');
     try {
-      await placeBid(token, apiBaseUrl, {
-        listingId: String(listingId),
-        pricePerUnit: numPrice,
-        quantityRequested: selectedQtyNum || 100,
-        note: note.trim() || undefined,
-      });
-      saveBidLocally();
-      showToast('Bid placed successfully!', 'success');
-      setToastVisible(true);
-      setTimeout(() => {
-        setToastVisible(false);
-        onClose();
-        if (onSuccess) onSuccess();
-      }, 1200);
+      if (editBid?.id) {
+        await updateBuyerBid(token, apiBaseUrl, editBid.id, {
+          pricePerUnit: Number(parsedPrice.toFixed(2)),
+          quantityRequested: Number(parsedQty.toFixed(3)),
+          note: noteInput.trim() || undefined,
+        });
+        showToast('Your bid has been updated!', 'success');
+      } else {
+        await placeBuyerBid(token, apiBaseUrl, {
+          listingId,
+          pricePerUnit: Number(parsedPrice.toFixed(2)),
+          quantityRequested: Number(parsedQty.toFixed(3)),
+          note: noteInput.trim() || undefined,
+        });
+        showToast('Your bid has been placed successfully!', 'success');
+      }
+      onClose();
+      if (onSuccess) onSuccess();
     } catch (err: any) {
-      console.warn('[PlaceBidModal] placeBid API error:', err?.message);
-      // Fallback mock success if offline/local dev
-      saveBidLocally();
-      showToast('Bid placed successfully!', 'success');
-      setToastVisible(true);
-      setTimeout(() => {
-        setToastVisible(false);
-        onClose();
-        if (onSuccess) onSuccess();
-      }, 1200);
+      // §6.1 Never fake success: stay on the sheet and show detail word for word
+      const msg = err?.message || 'Failed to place bid. Please try again.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+      Alert.alert('Bid Not Placed', msg);
     } finally {
       setSubmitting(false);
     }
   };
 
+  const itemName = item?.name || item?.productName || item?.title || 'Listing';
+  const coverImg =
+    item?.coverImg ||
+    item?.primaryImageUrl ||
+    item?.imageUrl ||
+    (Array.isArray(item?.images) && item.images.length > 0
+      ? item.images[0]?.url || item.images[0]?.imageUrl
+      : null);
+
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.modalOverlay}
+        style={styles.overlay}
       >
-        <TouchableOpacity
-          style={styles.modalBackdrop}
-          activeOpacity={1}
-          onPress={onClose}
-        />
-        <View style={styles.modalSheet}>
-          {/* Modal Header */}
-          <View style={styles.modalHeader}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={styles.sheet}>
+          <View style={styles.header}>
             <View style={styles.headerLeft}>
               <View style={styles.iconCircle}>
                 <Icon name="gavel" size={18} color={T.navy} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>Place a Bid</Text>
-                <Text style={styles.modalSubtitle} numberOfLines={1}>
+                <Text style={styles.title}>{editBid ? 'Edit Your Bid' : 'Place a Bid'}</Text>
+                <Text style={styles.subtitle} numberOfLines={1}>
                   {itemName}
                 </Text>
               </View>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={8}>
-              <Icon name="x" size={18} color={T.text2} />
+            <TouchableOpacity onPress={onClose} hitSlop={8}>
+              <Icon name="x" size={20} color={T.text2} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.scrollContent} contentContainerStyle={styles.scrollInner} keyboardShouldPersistTaps="handled">
-            {/* Item summary card */}
-            <View style={styles.summaryCard}>
-              {imgUri ? (
-                <Image source={{ uri: imgUri }} style={styles.summaryImg} resizeMode="cover" />
-              ) : (
-                <Text style={styles.summaryEmoji}>{emoji}</Text>
-              )}
-              <View style={styles.summaryInfo}>
-                <Text style={styles.summaryTitle} numberOfLines={1}>
-                  {itemName}
-                </Text>
-                <Text style={styles.summarySub}>
-                  {rawQtyStr} available · {region}
-                </Text>
-                <Text style={styles.summaryPrice}>
-                  Starting at <Text style={styles.summaryPriceVal}>₹{startingPrice}/{cleanUom}</Text>
-                </Text>
-              </View>
-            </View>
-
-            {/* Quantity */}
-            <View style={styles.section}>
-              <Text style={styles.sectionLabel}>QUANTITY</Text>
-              <View style={styles.segRow}>
-                {[
-                  { key: 'full', label: `Full Qty (${rawQtyStr})` },
-                  ...(allowPartialBids ? [{ key: 'partial', label: 'Partial Qty' }] : []),
-                ].map(opt => (
-                  <TouchableOpacity
-                    key={opt.key}
-                    style={[styles.segBtn, qtyType === opt.key && styles.segBtnActive]}
-                    onPress={() => handleSelectQtyType(opt.key as any)}
-                  >
-                    <Text style={[styles.segText, qtyType === opt.key && styles.segTextActive]}>
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-              {allowPartialBids && qtyType === 'partial' && (
-                <View style={styles.inputWrap}>
-                  <Text style={styles.inputLabel}>How much do you want? *</Text>
-                  <View style={styles.inputBox}>
-                    <TextInput
-                      value={partialQty}
-                      onChangeText={setPartialQty}
-                      placeholder={String(defaultPartialQtyVal)}
-                      placeholderTextColor={T.text3}
-                      keyboardType="numeric"
-                      style={styles.input}
-                    />
-                  </View>
-                  {minBidQuantityNum != null && (
-                    <Text style={styles.helper}>
-                      {totalAvailableQtyNum < minBidQuantityNum
-                        ? `Remaining quantity (${totalAvailableQtyNum} ${cleanUom}) is less than min order qty (${minBidQuantityNum} ${cleanUom})`
-                        : `Min order: ${minBidQuantityNum} ${cleanUom}`}
-                    </Text>
-                  )}
-                </View>
-              )}
-            </View>
-
-            {/* Price */}
-            <View style={styles.section}>
-              <Text style={styles.sectionLabel}>YOUR PRICE PER {cleanUom.toUpperCase()} (₹) *</Text>
-              <View style={[styles.inputBox, styles.prefixBox]}>
-                <Text style={styles.prefix}>₹</Text>
-                <TextInput
-                  value={price}
-                  onChangeText={v => setPrice(v.replace(/\D/g, ''))}
-                  placeholder={String(startingPrice)}
-                  placeholderTextColor={T.text3}
-                  keyboardType="numeric"
-                  style={[styles.input, { flex: 1 }]}
-                />
-              </View>
-              {price ? (
-                <Text style={[styles.diffText, { color: diff >= 0 ? T.green : T.danger }]}>
-                  {diff >= 0 ? `+₹${diff} above` : `-₹${Math.abs(diff)} below`} starting price
-                </Text>
-              ) : null}
-            </View>
-
-            {/* Total estimate */}
-            {totalEst ? (
-              <View style={styles.totalBox}>
-                <Text style={styles.totalLabel}>Estimated Total</Text>
-                <Text style={styles.totalVal}>₹{totalEst}</Text>
+          <ScrollView
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Error Banner (Server detail word-for-word) */}
+            {errorMsg ? (
+              <View style={styles.errorBanner}>
+                <Icon name="alert" size={16} color={T.danger} />
+                <Text style={styles.errorBannerText}>{errorMsg}</Text>
               </View>
             ) : null}
 
-            {/* Delivery preference */}
-            <View style={styles.section}>
-              <Text style={styles.sectionLabel}>DELIVERY PREFERENCE</Text>
-              <View style={styles.chipRow}>
-                {(['pickup', 'delivery', 'either'] as const).map(d => (
-                  <TouchableOpacity
-                    key={d}
-                    style={[styles.chip, delivery === d && styles.chipActive]}
-                    onPress={() => setDelivery(d)}
+            {/* Listing Summary */}
+            <View style={styles.itemSummary}>
+              <View style={styles.thumbBox}>
+                {coverImg && String(coverImg).startsWith('http') ? (
+                  <Image source={{ uri: coverImg }} style={styles.thumbImg} />
+                ) : (
+                  <Text style={{ fontSize: 24 }}>{aqua ? '🦐' : '🐟'}</Text>
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.summaryName} numberOfLines={1}>
+                  {itemName}
+                </Text>
+                <Text style={styles.summaryMeta}>
+                  {remainingQty} {uom} available · Asking ₹{askingPrice.toLocaleString('en-IN')}/{uom}
+                </Text>
+              </View>
+            </View>
+
+            {/* Price Per Unit (§6.1) */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Price per unit (₹ / {uom}) *</Text>
+              <TextInput
+                value={priceInput}
+                onChangeText={setPriceInput}
+                placeholder={String(askingPrice || '350')}
+                placeholderTextColor={T.text3}
+                keyboardType="decimal-pad"
+                style={styles.input}
+              />
+              <Text style={styles.hintText}>
+                Seller's asking price ₹{askingPrice.toLocaleString('en-IN')}/{uom}
+              </Text>
+            </View>
+
+            {/* Quantity (§6.1) */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Quantity ({uom}) *</Text>
+              <View style={styles.chipsRow}>
+                <TouchableOpacity
+                  style={[styles.modeChip, qtyMode === 'full' && styles.modeChipActive]}
+                  onPress={() => handleSelectQtyMode('full')}
+                >
+                  <Text
+                    style={[
+                      styles.modeChipText,
+                      qtyMode === 'full' && styles.modeChipTextActive,
+                    ]}
                   >
-                    <Text style={[styles.chipText, delivery === d && styles.chipTextActive]}>
-                      {d.charAt(0).toUpperCase() + d.slice(1)}
+                    Full lot ({remainingQty} {uom})
+                  </Text>
+                </TouchableOpacity>
+
+                {allowPartialBids && (
+                  <TouchableOpacity
+                    style={[styles.modeChip, qtyMode === 'partial' && styles.modeChipActive]}
+                    onPress={() => handleSelectQtyMode('partial')}
+                  >
+                    <Text
+                      style={[
+                        styles.modeChipText,
+                        qtyMode === 'partial' && styles.modeChipTextActive,
+                      ]}
+                    >
+                      Partial
                     </Text>
                   </TouchableOpacity>
-                ))}
+                )}
               </View>
+
+              {!allowPartialBids ? (
+                <View style={styles.lockedQtyBox}>
+                  <Icon name="lock" size={14} color={T.navy} />
+                  <Text style={styles.lockedQtyText}>
+                    {remainingQty} {uom} — Seller sells the full lot only
+                  </Text>
+                </View>
+              ) : qtyMode === 'partial' ? (
+                <>
+                  <TextInput
+                    value={qtyInput}
+                    onChangeText={setQtyInput}
+                    placeholder={`Min ${effectiveMinQty} — Max ${remainingQty}`}
+                    placeholderTextColor={T.text3}
+                    keyboardType="decimal-pad"
+                    style={styles.input}
+                  />
+                  <Text style={styles.hintText}>
+                    Min {effectiveMinQty} {uom} · Max {remainingQty} {uom} available
+                  </Text>
+                </>
+              ) : null}
             </View>
 
-            {/* Note */}
-            <View style={styles.section}>
-              <Text style={styles.sectionLabel}>NOTE TO SELLER (OPTIONAL)</Text>
-              <View style={styles.noteBox}>
-                <TextInput
-                  value={note}
-                  onChangeText={v => setNote(v.slice(0, 200))}
-                  placeholder="Any specific requirements…"
-                  placeholderTextColor={T.text3}
-                  multiline
-                  style={styles.noteInput}
-                />
-              </View>
-              <Text style={styles.charCount}>{note.length}/200</Text>
+            {/* Note (§6.1) */}
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Note (Optional)</Text>
+              <TextInput
+                value={noteInput}
+                onChangeText={setNoteInput}
+                placeholder="Any delivery, packing, or quality remarks for the seller…"
+                placeholderTextColor={T.text3}
+                multiline
+                numberOfLines={2}
+                maxLength={500}
+                style={[styles.input, styles.textArea]}
+              />
+              <Text style={styles.charCount}>{noteInput.length}/500</Text>
+            </View>
+
+            {/* Live Summary (§6.1) */}
+            <View style={styles.liveSummaryCard}>
+              <Text style={styles.liveSummaryFormula}>
+                {isNaN(parsedQty) ? 0 : parsedQty} {uom} × ₹
+                {isNaN(parsedPrice) ? 0 : parsedPrice.toLocaleString('en-IN')} ={' '}
+                <Text style={styles.liveSummaryTotal}>
+                  ₹{totalAmount.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                </Text>
+              </Text>
+              <Text style={styles.liveSummaryNote}>
+                Service charges and downpayment are calculated when the seller accepts
+              </Text>
+            </View>
+
+            <View style={styles.footerRow}>
+              <Button
+                label="Cancel"
+                variant="secondary"
+                onPress={onClose}
+                style={{ flex: 1 }}
+              />
+              <Button
+                label={
+                  submitting
+                    ? 'Submitting…'
+                    : editBid
+                    ? 'Update bid'
+                    : 'Place bid'
+                }
+                disabled={submitting}
+                onPress={validateAndConfirm}
+                style={{ flex: 1.4 }}
+              />
             </View>
           </ScrollView>
-
-          {/* Footer CTA */}
-          <View style={styles.modalFooter}>
-            <Button
-              label={submitting ? 'Submitting Bid…' : 'Submit Bid'}
-              fullWidth
-              onPress={handleSubmit}
-              disabled={!price || submitting}
-              style={styles.submitBtn}
-            />
-          </View>
         </View>
       </KeyboardAvoidingView>
-      <Toast message="🔨 Bid placed successfully!" visible={toastVisible} />
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  modalSheet: {
+  overlay: { flex: 1, backgroundColor: T.overlay, justifyContent: 'flex-end' },
+  sheet: {
+    backgroundColor: T.card,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 20,
     maxHeight: '88%',
-    backgroundColor: T.bg,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    overflow: 'hidden',
   },
-  modalHeader: {
+  header: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    alignItems: 'center',
+    paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: T.hairline,
-    backgroundColor: T.card,
+    marginBottom: 12,
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-  },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
   iconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: `${T.navy}12`,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: `${T.navy}10`,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: T.navy,
-  },
-  modalSubtitle: {
-    fontSize: 12,
-    color: T.text2,
-  },
-  closeBtn: {
-    padding: 6,
-    borderRadius: 16,
-    backgroundColor: T.bg,
-  },
-  scrollContent: {
-    flexGrow: 0,
-  },
-  scrollInner: {
-    padding: 16,
-    gap: 16,
-  },
-  summaryCard: {
+  title: { fontSize: 17, fontWeight: '900', color: T.text1 },
+  subtitle: { fontSize: 12, color: T.text2, fontWeight: '600' },
+
+  body: { gap: 14, paddingBottom: 16 },
+  errorBanner: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     padding: 12,
-    backgroundColor: T.card,
-    borderRadius: 12,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  errorBannerText: { flex: 1, fontSize: 12, fontWeight: '700', color: T.danger, lineHeight: 17 },
+
+  itemSummary: {
+    flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: T.bg,
     borderWidth: 1,
-    borderColor: T.hairline,
+    borderColor: T.cardBorder,
   },
-  summaryImg: {
+  thumbBox: {
     width: 48,
     height: 48,
-    borderRadius: 8,
-  },
-  summaryEmoji: {
-    fontSize: 32,
-    width: 44,
-    textAlign: 'center',
-  },
-  summaryInfo: {
-    flex: 1,
-  },
-  summaryTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: T.text1,
-  },
-  summarySub: {
-    fontSize: 12,
-    color: T.text3,
-    marginTop: 2,
-  },
-  summaryPrice: {
-    fontSize: 12,
-    color: T.text2,
-    marginTop: 2,
-  },
-  summaryPriceVal: {
-    fontWeight: '800',
-    color: T.navy,
-  },
-  section: {
-    gap: 8,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: T.text2,
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-  },
-  segRow: {
-    flexDirection: 'row',
-    backgroundColor: T.card,
     borderRadius: 10,
-    padding: 3,
-    borderWidth: 1,
-    borderColor: T.hairline,
-  },
-  segBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 8,
+    backgroundColor: `${T.navy}10`,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  segBtnActive: {
-    backgroundColor: T.navy,
-  },
-  segText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: T.text2,
-  },
-  segTextActive: {
-    color: '#fff',
-  },
-  inputWrap: {
-    gap: 4,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: T.text2,
-  },
-  inputBox: {
-    height: 50,
-    backgroundColor: T.card,
-    borderWidth: 1.5,
-    borderColor: T.hairline,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  prefixBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  prefix: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: T.text2,
-    marginRight: 4,
-  },
+  thumbImg: { width: '100%', height: '100%' },
+  summaryName: { fontSize: 14, fontWeight: '800', color: T.text1 },
+  summaryMeta: { fontSize: 12, color: T.text2, fontWeight: '600', marginTop: 2 },
+
+  fieldGroup: { gap: 6 },
+  fieldLabel: { fontSize: 12, fontWeight: '800', color: T.text2 },
   input: {
+    height: 46,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: T.cardBorder,
+    backgroundColor: T.bg,
+    paddingHorizontal: 14,
     fontSize: 15,
+    fontWeight: '700',
     color: T.text1,
   },
-  helper: {
-    fontSize: 11,
-    color: T.text3,
+  textArea: { height: 72, paddingTop: 10, textAlignVertical: 'top', fontSize: 13 },
+  hintText: { fontSize: 11, color: T.text3, fontWeight: '600' },
+  charCount: { fontSize: 11, color: T.text3, textAlign: 'right' },
+
+  chipsRow: { flexDirection: 'row', gap: 8 },
+  modeChip: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: T.cardBorder,
+    backgroundColor: T.bg,
+    alignItems: 'center',
   },
-  diffText: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  totalBox: {
-    padding: 14,
+  modeChipActive: { backgroundColor: T.navy, borderColor: T.navy },
+  modeChipText: { fontSize: 13, fontWeight: '700', color: T.text2 },
+  modeChipTextActive: { color: '#fff', fontWeight: '800' },
+
+  lockedQtyBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
     borderRadius: 10,
     backgroundColor: `${T.navy}08`,
     borderWidth: 1,
     borderColor: `${T.navy}20`,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
   },
-  totalLabel: {
-    fontSize: 13,
-    color: T.text2,
-    fontWeight: '600',
+  lockedQtyText: { fontSize: 13, fontWeight: '700', color: T.navy },
+
+  liveSummaryCard: {
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    gap: 4,
   },
-  totalVal: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: T.navy,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  chip: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: T.card,
-    borderWidth: 1.5,
-    borderColor: T.hairline,
-    alignItems: 'center',
-  },
-  chipActive: {
-    backgroundColor: T.navy,
-    borderColor: T.navy,
-  },
-  chipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: T.text2,
-  },
-  chipTextActive: {
-    color: '#fff',
-  },
-  noteBox: {
-    backgroundColor: T.card,
-    borderWidth: 1.5,
-    borderColor: T.hairline,
-    borderRadius: 10,
-    padding: 12,
-  },
-  noteInput: {
-    fontSize: 14,
-    color: T.text1,
-    minHeight: 70,
-    textAlignVertical: 'top',
-  },
-  charCount: {
-    fontSize: 11,
-    color: T.text3,
-    textAlign: 'right',
-  },
-  modalFooter: {
-    padding: 16,
-    backgroundColor: T.card,
-    borderTopWidth: 1,
-    borderTopColor: T.hairline,
-  },
-  submitBtn: {
-    height: 50,
-    borderRadius: 14,
-  },
+  liveSummaryFormula: { fontSize: 15, fontWeight: '800', color: T.text1 },
+  liveSummaryTotal: { fontSize: 18, fontWeight: '900', color: T.navy },
+  liveSummaryNote: { fontSize: 11, color: '#92400E', fontWeight: '600' },
+
+  footerRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
 });

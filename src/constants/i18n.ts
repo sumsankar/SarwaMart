@@ -56,6 +56,15 @@ const TRANSLATIONS = {
     live: 'Live', pending: 'Pending', sold: 'Sold', negotiating: 'Negotiating',
     home: 'Home', myItems: 'My Items', invoices: 'Invoices',
     language: 'Language', helpSupport: 'Help & Support',
+    // Seller Journey Keys
+    myListings: 'My Listings', requests: 'Requests', proposals: 'Proposals',
+    createListing: 'Create Listing', activeListings: 'Active Listings',
+    bidsReceived: 'Bids Received', pendingProposals: 'Pending Proposals',
+    salesRevenue: 'Sales & Revenue', needsAttention: 'Needs Attention',
+    salesPipeline: 'Sales Pipeline', myLiveListings: 'My Live Listings',
+    newBuyerRequests: 'New Buyer Requests', partiallySold: 'Partially Sold',
+    soldOut: 'Sold Out', pendingApproval: 'Pending Approval',
+    awaitingDownpayment: 'Awaiting Downpayment', callBranch: 'Call Branch',
   },
   te: {
     appName: 'సర్వ మార్ట్', tagline: 'నేరుగా మూలం నుండి తాజాగా',
@@ -112,6 +121,15 @@ const TRANSLATIONS = {
     live: 'లైవ్', pending: 'పెండింగ్', sold: 'అమ్మబడింది', negotiating: 'చర్చలు',
     home: 'హోమ్', myItems: 'నా వస్తువులు', invoices: 'ఇన్వాయిస్‌లు',
     language: 'భాష', helpSupport: 'సహాయం & మద్దతు',
+    // Seller Journey Keys
+    myListings: 'నా జాబితాలు', requests: 'అభ్యర్థనలు', proposals: 'ప్రతిపాదనలు',
+    createListing: 'జాబితా సృష్టించు', activeListings: 'క్రియాశీల జాబితాలు',
+    bidsReceived: 'అందిన వేలాలు', pendingProposals: 'పెండింగ్ ప్రతిపాదనలు',
+    salesRevenue: 'అమ్మకాలు & ఆదాయం', needsAttention: 'శ్రద్ధ అవసరం',
+    salesPipeline: 'అమ్మకాల పైప్‌లైన్', myLiveListings: 'నా లైవ్ జాబితాలు',
+    newBuyerRequests: 'కొత్త కొనుగోలుదారు అభ్యర్థనలు', partiallySold: 'పాక్షికంగా అమ్మబడింది',
+    soldOut: 'అమ్ముడైంది', pendingApproval: 'ఆమోదం పెండింగ్‌లో ఉంది',
+    awaitingDownpayment: 'డౌన్‌పేమెంట్ కోసం వేచి ఉంది', callBranch: 'బ్రాంచ్‌కు కాల్ చేయండి',
   },
   hi: {
     appName: 'सर्व मार्ट', tagline: 'सीधे स्रोत से ताज़ा',
@@ -168,6 +186,15 @@ const TRANSLATIONS = {
     live: 'लाइव', pending: 'लंबित', sold: 'बिक गया', negotiating: 'बातचीत जारी',
     home: 'होम', myItems: 'मेरे आइटम', invoices: 'चालान',
     language: 'भाषा', helpSupport: 'सहायता और समर्थन',
+    // Seller Journey Keys
+    myListings: 'मेरी लिस्टिंग', requests: 'अनुरोध', proposals: 'प्रस्ताव',
+    createListing: 'लिस्टिंग बनाएं', activeListings: 'सक्रिय लिस्टिंग',
+    bidsReceived: 'प्राप्त बोलियां', pendingProposals: 'लंबित प्रस्ताव',
+    salesRevenue: 'बिक्री और राजस्व', needsAttention: 'ध्यान देने योग्य',
+    salesPipeline: 'बिक्री पाइपलाइन', myLiveListings: 'मेरी लाइव लिस्टिंग',
+    newBuyerRequests: 'नए खरीदार अनुरोध', partiallySold: 'आंशिक रूप से बिका',
+    soldOut: 'बिक गया', pendingApproval: 'अनुमोदन लंबित',
+    awaitingDownpayment: 'डाउनपेमेंट की प्रतीक्षा में', callBranch: 'शाखा को कॉल करें',
   },
 } as const;
 

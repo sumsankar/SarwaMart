@@ -7,7 +7,7 @@ interface Props {
   value?: string;
   onChangeText?: (v: string) => void;
   placeholder?: string;
-  keyboardType?: 'default' | 'numeric' | 'phone-pad' | 'email-address';
+  keyboardType?: 'default' | 'numeric' | 'decimal-pad' | 'phone-pad' | 'email-address';
   secureTextEntry?: boolean;
   prefix?: string;
   helper?: string;

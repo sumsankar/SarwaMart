@@ -1,641 +1,1161 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, StyleSheet, Modal, ActivityIndicator, Image, Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+  Modal,
+  FlatList,
+  RefreshControl,
+  Image,
+  TextInput,
+} from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
-import { Icon } from '../../components/ui/Icon';
-import { BannerCarousel } from '../../components/ui/BannerCarousel';
-import { CategoryFilterBar } from '../../components/ui/CategoryFilterBar';
-import { SectionHeader } from '../../components/ui/SectionHeader';
-import { CountdownTimer } from '../../components/ui/CountdownTimer';
-import { Button } from '../../components/ui/Button';
-import { T } from '../../constants/tokens';
-import { SELLER_BANNERS, SELLER_ITEMS, BUYER_REQUESTS, productIcon } from '../../constants/mockData';
-import { useAppStore } from '../../store/appStore';
+import { Card } from '../../components/ui/Card';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { Icon } from '../../components/ui/Icon';
+import { Button } from '../../components/ui/Button';
+import { CountdownTimer } from '../../components/ui/CountdownTimer';
+import { T } from '../../constants/tokens';
+import { productIcon } from '../../constants/mockData';
+import { useAppStore } from '../../store/appStore';
+import {
+  DashboardMetricKey,
+  getSellerCategories,
+  getSellerDashboardDrilldown,
+  getSellerDashboardOverview,
+  getSellerProductTypeLabel,
+  isSellerAqua,
+  getMyTopListings,
+  getOpenBuyerRequests,
+  getEffectiveListingStatus,
+} from '../../services/sellerService';
+import { getReceivedBids } from '../../services/negotiationService';
+import { fetchInvoices } from '../../services/invoiceService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
-const STATUS_OPTIONS = ['All', 'Live', 'Pending', 'Sold', 'Expired'];
-const CATEGORY_OPTIONS = ['All', 'Fish', 'Prawn', 'Crab', 'Lobster', 'Squid'];
-const GRADE_OPTIONS = ['All', 'A', 'B'];
-const FRESHNESS_OPTIONS = ['All', 'Live', 'Fresh on ice'];
+type DatePreset = 'Today' | '7 days' | '30 days' | 'This month' | 'Custom';
+const DATE_PRESETS: DatePreset[] = ['Today', '7 days', '30 days', 'This month', 'Custom'];
 
-interface Filters {
-  status: string;
-  category: string;
-  grade: string;
-  freshness: string;
+function computeDateRange(preset: DatePreset, customFrom: string, customTo: string): { from?: string; to?: string } {
+  const now = new Date();
+  const toIsoDate = (d: Date) => d.toISOString().split('T')[0];
+
+  if (preset === 'Today') {
+    const today = toIsoDate(now);
+    return { from: today, to: today };
+  }
+  if (preset === '7 days') {
+    const start = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
+    return { from: toIsoDate(start), to: toIsoDate(now) };
+  }
+  if (preset === '30 days') {
+    const start = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
+    return { from: toIsoDate(start), to: toIsoDate(now) };
+  }
+  if (preset === 'This month') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    return { from: toIsoDate(start), to: toIsoDate(now) };
+  }
+  return {
+    from: customFrom.trim() || undefined,
+    to: customTo.trim() || undefined,
+  };
 }
 
-const DEFAULT_FILTERS: Filters = { status: 'All', category: 'All', grade: 'All', freshness: 'All' };
-
-const getSeedSeconds = (guid: any) => {
-  if (!guid) return 3600;
-  const str = String(guid);
-  let code = 0;
-  for (let i = 0; i < str.length; i++) {
-    code += str.charCodeAt(i);
-  }
-  return (code % 3600) + 1200;
-};
-
-const getApiUrl = (endpoint: string, base: string) => {
-  let resolvedBase = base.trim();
-  if (resolvedBase.endsWith('/')) {
-    resolvedBase = resolvedBase.slice(0, -1);
-  }
-  let cleanEndpoint = endpoint;
-  if (!cleanEndpoint.startsWith('/')) {
-    cleanEndpoint = `/${cleanEndpoint}`;
-  }
-  if (Platform.OS === 'android') {
-    if (resolvedBase.includes('localhost')) {
-      resolvedBase = resolvedBase.replace('localhost', '10.0.2.2');
-    } else if (resolvedBase.includes('127.0.0.1')) {
-      resolvedBase = resolvedBase.replace('127.0.0.1', '10.0.2.2');
-    }
-  }
-  return `${resolvedBase}${cleanEndpoint}`;
-};
-
-const getItemImageUri = (item: any): string | null => {
-  if (!item) return null;
-
-  if (typeof item.imageUrl === 'string' && item.imageUrl) return item.imageUrl;
-  if (typeof item.defaultImageThumbnailUrl === 'string' && item.defaultImageThumbnailUrl) return item.defaultImageThumbnailUrl;
-  if (typeof item.thumbnailUrl === 'string' && item.thumbnailUrl) return item.thumbnailUrl;
-  if (typeof item.defaultImageUrl === 'string' && item.defaultImageUrl) return item.defaultImageUrl;
-  if (typeof item.coverImageUrl === 'string' && item.coverImageUrl) return item.coverImageUrl;
-
-  if (Array.isArray(item.images) && item.images.length > 0) {
-    const coverObj = item.images.find((img: any) => img && (img.isCover || img.isDefault || img.isPrimary));
-    const targetObj = coverObj || item.images[0];
-
-    if (typeof targetObj === 'string') {
-      return targetObj.startsWith('data:') || targetObj.startsWith('http')
-        ? targetObj
-        : `data:image/jpeg;base64,${targetObj}`;
-    }
-
-    if (targetObj && typeof targetObj === 'object') {
-      const url = targetObj.imageUrl || targetObj.url || targetObj.thumbnailUrl || targetObj.defaultImageUrl || targetObj.imagePath;
-      if (url && typeof url === 'string') return url;
-
-      const base64 = targetObj.base64Data || targetObj.base64 || targetObj.data;
-      if (base64 && typeof base64 === 'string') {
-        return base64.startsWith('data:') ? base64 : `data:image/jpeg;base64,${base64}`;
-      }
-    }
-  }
-
-  return null;
-};
+const fmtINR = (val: number) => `₹${Math.round(val || 0).toLocaleString('en-IN')}`;
 
 export const SellerHomeScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
-  const { apiBaseUrl, token, setSelectedItem, setSelectedRequest } = useAppStore();
-  const [search, setSearch] = useState('');
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
-  const [draft, setDraft] = useState<Filters>(DEFAULT_FILTERS);
+  const { setSelectedItem, setSelectedRequest, apiBaseUrl, token, user, fetchUserProfile } = useAppStore();
 
-  // API Data states - initialized with default 10 items for guaranteed display
-  const [topListings, setTopListings] = useState<any[]>(SELLER_ITEMS.slice(0, 10));
-  const [topRequests, setTopRequests] = useState<any[]>(BUYER_REQUESTS.slice(0, 10));
-  const [loadingListings, setLoadingListings] = useState(false);
-  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
 
-  const activeFilterCount =
-    (filters.status !== 'All' ? 1 : 0) +
-    (filters.category !== 'All' ? 1 : 0) +
-    (filters.grade !== 'All' ? 1 : 0) +
-    (filters.freshness !== 'All' ? 1 : 0);
+  // Filter state
+  const [datePreset, setDatePreset] = useState<DatePreset>('30 days');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
+  const [showCustomDateModal, setShowCustomDateModal] = useState(false);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
+  const [showCategorySheet, setShowCategorySheet] = useState(false);
 
-  const openFilter = () => { setDraft(filters); setFilterOpen(true); };
-  const applyFilter = () => { setFilters(draft); setFilterOpen(false); };
-  const resetFilter = () => setDraft(DEFAULT_FILTERS);
+  // Dashboard Overview KPIs
+  const [kpis, setKpis] = useState({
+    activeListings: 0,
+    bidsReceived: 0,
+    proposalsSubmitted: 0,
+    settledSalesRevenue: 0,
+  });
 
-  const extractItemsList = (data: any): any[] => {
-    if (!data) return [];
-    if (Array.isArray(data)) return data;
-    if (Array.isArray(data.items)) return data.items;
-    if (Array.isArray(data.data)) return data.data;
-    if (Array.isArray(data.listings)) return data.listings;
-    if (Array.isArray(data.result)) return data.result;
-    if (Array.isArray(data.value)) return data.value;
-    if (Array.isArray(data.topListings)) return data.topListings;
-    if (Array.isArray(data.top)) return data.top;
+  // Sales Pipeline counts (4 stages per §4.7)
+  const [pipeline, setPipeline] = useState({
+    offerAccepted: 0,
+    downpaymentVerified: 0,
+    contractAndDispatch: 0,
+    invoiceSettled: 0,
+  });
 
-    if (typeof data === 'object') {
-      if (data.id || data.name || data.title) return [data];
-      for (const key of Object.keys(data)) {
-        const val = data[key];
-        if (Array.isArray(val) && val.length > 0) {
-          return val;
-        }
-        if (val && typeof val === 'object') {
-          if (Array.isArray(val.items)) return val.items;
-          if (Array.isArray(val.data)) return val.data;
-          if (Array.isArray(val.listings)) return val.listings;
-        }
-      }
-    }
-    return [];
-  };
+  // Needs Attention state (§4.4)
+  const [attention, setAttention] = useState({
+    bidsAwaitingReply: 0,
+    buyerCounters: 0,
+    dealsAwaitingDownpayment: 0,
+    earliestDownpaymentSeconds: 0,
+    disputedInvoices: 0,
+  });
 
-  // Fetch top 10 seller listings for logged in seller via /api/v1/listings/mine
-  const fetchTopListings = async () => {
+  // Live Listings & Buyer Requests
+  const [liveListings, setLiveListings] = useState<any[]>([]);
+  const [buyerRequests, setBuyerRequests] = useState<any[]>([]);
+
+  // Drilldown Bottom Sheet state (§4.3)
+  const [drilldownMetric, setDrilldownMetric] = useState<DashboardMetricKey | null>(null);
+  const [drilldownTitle, setDrilldownTitle] = useState('');
+  const [drilldownItems, setDrilldownItems] = useState<any[]>([]);
+  const [loadingDrilldown, setLoadingDrilldown] = useState(false);
+
+  const sellerCategories = useMemo(() => getSellerCategories(user), [user]);
+  const selectedCategoryName = useMemo(() => {
+    if (!selectedCategoryId) return 'All categories';
+    return sellerCategories.find(c => c.id === selectedCategoryId)?.name || 'Selected category';
+  }, [selectedCategoryId, sellerCategories]);
+
+  const productTypeLabel = getSellerProductTypeLabel(user);
+  const aqua = isSellerAqua(user);
+  const sellerName =
+    user?.fullName ||
+    user?.name ||
+    (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : 'Seller');
+  const firstName = sellerName.split(' ')[0] || 'Seller';
+  const branchName = user?.branchName || 'SarwaMart Branch';
+
+  const loadDashboardAll = useCallback(async (isPull = false) => {
+    if (isPull) setRefreshing(true);
+    else setLoadingDashboard(true);
+
+    const range = computeDateRange(datePreset, customFrom, customTo);
+
     try {
-      const storedToken = token ||
-        (await AsyncStorage.getItem('sm_access_token')) ||
-        (await AsyncStorage.getItem('sm_auth_token')) ||
-        (await AsyncStorage.getItem('sm_token'));
-      
-      let itemsList: any[] = [];
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (storedToken) headers['Authorization'] = `Bearer ${storedToken}`;
+      // 1. Load Top / Mine Listings
+      const listingsPromise = getMyTopListings(token, apiBaseUrl).catch(() => ({ items: [] }));
 
-      // 1. Try GET /api/v1/listings/mine?page=1&pageSize=10
-      try {
-        const mineUrl = getApiUrl('/api/v1/listings/mine?page=1&pageSize=10', apiBaseUrl);
-        console.log(`[SellerHomeScreen] 🚀 GET SELLER LISTINGS (mine): ${mineUrl}`);
-        const mineRes = await fetch(mineUrl, { headers });
-        if (mineRes.ok) {
-          const mineData = await mineRes.json().catch(() => null);
-          itemsList = extractItemsList(mineData);
-          console.log(`[SellerHomeScreen] Extracted ${itemsList.length} seller listings from /listings/mine`);
-        }
-      } catch (e) {
-        console.warn('[SellerHomeScreen] Error fetching /api/v1/listings/mine:', e);
-      }
+      // 2. Load Open Buyer Requests filtered by seller's productTypeId
+      const requestsPromise = getOpenBuyerRequests(token, apiBaseUrl, {
+        page: 1,
+        pageSize: 10,
+        productTypeId: user?.productTypeId ? String(user.productTypeId) : undefined,
+        categoryId: selectedCategoryId || undefined,
+      }).catch(() => ({ items: [] }));
 
-      // 2. Fallback to GET /api/v1/listings/mine/top
-      if (itemsList.length === 0) {
-        try {
-          const topUrl = getApiUrl('/api/v1/listings/mine/top', apiBaseUrl);
-          const topRes = await fetch(topUrl, { headers });
-          if (topRes.ok) {
-            const topData = await topRes.json().catch(() => null);
-            itemsList = extractItemsList(topData);
+      // 3. Load Dashboard Overview
+      const overviewPromise = getSellerDashboardOverview(token, apiBaseUrl, {
+        from: range.from,
+        to: range.to,
+        categoryId: selectedCategoryId || undefined,
+      }).catch(() => null);
+
+      // 4. Load Received Bids & Invoices for Needs Attention fallback/enrichment
+      const bidsPromise = getReceivedBids(token, apiBaseUrl, undefined, 1, 50).catch(() => ({ items: [] }));
+      const invoicesPromise = fetchInvoices(token, apiBaseUrl, {
+        page: 1,
+        pageSize: 20,
+        direction: 'Receivable',
+      }).catch(() => ({ items: [] }));
+
+      const [listingsRes, requestsRes, overviewRes, bidsRes, invoicesRes] = await Promise.all([
+        listingsPromise,
+        requestsPromise,
+        overviewPromise,
+        bidsPromise,
+        invoicesPromise,
+      ]);
+
+      // Parse listings
+      const rawListings = Array.isArray(listingsRes)
+        ? listingsRes
+        : listingsRes?.items || listingsRes?.data || listingsRes?.listings || [];
+      const mappedListings = rawListings.slice(0, 10).map((item: any, idx: number) => {
+        const totalQty = Number(item.quantity ?? item.totalQuantity ?? 0);
+        const remQty = Number(item.remainingQuantity ?? item.availableQuantity ?? totalQty);
+        const uom = item.uom || 'kg';
+        const price = Number(item.askingPrice ?? item.pricePerUnit ?? item.price ?? 0);
+        const expiresAt = item.expiresAt || item.expiryDate;
+        const expSecs = expiresAt
+          ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000))
+          : 86400;
+        const primaryImg =
+          item.primaryImageUrl ||
+          item.imageUrl ||
+          item.defaultImageThumbnailUrl ||
+          (Array.isArray(item.images) && item.images.length > 0
+            ? (item.images.find((im: any) => im.isPrimary)?.url || item.images[0]?.url || item.images[0]?.imageUrl)
+            : null);
+
+        return {
+          ...item,
+          id: String(item.id || item.listingId || idx),
+          itemNo: item.itemNo || item.listingNumber || item.code || undefined,
+          name: item.name || item.productName || item.title || 'Seafood Listing',
+          sub: item.subcategoryName || item.categoryName || 'Fish',
+          totalQty,
+          remQty,
+          uom,
+          qty: `${remQty} / ${totalQty} ${uom}`,
+          askingPrice: price,
+          price: `₹${price.toLocaleString('en-IN')}/${uom}`,
+          status: getEffectiveListingStatus(item),
+          bids: Number(item.bidsCount ?? item.bidCount ?? item.bids ?? 0),
+          primaryImg,
+          expSecs,
+          region: item.region || item.location || branchName,
+        };
+      });
+      setLiveListings(mappedListings);
+
+      // Parse buyer requests
+      const rawRequests = Array.isArray(requestsRes)
+        ? requestsRes
+        : requestsRes?.items || requestsRes?.data || requestsRes?.requests || [];
+      const mappedRequests = rawRequests
+        .filter((r: any) => {
+          if (user?.productTypeId && r.productTypeId) {
+            return String(r.productTypeId).toLowerCase() === String(user.productTypeId).toLowerCase();
           }
-        } catch (e) {
-          console.warn('[SellerHomeScreen] Error fetching /api/v1/listings/mine/top:', e);
+          return true;
+        })
+        .slice(0, 10)
+        .map((r: any, idx: number) => {
+          const uom = r.uom || 'kg';
+          const remQty = Number(r.remainingQuantity ?? r.quantity ?? 0);
+          const targetPrice = Number(r.targetPrice ?? r.expectedPrice ?? r.pricePerUnit ?? 0);
+          const expiresAt = r.expiresAt || r.validUntil;
+          const expSecs = expiresAt
+            ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000))
+            : 43200;
+          const anonBuyer =
+            r.buyerCode ||
+            r.anonymizedBuyer ||
+            (r.buyerId ? `Buyer #${String(r.buyerId).slice(-4).toUpperCase()}` : `Buyer #${4200 + idx}`);
+
+          return {
+            ...r,
+            id: String(r.id || r.requestId || idx),
+            buyer: anonBuyer,
+            product: r.name || r.productName || r.title || 'Buyer Requirement',
+            sub: r.subcategoryName || r.categoryName || 'Seafood',
+            remQty,
+            uom,
+            qty: `${remQty} ${uom}`,
+            targetPrice,
+            price: targetPrice > 0 ? `₹${targetPrice.toLocaleString('en-IN')}/${uom}` : 'Open price',
+            loc: r.region || r.location || 'India',
+            expSecs,
+            note: r.description || r.note || '',
+          };
+        });
+      setBuyerRequests(mappedRequests);
+
+      // Parse received bids & invoices for Needs Attention + fallback KPIs
+      const rawBids = Array.isArray(bidsRes)
+        ? bidsRes
+        : bidsRes?.items || bidsRes?.data || bidsRes?.bids || [];
+      const rawInvoices = Array.isArray(invoicesRes)
+        ? invoicesRes
+        : invoicesRes?.items || invoicesRes?.data || invoicesRes?.invoices || [];
+
+      const pendingBidsCount = rawBids.filter((b: any) => {
+        const s = String(b.status || '').toLowerCase();
+        return s === 'pending' || s === 'open';
+      }).length;
+
+      const buyerCounterCount = rawBids.filter((b: any) => {
+        const s = String(b.status || '').toLowerCase();
+        return s.includes('buyercounter') || (s.includes('counter') && String(b.counterBy || '').toLowerCase() === 'buyer');
+      }).length;
+
+      const awaitingDownpaymentBids = rawBids.filter((b: any) => {
+        const s = String(b.status || '').toLowerCase();
+        return s === 'accepted' || s === 'partiallyaccepted' || s.includes('awaitingdownpayment');
+      });
+
+      let earliestDpSecs = 0;
+      if (awaitingDownpaymentBids.length > 0) {
+        const first = awaitingDownpaymentBids[0];
+        const dueStr = first.downpaymentDueAt || first.paymentDueAt;
+        if (dueStr) {
+          earliestDpSecs = Math.max(0, Math.floor((new Date(dueStr).getTime() - Date.now()) / 1000));
+        } else if (first.acceptedAt || first.updatedAt) {
+          const accTime = new Date(first.acceptedAt || first.updatedAt).getTime();
+          earliestDpSecs = Math.max(0, Math.floor((accTime + 60 * 60 * 1000 - Date.now()) / 1000));
+        } else {
+          earliestDpSecs = 3600;
         }
       }
 
-      // 3. Fallback to public listings if seller has 0 listings
-      if (itemsList.length === 0) {
-        try {
-          const pubUrl = getApiUrl('/api/v1/listings/public?pageSize=10', apiBaseUrl);
-          const pubRes = await fetch(pubUrl);
-          if (pubRes.ok) {
-            const pubData = await pubRes.json().catch(() => null);
-            itemsList = extractItemsList(pubData);
-          }
-        } catch (e) {
-          console.warn('[SellerHomeScreen] Error fetching /api/v1/listings/public:', e);
-        }
-      }
+      const disputedInvCount = rawInvoices.filter((inv: any) =>
+        String(inv.status || '').toLowerCase().includes('disput')
+      ).length;
+      const settledInvoices = rawInvoices.filter((inv: any) =>
+        /settle|paid|complete/i.test(String(inv.status || ''))
+      );
+      const settledRevenueFallback = settledInvoices.reduce(
+        (sum: number, inv: any) => sum + Number(inv.totalAmount ?? inv.amount ?? 0),
+        0
+      );
 
-      console.log(`[SellerHomeScreen] ✅ Final loaded top seller listings count: ${itemsList.length}`);
-      if (itemsList.length > 0) {
-        setTopListings(itemsList.slice(0, 10));
-      }
+      // Populate KPIs from overview API or computed live data
+      const liveListingsCount = mappedListings.filter(
+        (l: any) => l.status === 'Live' || l.status === 'PartiallyAllocated'
+      ).length;
+
+      setKpis({
+        activeListings: Number(
+          overviewRes?.activeListings ??
+            overviewRes?.activeListingsCount ??
+            overviewRes?.kpis?.activeListings ??
+            liveListingsCount
+        ),
+        bidsReceived: Number(
+          overviewRes?.bidsReceived ??
+            overviewRes?.bidsReceivedCount ??
+            overviewRes?.kpis?.bidsReceived ??
+            rawBids.length
+        ),
+        proposalsSubmitted: Number(
+          overviewRes?.proposalsSubmitted ??
+            overviewRes?.proposalsSubmittedCount ??
+            overviewRes?.kpis?.proposalsSubmitted ??
+            0
+        ),
+        settledSalesRevenue: Number(
+          overviewRes?.settledSalesRevenue ??
+            overviewRes?.settledSales ??
+            overviewRes?.totalRevenue ??
+            overviewRes?.kpis?.settledSales ??
+            settledRevenueFallback
+        ),
+      });
+
+      setPipeline({
+        offerAccepted: Number(
+          overviewRes?.pipeline?.offerAccepted ??
+            overviewRes?.offerAcceptedCount ??
+            awaitingDownpaymentBids.length
+        ),
+        downpaymentVerified: Number(
+          overviewRes?.pipeline?.downpaymentVerified ??
+            overviewRes?.downpaymentVerifiedCount ??
+            0
+        ),
+        contractAndDispatch: Number(
+          overviewRes?.pipeline?.contractAndDispatch ??
+            overviewRes?.contractConfirmedCount ??
+            0
+        ),
+        invoiceSettled: Number(
+          overviewRes?.pipeline?.invoiceSettled ??
+            overviewRes?.settledInvoicesCount ??
+            settledInvoices.length
+        ),
+      });
+
+      setAttention({
+        bidsAwaitingReply: Number(overviewRes?.needsAttention?.bidsAwaitingReply ?? pendingBidsCount),
+        buyerCounters: Number(overviewRes?.needsAttention?.buyerCounters ?? buyerCounterCount),
+        dealsAwaitingDownpayment: Number(
+          overviewRes?.needsAttention?.dealsAwaitingDownpayment ?? awaitingDownpaymentBids.length
+        ),
+        earliestDownpaymentSeconds: earliestDpSecs,
+        disputedInvoices: Number(overviewRes?.needsAttention?.disputedInvoices ?? disputedInvCount),
+      });
     } catch (err) {
-      console.warn('[SellerHomeScreen] Exception in fetchTopListings:', err);
+      console.warn('[SellerHomeScreen] loadDashboardAll error:', err);
     } finally {
-      setLoadingListings(false);
+      setLoadingDashboard(false);
+      setRefreshing(false);
     }
-  };
+  }, [token, apiBaseUrl, datePreset, customFrom, customTo, selectedCategoryId, user?.productTypeId, branchName]);
 
-  // Fetch top 10 buyer requests posted by ALL buyers across SarwaMart (bypasses mine endpoint)
-  const fetchTopRequests = async () => {
+  useEffect(() => {
+    if (!user?.productTypeName) {
+      fetchUserProfile();
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    loadDashboardAll();
+  }, [loadDashboardAll]);
+
+  const openDrilldown = async (metric: DashboardMetricKey, title: string) => {
+    setDrilldownMetric(metric);
+    setDrilldownTitle(title);
+    setLoadingDrilldown(true);
+    setDrilldownItems([]);
+
     try {
-      const storedToken = token ||
-        (await AsyncStorage.getItem('sm_access_token')) ||
-        (await AsyncStorage.getItem('sm_auth_token')) ||
-        (await AsyncStorage.getItem('sm_token'));
-
-      let reqList: any[] = [];
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (storedToken) headers['Authorization'] = `Bearer ${storedToken}`;
-
-      // 1. Fetch public buyer requests across platform: GET /api/v1/requests/public?pageSize=10
-      try {
-        const pubUrl = getApiUrl('/api/v1/requests/public?pageSize=10', apiBaseUrl);
-        console.log(`[SellerHomeScreen] 🚀 GET ALL BUYER REQUESTS (public): ${pubUrl}`);
-        const pubRes = await fetch(pubUrl);
-        if (pubRes.ok) {
-          const pubData = await pubRes.json().catch(() => null);
-          reqList = extractItemsList(pubData);
-          console.log(`[SellerHomeScreen] Extracted ${reqList.length} requests from /requests/public`);
-        }
-      } catch (e) {
-        console.warn('[SellerHomeScreen] Error fetching /api/v1/requests/public:', e);
+      const range = computeDateRange(datePreset, customFrom, customTo);
+      const data = await getSellerDashboardDrilldown(token, apiBaseUrl, metric, {
+        from: range.from,
+        to: range.to,
+        categoryId: selectedCategoryId || undefined,
+        page: 1,
+        pageSize: 20,
+      });
+      const list = Array.isArray(data)
+        ? data
+        : data?.items || data?.data || data?.rows || [];
+      setDrilldownItems(list);
+    } catch (e) {
+      // Fallback to local items when drilldown endpoint is empty/unavailable
+      if (metric === 'active-listings') {
+        setDrilldownItems(liveListings);
+      } else {
+        setDrilldownItems([]);
       }
-
-      // 2. Fallback to GET /api/v1/requests?page=1&pageSize=10
-      if (reqList.length === 0) {
-        try {
-          const genUrl = getApiUrl('/api/v1/requests?page=1&pageSize=10', apiBaseUrl);
-          console.log(`[SellerHomeScreen] 🚀 GET ALL BUYER REQUESTS (all): ${genUrl}`);
-          const genRes = await fetch(genUrl, { headers });
-          if (genRes.ok) {
-            const genData = await genRes.json().catch(() => null);
-            reqList = extractItemsList(genData);
-            console.log(`[SellerHomeScreen] Extracted ${reqList.length} requests from /requests`);
-          }
-        } catch (e) {
-          console.warn('[SellerHomeScreen] Error fetching /api/v1/requests:', e);
-        }
-      }
-
-      console.log(`[SellerHomeScreen] ✅ Final loaded top buyer requests count: ${reqList.length}`);
-      if (reqList.length > 0) {
-        setTopRequests(reqList.slice(0, 10));
-      }
-    } catch (err) {
-      console.warn('[SellerHomeScreen] Error fetching top buyer requests:', err);
     } finally {
-      setLoadingRequests(false);
+      setLoadingDrilldown(false);
     }
   };
 
-  // Re-fetch top 10 listings & requests after seller login or whenever returning to Seller Landing screen
-  useFocusEffect(
-    useCallback(() => {
-      fetchTopListings();
-      fetchTopRequests();
-    }, [apiBaseUrl, token])
-  );
-
-  const q = search.trim().toLowerCase();
-
-  const filteredItems = useMemo(() => {
-    if (!topListings || topListings.length === 0) return [];
-    
-    // Default: if no search query and filters are 'All', return topListings directly
-    if (!q && filters.status === 'All' && filters.category === 'All' && filters.grade === 'All' && filters.freshness === 'All') {
-      return topListings;
+  const handleDrilldownRowPress = (row: any) => {
+    const metric = drilldownMetric;
+    setDrilldownMetric(null);
+    if (metric === 'active-listings') {
+      setSelectedItem(row);
+      nav.navigate('ItemDetailSeller', { listingId: String(row.id || row.listingId), item: row });
+    } else if (metric === 'bids-received') {
+      nav.navigate('Negotiation', {
+        sourceType: 1,
+        sourceId: String(row.id || row.bidId),
+        itemTitle: row.listingName || row.productName,
+      });
+    } else if (metric === 'proposals-submitted') {
+      nav.navigate('Negotiation', {
+        sourceType: 2,
+        sourceId: String(row.id || row.proposalId),
+        itemTitle: row.requestName || row.productName,
+      });
+    } else if (metric === 'settled-sales') {
+      nav.navigate('InvoiceDetail', { invoiceId: String(row.id || row.invoiceId), invoice: row });
     }
+  };
 
-    return topListings.filter(i => {
-      const nameStr = (i.name || i.title || i.description || '').toLowerCase();
-      const catStr = (i.subcategoryName || i.categoryName || i.category || i.subcategory || '').toLowerCase();
-      const regStr = (i.region || i.branchName || i.port || '').toLowerCase();
-
-      if (q && !(nameStr.includes(q) || catStr.includes(q) || regStr.includes(q))) return false;
-      if (filters.status !== 'All') {
-        const itemStatus = (i.status || '').toLowerCase();
-        if (itemStatus && !itemStatus.includes(filters.status.toLowerCase())) return false;
-      }
-      if (filters.category !== 'All') {
-        if (catStr && !catStr.includes(filters.category.toLowerCase())) return false;
-      }
-      return true;
-    });
-  }, [topListings, q, filters]);
-
-  const filteredRequests = useMemo(() => {
-    if (!topRequests || topRequests.length === 0) return [];
-
-    if (!q && filters.category === 'All') {
-      return topRequests;
+  const handleDrilldownViewAll = () => {
+    const metric = drilldownMetric;
+    setDrilldownMetric(null);
+    if (metric === 'active-listings' || metric === 'bids-received') {
+      nav.navigate('SellerTabs', { screen: 'My Listings' });
+    } else if (metric === 'proposals-submitted') {
+      nav.navigate('SellerTabs', { screen: 'Proposals' });
+    } else if (metric === 'settled-sales') {
+      nav.navigate('SellerTabs', { screen: 'Invoices' });
     }
+  };
 
-    return topRequests.filter(r => {
-      const prodStr = (r.subcategoryName || r.categoryName || r.productName || r.subcategory || r.category || r.product || r.title || r.name || '').toLowerCase();
-      const locStr = (r.destinationRegion || r.region || r.branchName || r.loc || '').toLowerCase();
-
-      if (q && !(prodStr.includes(q) || locStr.includes(q))) return false;
-      if (filters.category !== 'All' && !prodStr.includes(filters.category.toLowerCase())) return false;
-      return true;
-    });
-  }, [topRequests, q, filters]);
+  const totalAttentionCount =
+    attention.bidsAwaitingReply +
+    attention.buyerCounters +
+    attention.dealsAwaitingDownpayment +
+    attention.disputedInvoices;
 
   return (
     <View style={styles.container}>
-      <AppBar />
+      <AppBar showCreateListing />
 
-      {/* Pinned region — banner carousel + search bar stay visible while the lists scroll */}
-      <View style={styles.pinned}>
-        <BannerCarousel banners={SELLER_BANNERS} />
-        <View style={styles.searchRow}>
-          <View style={styles.searchBox}>
-            <Icon name="search" size={16} color={T.navy} />
-            <TextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Search products, buyers, regions…"
-              placeholderTextColor={T.text3}
-              style={styles.searchInput}
-              returnKeyType="search"
-              autoCorrect={false}
-            />
-            {search.length > 0 && (
-              <TouchableOpacity onPress={() => setSearch('')} hitSlop={8}>
-                <Text style={styles.clearText}>✕</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-          <TouchableOpacity style={styles.filterBtn} onPress={openFilter}>
-            <Icon name="filter" size={16} color={T.navy} />
-            {activeFilterCount > 0 && (
-              <View style={styles.filterBadge}>
-                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 32 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadDashboardAll(true)}
+            tintColor={T.navy}
+          />
+        }
+      >
+        {/* §4.1 Top Greeting Block */}
+        <View style={styles.greetingBar}>
+          <View style={styles.greetingLeft}>
+            <Text style={styles.greetingTitle} numberOfLines={1}>
+              Hello, {firstName}
+            </Text>
+            <View style={styles.greetingChips}>
+              <View style={[styles.ptChip, { backgroundColor: aqua ? '#CCFBF1' : '#E0F2FE' }]}>
+                <Text style={[styles.ptChipText, { color: aqua ? '#0F766E' : T.navy }]}>
+                  {aqua ? '🦐 ' : '🐟 '}
+                  {productTypeLabel}
+                </Text>
               </View>
-            )}
-          </TouchableOpacity>
+            </View>
+          </View>
+          <View style={styles.branchTag}>
+            <Icon name="mapPin" size={12} color={T.navy} />
+            <Text style={styles.branchTagText} numberOfLines={1}>
+              {branchName}
+            </Text>
+          </View>
         </View>
 
-        {/* Top Category Filter Bar */}
-        <CategoryFilterBar
-          selectedCategory={filters.category}
-          onSelectCategory={(c) => setFilters(f => ({ ...f, category: c }))}
-          title=""
-        />
-      </View>
-
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {/* CAROUSEL 1: My Items for Bid — Public Dashboard Card Styling */}
-        <SectionHeader
-          title="My Items for Bid"
-          accent="navy"
-          badge={{ label: 'Your listings (Top 10)', color: 'navy' }}
-          onSeeAll={() => nav.navigate('MyItems')}
-        />
-        {loadingListings ? (
-          <View style={styles.loaderBox}>
-            <ActivityIndicator size="small" color={T.navy} />
-            <Text style={styles.loaderText}>Loading top listings...</Text>
-          </View>
-        ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hScrollBox}>
-            {!q && (
-              <TouchableOpacity onPress={() => nav.navigate('CreateItem')} style={styles.addTileCard}>
-                <View style={styles.addCircle}><Icon name="plus" size={20} color={T.navy} /></View>
-                <Text style={styles.addText}>Add new{'\n'}item</Text>
-              </TouchableOpacity>
-            )}
-            {filteredItems.length === 0 && (
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyText}>No listings found</Text>
-              </View>
-            )}
-            {filteredItems.slice(0, 10).map((item, idx) => {
-              const itemImgUri = getItemImageUri(item);
-              const displaySub = item.subcategoryName || item.categoryName || item.subcategory || item.category || 'Seafood';
-              const displayQty = item.quantity ? `${item.quantity} ${item.uom || 'kg'}` : (item.quantityRemaining || item.qty || '100 kg');
-              const displayRegion = item.region || item.branchName || item.port || 'Kakinada Port';
-              const displayPrice = item.pricePerUnit ? `₹${item.pricePerUnit.toFixed(2)}/${item.uom || 'kg'}` : (item.price || (item.startingPrice ? `₹${item.startingPrice}` : '₹0.00'));
-              const displayGrade = item.grade ? (item.grade.startsWith('Grade') || item.grade.startsWith('Gr.') ? item.grade : `Gr. ${item.grade}`) : 'Gr. A';
-              const displayFreshness = item.freshness === 'FreshOnIce' ? 'Fresh on Ice' : (item.freshness || 'Fresh on Ice');
-
-              const qtyNum = parseFloat(String(item.quantity || item.quantityRemaining || item.qty || '0').replace(/[^0-9.]/g, '')) || 0;
-              const unitPriceNum = item.pricePerUnit ?? (item.priceNum ?? (item.price ? parseFloat(String(item.price).replace(/[^0-9.]/g, '')) : 0));
-              const totalVal = qtyNum * unitPriceNum;
-              const displayTotal = totalVal > 0 ? `₹${totalVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : null;
-
-              const getAccentColor = (statusVal: any) => {
-                const s = String(statusVal || '').toLowerCase().replace(/[\s_-]/g, '');
-                if (s === '1' || s === 'draft') return '#9CA3AF'; // Draft = 1 (Neutral Gray)
-                if (s === '2' || s.includes('pending') || s.includes('submitted')) return '#F59E0B'; // PendingApproval = 2 (Warm Amber)
-                if (s === '3' || s.includes('live') || s.includes('active') || s.includes('published')) return '#16A34A'; // Live = 3 (Forest Green)
-                if (s === '4' || s.includes('reject')) return '#EF4444'; // Rejected = 4 (Red Alert)
-                if (s === '5' || s.includes('partiallyallocated')) return '#14B8A6'; // PartiallyAllocated = 5 (Teal / Cyan)
-                if (s === '6' || s.includes('sold')) return '#64748B'; // SoldOut = 6 (Cool Slate)
-                if (s === '7' || s.includes('expired')) return '#E11D48'; // Expired = 7 (Rose Red)
-                if (s === '8' || s.includes('cancel')) return '#DC2626'; // Cancelled = 8 (Muted Red)
-                return T.navy;
-              };
-
-              const itemStatus = item.status ?? item.listingStatus ?? item.approvalStatus ?? item.statusName ?? item.state ?? (item.isPending ? 'PendingApproval' : 'Live');
-
+        {/* §4.2 Filter Bar (Date Range + Category Filter) */}
+        <View style={styles.filterSection}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterScroll}
+          >
+            {DATE_PRESETS.map(preset => {
+              const active = datePreset === preset;
               return (
                 <TouchableOpacity
-                  key={item.id || `seller_item_${idx}`}
-                  onPress={() => { setSelectedItem(item); nav.navigate('ItemDetailSeller'); }}
-                  style={styles.itemCardCarousel}
-                  activeOpacity={0.88}
+                  key={preset}
+                  onPress={() => {
+                    if (preset === 'Custom') {
+                      setDatePreset('Custom');
+                      setShowCustomDateModal(true);
+                    } else {
+                      setDatePreset(preset);
+                    }
+                  }}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  activeOpacity={0.8}
                 >
-                  <View style={[styles.itemAccent, { backgroundColor: getAccentColor(itemStatus) }]} />
-                  <View style={styles.itemImgBox}>
-                    {itemImgUri ? (
-                      <Image source={{ uri: itemImgUri }} style={styles.itemCardImg} resizeMode="cover" />
-                    ) : (
-                      <Text style={styles.itemEmoji}>{productIcon(displaySub || item.name)}</Text>
-                    )}
-                    <View style={styles.verifiedBadge}>
-                      <Text style={styles.verifiedText}>✓ Verified</Text>
-                    </View>
+                  <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+                    {preset}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+
+            <View style={styles.filterDivider} />
+
+            <TouchableOpacity
+              onPress={() => setShowCategorySheet(true)}
+              style={[
+                styles.filterChip,
+                Boolean(selectedCategoryId) && styles.filterChipActive,
+              ]}
+              activeOpacity={0.8}
+            >
+              <Icon
+                name="fish"
+                size={12}
+                color={selectedCategoryId ? '#fff' : T.navy}
+              />
+              <Text
+                style={[
+                  styles.filterChipText,
+                  Boolean(selectedCategoryId) && styles.filterChipTextActive,
+                ]}
+              >
+                {selectedCategoryName}
+              </Text>
+              <Icon
+                name="chevronD"
+                size={12}
+                color={selectedCategoryId ? '#fff' : T.text3}
+              />
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+
+        {/* §4.3 Summary Tiles (2x2 Grid) */}
+        <View style={styles.kpiGrid}>
+          {[
+            {
+              key: 'active-listings' as DashboardMetricKey,
+              label: 'Active listings',
+              val: String(kpis.activeListings),
+              sub: 'Live & partially sold',
+              icon: 'package',
+              color: T.navy,
+            },
+            {
+              key: 'bids-received' as DashboardMetricKey,
+              label: 'Bids received',
+              val: String(kpis.bidsReceived),
+              sub: 'In selected period',
+              icon: 'gavel',
+              color: T.amber,
+            },
+            {
+              key: 'proposals-submitted' as DashboardMetricKey,
+              label: 'Proposals submitted',
+              val: String(kpis.proposalsSubmitted),
+              sub: 'On buyer requests',
+              icon: 'send',
+              color: T.info,
+            },
+            {
+              key: 'settled-sales' as DashboardMetricKey,
+              label: 'Settled sales revenue',
+              val: fmtINR(kpis.settledSalesRevenue),
+              sub: 'Paid invoices',
+              icon: 'invoice',
+              color: T.green,
+            },
+          ].map(tile => (
+            <TouchableOpacity
+              key={tile.key}
+              style={styles.kpiTile}
+              activeOpacity={0.85}
+              onPress={() => openDrilldown(tile.key, tile.label)}
+            >
+              <View style={styles.kpiTop}>
+                <View style={[styles.kpiIconBox, { backgroundColor: `${tile.color}15` }]}>
+                  <Icon name={tile.icon} size={16} color={tile.color} />
+                </View>
+                <Icon name="chevronR" size={14} color={T.text3} />
+              </View>
+              <Text style={styles.kpiValue} numberOfLines={1}>
+                {loadingDashboard ? '—' : tile.val}
+              </Text>
+              <Text style={styles.kpiLabel} numberOfLines={1}>
+                {tile.label}
+              </Text>
+              <Text style={styles.kpiSub} numberOfLines={1}>
+                {tile.sub}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* §4.4 "Needs Attention" Block */}
+        <View style={styles.sectionBlock}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Needs Attention</Text>
+            {totalAttentionCount > 0 && (
+              <View style={styles.attentionCountPill}>
+                <Text style={styles.attentionCountText}>{totalAttentionCount} pending</Text>
+              </View>
+            )}
+          </View>
+
+          {totalAttentionCount === 0 ? (
+            <View style={styles.caughtUpCard}>
+              <View style={styles.caughtUpIcon}>
+                <Icon name="checkCircle" size={18} color={T.green} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.caughtUpTitle}>All caught up</Text>
+                <Text style={styles.caughtUpSub}>
+                  No pending bids, buyer counters, or disputed invoices right now.
+                </Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.attentionList}>
+              {attention.bidsAwaitingReply > 0 && (
+                <TouchableOpacity
+                  style={styles.attentionRow}
+                  activeOpacity={0.85}
+                  onPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
+                >
+                  <View style={[styles.attentionIcon, { backgroundColor: `${T.amber}18` }]}>
+                    <Icon name="gavel" size={16} color={T.amber} />
                   </View>
-
-                  <View style={styles.itemBody}>
-                    <View style={styles.itemHeaderRow}>
-                      <Text style={styles.itemName} numberOfLines={1}>{item.name || item.title || 'Aqua Produce'}</Text>
-                      <StatusPill status={itemStatus} />
-                    </View>
-
-                    <View style={styles.itemTagsRow}>
-                      <View style={styles.itemTag}>
-                        <Icon name="shield" size={10} color={T.navy} />
-                        <Text style={styles.itemTagText}>{displayGrade}</Text>
-                      </View>
-                      <View style={styles.itemTag}>
-                        <Text style={styles.itemTagText}>{displayFreshness}</Text>
-                      </View>
-                    </View>
-
-                    <Text style={styles.itemSub} numberOfLines={1}>
-                      {displaySub} • {displayQty}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.attentionRowTitle}>
+                      {attention.bidsAwaitingReply} {attention.bidsAwaitingReply === 1 ? 'bid awaiting' : 'bids awaiting'} your reply
                     </Text>
+                    <Text style={styles.attentionRowSub}>Tap to review and accept, counter, or decline</Text>
+                  </View>
+                  <Icon name="chevronR" size={16} color={T.amber} />
+                </TouchableOpacity>
+              )}
 
-                    <View style={styles.itemLocRow}>
-                      <Icon name="mapPin" size={11} color={T.text3} />
-                      <Text style={styles.itemLocText} numberOfLines={1}>
-                        {displayRegion}
-                      </Text>
+              {attention.buyerCounters > 0 && (
+                <TouchableOpacity
+                  style={styles.attentionRow}
+                  activeOpacity={0.85}
+                  onPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
+                >
+                  <View style={[styles.attentionIcon, { backgroundColor: '#F3E8FF' }]}>
+                    <Icon name="repeat" size={16} color="#7E22CE" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.attentionRowTitle}>
+                      {attention.buyerCounters} counter-offer{attention.buyerCounters === 1 ? '' : 's'} from buyers
+                    </Text>
+                    <Text style={styles.attentionRowSub}>Your turn to respond in negotiation</Text>
+                  </View>
+                  <Icon name="chevronR" size={16} color="#7E22CE" />
+                </TouchableOpacity>
+              )}
+
+              {attention.dealsAwaitingDownpayment > 0 && (
+                <TouchableOpacity
+                  style={styles.attentionRow}
+                  activeOpacity={0.85}
+                  onPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
+                >
+                  <View style={[styles.attentionIcon, { backgroundColor: `${T.info}18` }]}>
+                    <Icon name="clock" size={16} color={T.info} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.attentionRowTitle}>
+                      {attention.dealsAwaitingDownpayment} deal{attention.dealsAwaitingDownpayment === 1 ? '' : 's'} awaiting buyer downpayment
+                    </Text>
+                    <Text style={styles.attentionRowSub}>60-minute buyer settlement window active</Text>
+                  </View>
+                  {attention.earliestDownpaymentSeconds > 0 ? (
+                    <CountdownTimer seedSeconds={attention.earliestDownpaymentSeconds} compact />
+                  ) : (
+                    <Icon name="chevronR" size={16} color={T.info} />
+                  )}
+                </TouchableOpacity>
+              )}
+
+              {attention.disputedInvoices > 0 && (
+                <TouchableOpacity
+                  style={styles.attentionRow}
+                  activeOpacity={0.85}
+                  onPress={() => nav.navigate('InvoiceList', { initialTab: 'Disputed' })}
+                >
+                  <View style={[styles.attentionIcon, { backgroundColor: `${T.danger}18` }]}>
+                    <Icon name="alert" size={16} color={T.danger} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.attentionRowTitle}>
+                      {attention.disputedInvoices} disputed invoice{attention.disputedInvoices === 1 ? '' : 's'}
+                    </Text>
+                    <Text style={styles.attentionRowSub}>View invoice details and contact your branch</Text>
+                  </View>
+                  <Icon name="chevronR" size={16} color={T.danger} />
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </View>
+
+        {/* §4.5 "My Live Listings" Horizontal Carousel */}
+        <View style={styles.sectionBlock}>
+          <View style={styles.sectionHeaderRow}>
+            <View>
+              <Text style={styles.sectionTitle}>My Live Listings</Text>
+              <Text style={styles.sectionSubtitle}>Active stock open for buyers</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
+              style={styles.viewAllBtn}
+            >
+              <Text style={styles.viewAllText}>View all →</Text>
+            </TouchableOpacity>
+          </View>
+
+          {liveListings.length === 0 ? (
+            <Card style={styles.emptyCarouselCard}>
+              <View style={styles.emptyCarouselInner}>
+                <View style={styles.emptyIconCircle}>
+                  <Icon name="package" size={24} color={T.navy} />
+                </View>
+                <Text style={styles.emptyCardTitle}>You have no live listings</Text>
+                <Text style={styles.emptyCardSub}>
+                  List your {productTypeLabel.toLowerCase()} harvest to start receiving bids and direct orders.
+                </Text>
+                <Button
+                  label="+ Create your first listing"
+                  onPress={() => nav.navigate('CreateItem', { mode: 'create' })}
+                  size="sm"
+                  style={{ marginTop: 8 }}
+                />
+              </View>
+            </Card>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.horizontalScroll}
+            >
+              {liveListings.map(item => (
+                <TouchableOpacity
+                  key={item.id}
+                  style={styles.listingCard}
+                  activeOpacity={0.88}
+                  onPress={() => {
+                    setSelectedItem(item);
+                    nav.navigate('ItemDetailSeller', { listingId: item.id, item });
+                  }}
+                >
+                  <View style={styles.listingCardAccent} />
+                  <View style={styles.listingCardBody}>
+                    <View style={styles.listingTopRow}>
+                      <View style={styles.listingThumb}>
+                        {item.primaryImg && String(item.primaryImg).startsWith('http') ? (
+                          <Image source={{ uri: item.primaryImg }} style={styles.listingThumbImg} />
+                        ) : (
+                          <Text style={{ fontSize: 28 }}>{productIcon(item.sub || item.name)}</Text>
+                        )}
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        {item.itemNo ? (
+                          <Text style={styles.itemNoText} numberOfLines={1}>
+                            {item.itemNo}
+                          </Text>
+                        ) : null}
+                        <Text style={styles.listingName} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <Text style={styles.listingSub} numberOfLines={1}>
+                          {item.sub}
+                        </Text>
+                      </View>
+                      <StatusPill status={item.status} />
                     </View>
 
-                    <View style={styles.cardPriceBox}>
-                      <View style={styles.cardPriceRow}>
-                        <Text style={styles.cardPriceUnitLabel}>Unit:</Text>
-                        <Text style={styles.cardPriceUnit}>{displayPrice}</Text>
+                    <View style={styles.listingPriceRow}>
+                      <View>
+                        <Text style={styles.listingPrice}>{item.price}</Text>
+                        <Text style={styles.listingStock}>
+                          {item.remQty} / {item.totalQty} {item.uom} left
+                        </Text>
                       </View>
-                      {displayTotal && (
-                        <View style={styles.cardPriceRow}>
-                          <Text style={styles.cardTotalLabel}>Total:</Text>
-                          <Text style={styles.cardTotalVal}>{displayTotal}</Text>
+                      {item.bids > 0 && (
+                        <View style={styles.bidCountPill}>
+                          <Icon name="gavel" size={11} color="#fff" />
+                          <Text style={styles.bidCountText}>
+                            {item.bids} {item.bids === 1 ? 'bid' : 'bids'}
+                          </Text>
                         </View>
                       )}
                     </View>
 
-                    <TouchableOpacity onPress={() => { setSelectedItem(item); nav.navigate('ItemDetailSeller'); }} style={styles.placeBidBtn} activeOpacity={0.85}>
-                      <Icon name="package" size={13} color="#fff" />
-                      <Text style={styles.placeBidBtnText}>Manage Listing</Text>
-                    </TouchableOpacity>
+                    <View style={styles.listingFooterRow}>
+                      <Text style={styles.expiresLabel}>Expires in</Text>
+                      <CountdownTimer seedSeconds={item.expSecs || 43200} compact />
+                    </View>
                   </View>
                 </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        )}
+              ))}
+            </ScrollView>
+          )}
+        </View>
 
-        {/* CAROUSEL 2: Buyer Requests — Public Dashboard Card Styling */}
-        <SectionHeader
-          title="Buyer Requests"
-          accent="amber"
-          badge={{ label: 'Top 10 Buyer Demands', color: 'amber' }}
-          onSeeAll={() => nav.navigate('BuyerRequestsList')}
-        />
-        {loadingRequests ? (
-          <View style={styles.loaderBox}>
-            <ActivityIndicator size="small" color={T.amber} />
-            <Text style={styles.loaderText}>Loading buyer requests...</Text>
+        {/* §4.6 "New Buyer Requests" Horizontal Carousel */}
+        <View style={styles.sectionBlock}>
+          <View style={styles.sectionHeaderRow}>
+            <View>
+              <Text style={styles.sectionTitle}>New Buyer Requests</Text>
+              <Text style={styles.sectionSubtitle}>Open {productTypeLabel} requirements</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => nav.navigate('SellerTabs', { screen: 'Requests' })}
+              style={styles.viewAllBtn}
+            >
+              <Text style={styles.viewAllText}>View all →</Text>
+            </TouchableOpacity>
           </View>
-        ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hScrollBox}>
-            {filteredRequests.length === 0 && (
-              <View style={styles.emptyBox}>
-                <Text style={styles.emptyText}>No buyer requests found</Text>
+
+          {buyerRequests.length === 0 ? (
+            <Card style={styles.emptyCarouselCard}>
+              <View style={styles.emptyCarouselInner}>
+                <Icon name="search" size={22} color={T.amber} />
+                <Text style={styles.emptyCardTitle}>No open buyer requests right now</Text>
+                <Text style={styles.emptyCardSub}>
+                  We will notify you when buyers post new {productTypeLabel.toLowerCase()} requirements.
+                </Text>
               </View>
-            )}
-            {filteredRequests.slice(0, 10).map((req, idx) => {
-              const reqImgUri = req.imageUrl || req.defaultImageThumbnailUrl || req.thumbnailUrl ||
-                (Array.isArray(req.images) && req.images.length > 0
-                  ? (typeof req.images[0] === 'string' ? req.images[0] : (req.images[0].imageUrl || req.images[0].url))
-                  : null);
-
-              const displayProd = req.subcategoryName || req.categoryName || req.productName || req.subcategory || req.category || req.product || req.title || req.name || 'Seafood Demand';
-              const displayQty = req.targetQuantity ? `${req.targetQuantity} ${req.uom || 'kg'}` : (req.quantity ? `${req.quantity} ${req.uom || 'kg'}` : (req.qty || '500 kg'));
-              const displayLoc = req.destinationRegion || req.region || req.branchName || req.loc || 'Kakinada Hub';
-
-              const rawPrice = req.targetPricePerUnit || req.maxPricePerUnit || req.pricePerUnit || req.price || req.targetPrice;
-              const displayPrice = rawPrice ? `₹${typeof rawPrice === 'number' ? rawPrice.toFixed(2) : rawPrice}/${req.uom || 'kg'}` : 'Open Offer';
-
-              return (
+            </Card>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.horizontalScroll}
+            >
+              {buyerRequests.map(req => (
                 <TouchableOpacity
-                  key={req.id || `buyer_req_${idx}`}
-                  onPress={() => { setSelectedRequest(req); nav.navigate('BuyerRequestDetail'); }}
-                  style={styles.itemCardCarousel}
+                  key={req.id}
+                  style={styles.requestCard}
                   activeOpacity={0.88}
+                  onPress={() => {
+                    setSelectedRequest(req);
+                    nav.navigate('BuyerRequestDetail', { requestId: req.id, request: req });
+                  }}
                 >
-                  <View style={[styles.itemAccent, { backgroundColor: T.amber }]} />
-                  <View style={[styles.itemImgBox, { backgroundColor: `${T.amber}10` }]}>
-                    {reqImgUri ? (
-                      <Image source={{ uri: reqImgUri }} style={styles.itemCardImg} resizeMode="cover" />
-                    ) : (
-                      <Text style={styles.itemEmoji}>{productIcon(displayProd)}</Text>
-                    )}
-                    <View style={[styles.verifiedBadge, { backgroundColor: T.amber }]}>
-                      <Text style={styles.verifiedText}>Buying Demand</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.itemBody}>
-                    <Text style={styles.itemName} numberOfLines={1}>{displayProd}</Text>
-                    <Text style={styles.itemSub} numberOfLines={1}>
-                      Target Qty: {displayQty}
-                    </Text>
-
-                    <View style={styles.itemLocRow}>
-                      <Icon name="mapPin" size={11} color={T.text3} />
-                      <Text style={styles.itemLocText} numberOfLines={1}>
-                        {displayLoc}
-                      </Text>
+                  <View style={[styles.listingCardAccent, { backgroundColor: T.amber }]} />
+                  <View style={styles.listingCardBody}>
+                    <View style={styles.reqHeaderRow}>
+                      <View style={styles.reqBuyerBadge}>
+                        <Text style={styles.reqBuyerBadgeText}>{req.buyer}</Text>
+                      </View>
+                      <View style={styles.reqLocRow}>
+                        <Icon name="mapPin" size={11} color={T.text3} />
+                        <Text style={styles.reqLocText} numberOfLines={1}>
+                          {req.loc}
+                        </Text>
+                      </View>
                     </View>
 
-                    <View style={styles.itemPriceRow}>
-                      <Text style={[styles.itemPrice, { color: T.amber }]}>{displayPrice}</Text>
-                      <CountdownTimer seedSeconds={getSeedSeconds(req.id || `seed_req_${idx}`)} compact />
+                    <View style={styles.reqProductRow}>
+                      <View style={styles.reqEmojiBox}>
+                        <Text style={{ fontSize: 26 }}>{productIcon(req.sub || req.product)}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.listingName} numberOfLines={1}>
+                          {req.product}
+                        </Text>
+                        <Text style={styles.listingSub} numberOfLines={1}>
+                          {req.sub} · {req.qty} needed
+                        </Text>
+                      </View>
                     </View>
 
-                    <TouchableOpacity onPress={() => { setSelectedRequest(req); nav.navigate('BuyerRequestDetail'); }} style={[styles.placeBidBtn, { backgroundColor: T.navy }]} activeOpacity={0.85}>
-                      <Icon name="fileText" size={13} color="#fff" />
-                      <Text style={styles.placeBidBtnText}>Submit Proposal</Text>
-                    </TouchableOpacity>
+                    <View style={styles.reqPriceStrip}>
+                      <View>
+                        <Text style={styles.reqPriceLabel}>Target Price</Text>
+                        <Text style={styles.reqPriceVal}>{req.price}</Text>
+                      </View>
+                      <CountdownTimer seedSeconds={req.expSecs || 28800} compact />
+                    </View>
+
+                    <Button
+                      label="Submit proposal"
+                      size="sm"
+                      fullWidth
+                      onPress={() => {
+                        setSelectedRequest(req);
+                        nav.navigate('BuyerRequestDetail', {
+                          requestId: req.id,
+                          request: req,
+                          openProposalSheet: true,
+                        });
+                      }}
+                    />
                   </View>
                 </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        )}
+              ))}
+            </ScrollView>
+          )}
+        </View>
 
-        <View style={{ height: 40 }} />
+        {/* §4.7 Sales Pipeline (Compact 4-Step Strip) */}
+        <View style={styles.sectionBlock}>
+          <Text style={styles.sectionTitle}>Sales Pipeline</Text>
+          <Card style={styles.pipelineCard}>
+            <View style={styles.pipelineRow}>
+              {[
+                { step: '1', label: 'Offer accepted', count: pipeline.offerAccepted, color: T.amber },
+                { step: '2', label: 'Downpayment verified', count: pipeline.downpaymentVerified, color: T.info },
+                { step: '3', label: 'Contract & dispatch', count: pipeline.contractAndDispatch, color: T.navy },
+                { step: '4', label: 'Invoice settled', count: pipeline.invoiceSettled, color: T.green },
+              ].map((s, idx) => (
+                <React.Fragment key={s.step}>
+                  <View style={styles.pipelineStep}>
+                    <View style={[styles.pipelineCircle, { backgroundColor: `${s.color}18`, borderColor: s.color }]}>
+                      <Text style={[styles.pipelineCount, { color: s.color }]}>{s.count}</Text>
+                    </View>
+                    <Text style={styles.pipelineLabel}>{s.label}</Text>
+                  </View>
+                  {idx < 3 && <View style={styles.pipelineConnector} />}
+                </React.Fragment>
+              ))}
+            </View>
+          </Card>
+        </View>
       </ScrollView>
 
-      {/* Filter modal */}
-      <Modal visible={filterOpen} transparent animationType="slide" onRequestClose={() => setFilterOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Filter Listings & Requests</Text>
-              <TouchableOpacity onPress={() => setFilterOpen(false)} style={styles.closeBtn}>
-                <Text style={{ fontSize: 16, color: T.text3 }}>✕</Text>
+      {/* Category Filter Sheet */}
+      <Modal
+        visible={showCategorySheet}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCategorySheet(false)}
+      >
+        <View style={styles.sheetOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            onPress={() => setShowCategorySheet(false)}
+          />
+          <View style={styles.sheetContainer}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Filter by Category</Text>
+              <TouchableOpacity onPress={() => setShowCategorySheet(false)}>
+                <Icon name="x" size={20} color={T.text2} />
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={[styles.catOption, !selectedCategoryId && styles.catOptionActive]}
+              onPress={() => {
+                setSelectedCategoryId('');
+                setShowCategorySheet(false);
+              }}
+            >
+              <Text style={[styles.catOptionText, !selectedCategoryId && styles.catOptionTextActive]}>
+                All categories
+              </Text>
+              {!selectedCategoryId && <Icon name="check" size={16} color={T.navy} />}
+            </TouchableOpacity>
+            {sellerCategories.map(cat => {
+              const active = selectedCategoryId === cat.id;
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[styles.catOption, active && styles.catOptionActive]}
+                  onPress={() => {
+                    setSelectedCategoryId(cat.id);
+                    setShowCategorySheet(false);
+                  }}
+                >
+                  <Text style={[styles.catOptionText, active && styles.catOptionTextActive]}>
+                    {cat.name}
+                  </Text>
+                  {active && <Icon name="check" size={16} color={T.navy} />}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Custom Date Range Modal */}
+      <Modal
+        visible={showCustomDateModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowCustomDateModal(false)}
+      >
+        <View style={styles.sheetOverlay}>
+          <View style={styles.customDateBox}>
+            <Text style={styles.sheetTitle}>Custom Date Range</Text>
+            <Text style={styles.customDateHint}>Enter dates in YYYY-MM-DD format</Text>
+            <View style={{ gap: 10, marginVertical: 12 }}>
+              <View>
+                <Text style={styles.inputLabel}>From Date</Text>
+                <TextInput
+                  value={customFrom}
+                  onChangeText={setCustomFrom}
+                  placeholder="2026-01-01"
+                  placeholderTextColor={T.text3}
+                  style={styles.dateInput}
+                />
+              </View>
+              <View>
+                <Text style={styles.inputLabel}>To Date</Text>
+                <TextInput
+                  value={customTo}
+                  onChangeText={setCustomTo}
+                  placeholder="2026-12-31"
+                  placeholderTextColor={T.text3}
+                  style={styles.dateInput}
+                />
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button
+                label="Cancel"
+                variant="secondary"
+                style={{ flex: 1 }}
+                onPress={() => setShowCustomDateModal(false)}
+              />
+              <Button
+                label="Apply"
+                style={{ flex: 1 }}
+                onPress={() => {
+                  setShowCustomDateModal(false);
+                  loadDashboardAll();
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* §4.3 Drilldown Bottom Sheet */}
+      <Modal
+        visible={Boolean(drilldownMetric)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setDrilldownMetric(null)}
+      >
+        <View style={styles.sheetOverlay}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            onPress={() => setDrilldownMetric(null)}
+          />
+          <View style={[styles.sheetContainer, { maxHeight: '75%' }]}>
+            <View style={styles.sheetHeader}>
+              <View>
+                <Text style={styles.sheetTitle}>{drilldownTitle}</Text>
+                <Text style={styles.customDateHint}>
+                  {datePreset} · {selectedCategoryName}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setDrilldownMetric(null)}>
+                <Icon name="x" size={20} color={T.text2} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
-              <Text style={styles.filterLabel}>Status</Text>
-              <View style={styles.chipRow}>
-                {STATUS_OPTIONS.map(s => (
-                  <TouchableOpacity
-                    key={s}
-                    onPress={() => setDraft(d => ({ ...d, status: s }))}
-                    style={[styles.chip, draft.status === s && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, draft.status === s && styles.chipTextActive]}>{s}</Text>
-                  </TouchableOpacity>
-                ))}
+            {loadingDrilldown ? (
+              <View style={{ padding: 32, alignItems: 'center', gap: 8 }}>
+                <ActivityIndicator color={T.navy} />
+                <Text style={styles.customDateHint}>Loading records…</Text>
               </View>
+            ) : (
+              <FlatList
+                data={drilldownItems}
+                keyExtractor={(item, index) => String(item.id || index)}
+                renderItem={({ item }) => {
+                  const title =
+                    item.name ||
+                    item.productName ||
+                    item.listingName ||
+                    item.invoiceNumber ||
+                    'Record';
+                  const sub =
+                    item.subcategoryName ||
+                    item.buyerCode ||
+                    item.counterParty ||
+                    item.region ||
+                    '';
+                  const rightVal =
+                    item.price ||
+                    (item.askingPrice ? `₹${item.askingPrice}/${item.uom || 'kg'}` : '') ||
+                    (item.pricePerUnit ? `₹${item.pricePerUnit}/${item.uom || 'kg'}` : '') ||
+                    (item.totalAmount ? fmtINR(Number(item.totalAmount)) : '');
 
-              <Text style={styles.filterLabel}>Category</Text>
-              <View style={styles.chipRow}>
-                {CATEGORY_OPTIONS.map(c => (
-                  <TouchableOpacity
-                    key={c}
-                    onPress={() => setDraft(d => ({ ...d, category: c }))}
-                    style={[styles.chip, draft.category === c && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, draft.category === c && styles.chipTextActive]}>{c}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+                  return (
+                    <TouchableOpacity
+                      style={styles.drilldownRow}
+                      onPress={() => handleDrilldownRowPress(item)}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.drilldownRowTitle} numberOfLines={1}>
+                          {title}
+                        </Text>
+                        {sub ? (
+                          <Text style={styles.drilldownRowSub} numberOfLines={1}>
+                            {sub}
+                          </Text>
+                        ) : null}
+                      </View>
+                      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                        {rightVal ? (
+                          <Text style={styles.drilldownRowVal}>{rightVal}</Text>
+                        ) : null}
+                        {item.status ? <StatusPill status={item.status} /> : null}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                }}
+                ListEmptyComponent={
+                  <View style={{ padding: 28, alignItems: 'center' }}>
+                    <Text style={styles.customDateHint}>
+                      No records found for this period.
+                    </Text>
+                  </View>
+                }
+              />
+            )}
 
-              <Text style={styles.filterLabel}>Grade</Text>
-              <View style={styles.chipRow}>
-                {GRADE_OPTIONS.map(g => (
-                  <TouchableOpacity
-                    key={g}
-                    onPress={() => setDraft(d => ({ ...d, grade: g }))}
-                    style={[styles.chip, draft.grade === g && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, draft.grade === g && styles.chipTextActive]}>{g}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <Text style={styles.filterLabel}>Freshness</Text>
-              <View style={styles.chipRow}>
-                {FRESHNESS_OPTIONS.map(f => (
-                  <TouchableOpacity
-                    key={f}
-                    onPress={() => setDraft(d => ({ ...d, freshness: f }))}
-                    style={[styles.chip, draft.freshness === f && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, draft.freshness === f && styles.chipTextActive]}>{f}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </ScrollView>
-
-            <View style={styles.modalFooter}>
-              <Button label="Reset All" variant="secondary" onPress={resetFilter} style={{ flex: 1 }} />
-              <Button label="Apply Filters" variant="primary" onPress={applyFilter} style={{ flex: 1 }} />
-            </View>
+            <TouchableOpacity style={styles.drilldownFooterBtn} onPress={handleDrilldownViewAll}>
+              <Text style={styles.drilldownFooterText}>View all →</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -644,152 +1164,311 @@ export const SellerHomeScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F1F5F9' },
-  pinned: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6, gap: 10, backgroundColor: '#F1F5F9' },
-  searchRow: { flexDirection: 'row', gap: 10 },
-  searchBox: {
-    flex: 1,
+  container: { flex: 1, backgroundColor: T.bg },
+  greetingBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 42,
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  searchInput: { flex: 1, fontSize: 13, color: T.text1, paddingVertical: 0 },
-  clearText: { fontSize: 14, color: T.text3, paddingHorizontal: 4 },
-  filterBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  filterBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: T.amber,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
-
-  topCatBar: { paddingBottom: 2, paddingTop: 4, gap: 8 },
-  topCatChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#CBD5E1',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  topCatChipActive: {
-    backgroundColor: T.navy,
-    borderColor: T.navy,
-  },
-  topCatEmoji: { fontSize: 13 },
-  topCatText: { fontSize: 12, fontWeight: '700', color: T.text2 },
-  topCatTextActive: { color: '#FFFFFF', fontWeight: '800' },
-
-  loaderBox: { paddingVertical: 24, alignItems: 'center', gap: 8 },
-  loaderText: { fontSize: 12, color: T.text2, fontWeight: '600' },
-  emptyBox: { paddingHorizontal: 20, paddingVertical: 20 },
-  emptyText: { fontSize: 13, color: T.text3 },
-
-  hScrollBox: { paddingLeft: 16, paddingRight: 16, gap: 12, paddingVertical: 6 },
-  addTileCard: {
-    width: 140,
-    height: 245,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: `${T.navy}30`,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 10,
+    backgroundColor: T.card,
+    borderBottomWidth: 1,
+    borderBottomColor: T.hairline,
     gap: 10,
   },
-  addCircle: { width: 44, height: 44, borderRadius: 22, backgroundColor: `${T.navy}12`, alignItems: 'center', justifyContent: 'center' },
-  addText: { fontSize: 12, fontWeight: '800', color: T.navy, textAlign: 'center', lineHeight: 16 },
-
-  // Public Dashboard Card Styling
-  itemCardCarousel: { width: 225, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#E2E8F0', overflow: 'hidden', shadowColor: '#0F172A', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
-  itemAccent: { height: 3, backgroundColor: T.navy },
-  itemImgBox: { height: 95, backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  itemCardImg: { width: '100%', height: '100%' },
-  itemEmoji: { fontSize: 48 },
-  verifiedBadge: { position: 'absolute', top: 6, right: 6, backgroundColor: T.green, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 },
-  verifiedText: { fontSize: 9, fontWeight: '800', color: '#fff' },
-
-  itemBody: { padding: 12, gap: 5 },
-  itemHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  itemName: { flex: 1, fontSize: 14, fontWeight: '900', color: T.text1 },
-  itemSub: { fontSize: 11, color: T.text2, fontWeight: '600' },
-  itemLocRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  itemLocText: { fontSize: 11, color: T.text3, flexShrink: 1 },
-
-  cardPriceBox: {
-    backgroundColor: '#F8FAFC',
-    borderRadius: 8,
-    paddingHorizontal: 8,
+  greetingLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  greetingTitle: { fontSize: 18, fontWeight: '900', color: T.text1 },
+  greetingChips: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ptChip: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12 },
+  ptChipText: { fontSize: 11, fontWeight: '800' },
+  branchTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
     paddingVertical: 5,
-    gap: 3,
-    borderWidth: 1,
-    borderColor: '#F1F5F9',
-    marginTop: 2,
+    borderRadius: 10,
+    backgroundColor: `${T.navy}08`,
+    maxWidth: 150,
   },
-  cardPriceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardPriceUnitLabel: { fontSize: 10, fontWeight: '700', color: T.text3 },
-  cardPriceUnit: { fontSize: 13, fontWeight: '900', color: T.navy },
-  cardTotalLabel: { fontSize: 10, fontWeight: '800', color: T.green },
-  cardTotalVal: { fontSize: 13, fontWeight: '900', color: T.green },
-  itemPriceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 2 },
-  itemPrice: { fontSize: 14, fontWeight: '900', color: T.navy },
-  itemTagsRow: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
-  itemTag: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: `${T.navy}08`, borderWidth: 1, borderColor: `${T.navy}20` },
-  itemTagText: { fontSize: 9, fontWeight: '700', color: T.navy },
-  placeBidBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 36, borderRadius: 10, backgroundColor: T.amber, marginTop: 4 },
-  placeBidBtnText: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  branchTagText: { fontSize: 11, fontWeight: '700', color: T.navy },
 
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
-  modalSheet: { backgroundColor: T.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, gap: 14 },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  modalTitle: { fontSize: 18, fontWeight: '900', color: T.text1 },
-  closeBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
-  filterLabel: { fontSize: 11, fontWeight: '800', color: T.text3, textTransform: 'uppercase', marginTop: 10, marginBottom: 6 },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' },
-  chipActive: { backgroundColor: T.navy, borderColor: T.navy },
-  chipText: { fontSize: 12, fontWeight: '700', color: T.text2 },
-  chipTextActive: { color: '#FFFFFF', fontWeight: '800' },
-  modalFooter: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  filterSection: { paddingTop: 10, paddingBottom: 4 },
+  filterScroll: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+    backgroundColor: T.card,
+    borderWidth: 1,
+    borderColor: T.cardBorder,
+  },
+  filterChipActive: { backgroundColor: T.navy, borderColor: T.navy },
+  filterChipText: { fontSize: 12, fontWeight: '700', color: T.text2 },
+  filterChipTextActive: { color: '#fff' },
+  filterDivider: { width: 1, height: 20, backgroundColor: T.cardBorder, marginHorizontal: 2 },
+
+  kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    gap: 10,
+  },
+  kpiTile: {
+    width: '48%',
+    flexGrow: 1,
+    backgroundColor: T.card,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: T.cardBorder,
+    ...T.shadowSoft,
+  },
+  kpiTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  kpiIconBox: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  kpiValue: { fontSize: 22, fontWeight: '900', color: T.text1, fontVariant: ['tabular-nums'] },
+  kpiLabel: { fontSize: 12, fontWeight: '800', color: T.text1, marginTop: 2 },
+  kpiSub: { fontSize: 11, color: T.text3, marginTop: 1 },
+
+  sectionBlock: { paddingHorizontal: 16, marginTop: 18, gap: 10 },
+  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sectionTitle: { fontSize: 16, fontWeight: '900', color: T.text1 },
+  sectionSubtitle: { fontSize: 11, color: T.text3, fontWeight: '600', marginTop: 1 },
+  viewAllBtn: { paddingVertical: 4, paddingLeft: 8 },
+  viewAllText: { fontSize: 12, fontWeight: '800', color: T.navy },
+
+  attentionCountPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    backgroundColor: `${T.amber}20`,
+  },
+  attentionCountText: { fontSize: 11, fontWeight: '800', color: T.amber },
+  caughtUpCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 12,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  caughtUpIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#D1FAE5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  caughtUpTitle: { fontSize: 13, fontWeight: '800', color: '#065F46' },
+  caughtUpSub: { fontSize: 11, color: '#047857', marginTop: 1 },
+
+  attentionList: { gap: 8 },
+  attentionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    backgroundColor: T.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: T.cardBorder,
+  },
+  attentionIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  attentionRowTitle: { fontSize: 13, fontWeight: '800', color: T.text1 },
+  attentionRowSub: { fontSize: 11, color: T.text2, marginTop: 1 },
+
+  horizontalScroll: { gap: 12, paddingRight: 8 },
+  listingCard: {
+    width: 280,
+    borderRadius: 14,
+    backgroundColor: T.card,
+    borderWidth: 1,
+    borderColor: T.cardBorder,
+    overflow: 'hidden',
+  },
+  requestCard: {
+    width: 280,
+    borderRadius: 14,
+    backgroundColor: T.card,
+    borderWidth: 1,
+    borderColor: T.cardBorder,
+    overflow: 'hidden',
+  },
+  listingCardAccent: { height: 3, backgroundColor: T.navy },
+  listingCardBody: { padding: 13, gap: 10 },
+  listingTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  listingThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    backgroundColor: `${T.navy}08`,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  listingThumbImg: { width: '100%', height: '100%' },
+  itemNoText: { fontSize: 10, fontWeight: '800', color: T.navy, letterSpacing: 0.3 },
+  listingName: { fontSize: 15, fontWeight: '800', color: T.text1 },
+  listingSub: { fontSize: 12, color: T.text2, fontWeight: '600' },
+  listingPriceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: T.bg,
+  },
+  listingPrice: { fontSize: 17, fontWeight: '900', color: T.navy, fontVariant: ['tabular-nums'] },
+  listingStock: { fontSize: 11, color: T.text2, fontWeight: '600', marginTop: 1 },
+  bidCountPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: T.amber,
+  },
+  bidCountText: { fontSize: 11, fontWeight: '800', color: '#fff' },
+  listingFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  expiresLabel: { fontSize: 11, color: T.text3, fontWeight: '600' },
+
+  reqHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  reqBuyerBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: `${T.amber}18`,
+  },
+  reqBuyerBadgeText: { fontSize: 11, fontWeight: '800', color: T.amber },
+  reqLocRow: { flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: 140 },
+  reqLocText: { fontSize: 11, color: T.text3, fontWeight: '600' },
+  reqProductRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  reqEmojiBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: `${T.amber}12`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reqPriceStrip: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: T.bg,
+  },
+  reqPriceLabel: { fontSize: 10, color: T.text3, fontWeight: '700', textTransform: 'uppercase' },
+  reqPriceVal: { fontSize: 16, fontWeight: '900', color: T.amber, fontVariant: ['tabular-nums'] },
+
+  emptyCarouselCard: { padding: 18 },
+  emptyCarouselInner: { alignItems: 'center', gap: 6 },
+  emptyIconCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: `${T.navy}10`,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyCardTitle: { fontSize: 15, fontWeight: '800', color: T.text1 },
+  emptyCardSub: { fontSize: 12, color: T.text2, textAlign: 'center', lineHeight: 18 },
+
+  pipelineCard: { padding: 14 },
+  pipelineRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  pipelineStep: { flex: 1, alignItems: 'center', gap: 6 },
+  pipelineCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pipelineCount: { fontSize: 15, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  pipelineLabel: { fontSize: 10, fontWeight: '700', color: T.text2, textAlign: 'center', lineHeight: 13 },
+  pipelineConnector: { width: 16, height: 2, backgroundColor: T.cardBorder, marginTop: 18 },
+
+  sheetOverlay: { flex: 1, backgroundColor: T.overlay, justifyContent: 'flex-end' },
+  sheetContainer: {
+    backgroundColor: T.card,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    padding: 20,
+    paddingBottom: 28,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: T.hairline,
+    marginBottom: 8,
+  },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: T.text1 },
+  catOption: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 13,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+  },
+  catOptionActive: { backgroundColor: `${T.navy}08` },
+  catOptionText: { fontSize: 14, fontWeight: '600', color: T.text1 },
+  catOptionTextActive: { fontWeight: '800', color: T.navy },
+
+  customDateBox: {
+    backgroundColor: T.card,
+    marginHorizontal: 24,
+    marginBottom: '40%',
+    borderRadius: 18,
+    padding: 20,
+  },
+  customDateHint: { fontSize: 12, color: T.text3, marginTop: 2 },
+  inputLabel: { fontSize: 12, fontWeight: '700', color: T.text2, marginBottom: 4 },
+  dateInput: {
+    height: 42,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: T.cardBorder,
+    backgroundColor: T.bg,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: T.text1,
+  },
+
+  drilldownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: T.hairline,
+    gap: 10,
+  },
+  drilldownRowTitle: { fontSize: 14, fontWeight: '700', color: T.text1 },
+  drilldownRowSub: { fontSize: 12, color: T.text3, marginTop: 2 },
+  drilldownRowVal: { fontSize: 14, fontWeight: '800', color: T.navy },
+  drilldownFooterBtn: {
+    marginTop: 12,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: `${T.navy}10`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  drilldownFooterText: { fontSize: 13, fontWeight: '800', color: T.navy },
 });

@@ -21,12 +21,40 @@ export interface UserProfile {
   userRole?: string;
   accountType?: string;
   type?: string;
+  productTypeId?: string;
+  productTypeName?: string;
+  branchId?: string;
   branchName?: string;
+  branchPhone?: string;
+  branchAddress?: string;
   region?: string;
   stateId?: string | number;
   stateName?: string;
   districtId?: string | number;
   districtName?: string;
+  city?: string;
+  pincode?: string;
+  address?: string;
+  coastalPorts?: any[];
+  inlandAquaFarms?: any[];
+  operatingStates?: any[];
+  operatingDistricts?: any[];
+  paymentAgreementType?: string;
+  categories?: any[];
+  subcategories?: any[];
+  kycStatus?: string;
+  gstNumber?: string;
+  panNumber?: string;
+  aadhaarNumber?: string;
+  documents?: any[];
+  bankDetails?: {
+    accountHolderName?: string;
+    accountNumber?: string;
+    ifscCode?: string;
+    bankName?: string;
+    branchName?: string;
+    upiId?: string;
+  };
   dealsCount?: number | string;
   totalDeals?: number | string;
   deals?: number | string;
@@ -50,6 +78,8 @@ interface AppState {
   registeredPhone: string;
   registrationStatus: string | null;
   user: UserProfile | null;
+  unreadNotificationCount: number;
+  dueDownpaymentsCount: number;
   selectedItem: any;
   selectedRequest: any;
   toast: { msg: string; visible: boolean; type: 'success' | 'error' | 'info' };
@@ -60,6 +90,10 @@ interface AppState {
   setRegisteredPhone: (phone: string) => void;
   setRegistrationStatus: (status: string | null) => void;
   setUser: (user: UserProfile | null) => void;
+  setUnreadNotificationCount: (count: number) => void;
+  setDueDownpaymentsCount: (count: number) => void;
+  refreshUnreadCount: () => Promise<void>;
+  refreshDueDownpaymentsCount: () => Promise<void>;
   fetchUserProfile: (tokenOverride?: string) => Promise<UserProfile | null>;
   loadToken: () => Promise<void>;
   setSelectedItem: (item: any) => void;
@@ -87,6 +121,40 @@ const getApiUrl = (endpoint: string, base: string) => {
   return `${resolvedBase}${cleanEndpoint}`;
 };
 
+function normalizeUserProfile(raw: any): UserProfile | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const bp = raw.businessProfile || raw.profile || {};
+  return {
+    ...raw,
+    productTypeId: raw.productTypeId || bp.productTypeId || raw.productType?.id,
+    productTypeName: raw.productTypeName || bp.productTypeName || raw.productType?.name,
+    branchId: raw.branchId || bp.branchId || raw.branch?.id,
+    branchName: raw.branchName || bp.branchName || raw.branch?.name,
+    branchPhone: raw.branchPhone || bp.branchPhone || raw.branch?.phone || raw.branch?.contactPhone,
+    branchAddress: raw.branchAddress || bp.branchAddress || raw.branch?.address,
+    coastalPorts: raw.coastalPorts || bp.coastalPorts || raw.ports || [],
+    inlandAquaFarms: raw.inlandAquaFarms || bp.inlandAquaFarms || raw.aquaFarms || raw.farms || [],
+    operatingStates: raw.operatingStates || bp.operatingStates || raw.states || [],
+    operatingDistricts: raw.operatingDistricts || bp.operatingDistricts || raw.districts || [],
+    paymentAgreementType: raw.paymentAgreementType || bp.paymentAgreementType || raw.paymentAgreement || 'Downpayment15',
+    categories: raw.categories || bp.categories || raw.selectedCategories || [],
+    subcategories: raw.subcategories || raw.subCategories || bp.subcategories || bp.subCategories || [],
+    kycStatus: raw.kycStatus || bp.kycStatus || raw.verificationStatus || 'Verified',
+    gstNumber: raw.gstNumber || raw.gstin || bp.gstNumber || bp.gstin,
+    panNumber: raw.panNumber || raw.pan || bp.panNumber || bp.pan,
+    aadhaarNumber: raw.aadhaarNumber || raw.aadhaar || bp.aadhaarNumber,
+    documents: raw.documents || bp.documents || raw.kycDocuments || [],
+    bankDetails: raw.bankDetails || bp.bankDetails || raw.bankAccount || {
+      accountHolderName: raw.accountHolderName || bp.accountHolderName,
+      accountNumber: raw.accountNumber || bp.accountNumber,
+      ifscCode: raw.ifscCode || bp.ifscCode,
+      bankName: raw.bankName || bp.bankName,
+      branchName: raw.bankBranchName || bp.bankBranchName,
+      upiId: raw.upiId || bp.upiId,
+    },
+  };
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   role: 'seller',
   isLoggedIn: false,
@@ -94,6 +162,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   registeredPhone: '',
   registrationStatus: null,
   user: null,
+  unreadNotificationCount: 0,
+  dueDownpaymentsCount: 0,
   selectedItem: null,
   selectedRequest: null,
   toast: { msg: '', visible: false, type: 'success' },
@@ -137,7 +207,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  setUser: (user) => {
+  setUser: (rawUser) => {
+    const user = normalizeUserProfile(rawUser);
     const userPhone = user?.phoneNumber || user?.phone || user?.mobile;
     if (userPhone) {
       set({ user, registeredPhone: String(userPhone) });
@@ -152,34 +223,122 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  setUnreadNotificationCount: (count) => {
+    set({ unreadNotificationCount: Math.max(0, count) });
+  },
+
+  setDueDownpaymentsCount: (count) => {
+    set({ dueDownpaymentsCount: Math.max(0, count) });
+  },
+
+  refreshDueDownpaymentsCount: async () => {
+    const state = get();
+    const activeToken =
+      state.token ||
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+    if (!activeToken) return;
+
+    try {
+      const url = getApiUrl('/api/v1/deals/downpayments/mine', state.apiBaseUrl);
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${activeToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (res.ok) {
+        const raw = await res.json();
+        const unwrapped = raw?.value ?? raw;
+        const list = Array.isArray(unwrapped)
+          ? unwrapped
+          : Array.isArray(unwrapped?.items)
+          ? unwrapped.items
+          : Array.isArray(unwrapped?.data)
+          ? unwrapped.data
+          : [];
+        const dueCount = list.filter((d: any) => {
+          const st = String(d.downpaymentStatus || d.status || '').toLowerCase();
+          return st === 'pending' || st === 'claimed';
+        }).length;
+        set({ dueDownpaymentsCount: dueCount });
+      }
+    } catch {
+      // ignore background badge refresh errors
+    }
+  },
+
+  refreshUnreadCount: async () => {
+    const state = get();
+    const activeToken =
+      state.token ||
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+    if (!activeToken) return;
+
+    try {
+      const url = getApiUrl('/api/v1/notifications?unreadOnly=true&page=1&pageSize=30', state.apiBaseUrl);
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${activeToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const items = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.data)
+          ? data.data
+          : [];
+        const total = Number(data?.unreadCount ?? data?.totalCount ?? items.length);
+        set({ unreadNotificationCount: isNaN(total) ? items.length : total });
+      }
+    } catch (e) {
+      // ignore background badge refresh errors
+    }
+  },
+
   fetchUserProfile: async (tokenOverride?: string) => {
     const state = get();
-    const activeToken = tokenOverride || state.token || (await AsyncStorage.getItem('sm_access_token')) || (await AsyncStorage.getItem('sm_auth_token'));
+    const activeToken =
+      tokenOverride ||
+      state.token ||
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
     if (!activeToken) return null;
 
     try {
       const url = getApiUrl('/api/v1/auth/me', state.apiBaseUrl);
-      console.log('Fetching user profile from:', url);
       const res = await fetch(url, {
         headers: {
-          'Authorization': `Bearer ${activeToken}`,
+          Authorization: `Bearer ${activeToken}`,
           'Content-Type': 'application/json',
         },
       });
 
       if (res.ok) {
         const meData = await res.json();
-        console.log('GET /api/v1/auth/me success in store:', meData);
-        state.setUser(meData);
+        const normalized = normalizeUserProfile(meData);
+        state.setUser(normalized);
 
-        const userRoleStr = (meData.role || meData.tradeRole || meData.userRole || meData.type || '').toLowerCase();
+        const userRoleStr = (
+          meData.role ||
+          meData.tradeRole ||
+          meData.userRole ||
+          meData.type ||
+          ''
+        ).toLowerCase();
         if (userRoleStr.includes('buyer') || userRoleStr.includes('trader')) {
           state.setRole('buyer');
         } else if (userRoleStr.includes('seller') || userRoleStr.includes('farmer')) {
           state.setRole('seller');
         }
 
-        return meData;
+        state.refreshUnreadCount();
+        return normalized;
       }
     } catch (err) {
       console.warn('Error fetching /api/v1/auth/me in store:', err);
@@ -194,10 +353,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     let userObj: UserProfile | null = null;
     if (savedProfile) {
       try {
-        userObj = JSON.parse(savedProfile);
+        userObj = normalizeUserProfile(JSON.parse(savedProfile));
       } catch (e) {}
     }
-    const resolvedPhone = savedPhone || userObj?.phoneNumber || userObj?.phone || userObj?.mobile || '';
+    const resolvedPhone =
+      savedPhone || userObj?.phoneNumber || userObj?.phone || userObj?.mobile || '';
     if (savedToken) {
       set({ token: savedToken, user: userObj, registeredPhone: resolvedPhone });
       get().fetchUserProfile(savedToken);
@@ -250,6 +410,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     await AsyncStorage.removeItem('sm_refresh_token');
     await AsyncStorage.removeItem('sm_user_profile');
     await AsyncStorage.removeItem('sm_registered_phone');
-    set({ isLoggedIn: false, role: 'seller', token: null, registeredPhone: '', user: null });
+    set({
+      isLoggedIn: false,
+      role: 'seller',
+      token: null,
+      registeredPhone: '',
+      user: null,
+      unreadNotificationCount: 0,
+    });
   },
 }));

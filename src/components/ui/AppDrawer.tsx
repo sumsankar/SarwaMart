@@ -1,5 +1,16 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Modal, ScrollView, Animated, useWindowDimensions } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  Modal,
+  ScrollView,
+  Animated,
+  useWindowDimensions,
+  Linking,
+  Alert,
+} from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
@@ -7,6 +18,7 @@ import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
+import { getSellerProductTypeLabel, isSellerAqua } from '../../services/sellerService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
@@ -16,20 +28,26 @@ interface Props {
 }
 
 const SELLER_ITEMS = [
-  { icon: 'home', label: 'Home', route: 'SellerTabs' as const },
-  { icon: 'package', label: 'My Items', route: 'MyItems' as const },
-  { icon: 'invoice', label: 'Invoices', route: 'InvoiceList' as const },
-  { icon: 'bell', label: 'Notifications', route: 'Notifications' as const },
-  { icon: 'globe', label: 'Language', route: 'Language' as const },
+  { icon: 'home', label: 'Home', route: 'SellerTabs', params: { screen: 'Home' } },
+  { icon: 'package', label: 'My Listings', route: 'SellerTabs', params: { screen: 'My Listings' } },
+  { icon: 'search', label: 'Buyer Requests', route: 'SellerTabs', params: { screen: 'Requests' } },
+  { icon: 'send', label: 'My Proposals', route: 'SellerTabs', params: { screen: 'Proposals' } },
+  { icon: 'fish', label: 'Market (Live Listings)', route: 'ItemsForBidList', params: { readOnly: true } },
+  { icon: 'invoice', label: 'Invoices', route: 'SellerTabs', params: { screen: 'Invoices' } },
+  { icon: 'bell', label: 'Notifications', route: 'Notifications' },
+  { icon: 'user', label: 'My Profile', route: 'Profile' },
+  { icon: 'globe', label: 'Language', route: 'Language' },
 ];
 
 const BUYER_ITEMS = [
-  { icon: 'home', label: 'Home', route: 'BuyerTabs' as const },
-  { icon: 'gavel', label: 'My Bids', route: 'MyBids' as const },
-  { icon: 'edit', label: 'My Requests', route: 'MyRequests' as const },
-  { icon: 'invoice', label: 'Invoices', route: 'InvoiceList' as const },
-  { icon: 'bell', label: 'Notifications', route: 'Notifications' as const },
-  { icon: 'globe', label: 'Language', route: 'Language' as const },
+  { icon: 'home', label: 'Home', route: 'BuyerTabs', params: { screen: 'Home' } },
+  { icon: 'package', label: 'Market', route: 'BuyerTabs', params: { screen: 'Market' } },
+  { icon: 'gavel', label: 'My Bids', route: 'BuyerTabs', params: { screen: 'My Bids' } },
+  { icon: 'edit', label: 'My Requests', route: 'BuyerTabs', params: { screen: 'My Requests' } },
+  { icon: 'invoice', label: 'Payments', route: 'BuyerTabs', params: { screen: 'Payments' } },
+  { icon: 'bell', label: 'Notifications', route: 'Notifications' },
+  { icon: 'user', label: 'My Profile', route: 'Profile' },
+  { icon: 'globe', label: 'Language', route: 'Language' },
 ];
 
 export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
@@ -38,12 +56,19 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
   const isSeller = role === 'seller';
   const items = isSeller ? SELLER_ITEMS : BUYER_ITEMS;
 
-  const rawName = user?.fullName || user?.name || (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null);
-  const userName = rawName || (isSeller ? 'Ravi Kumar' : 'Priya Nair');
+  const rawName =
+    user?.fullName ||
+    user?.name ||
+    (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null);
+  const userName = rawName || (isSeller ? 'Seller' : 'Buyer');
 
   const userPhone = user?.phoneNumber || user?.phone || user?.mobile || '';
   const userCompany = user?.companyName || user?.businessName || '';
   const accountType = user?.accountType || user?.type || 'Individual';
+  const productTypeLabel = getSellerProductTypeLabel(user);
+  const aqua = isSellerAqua(user);
+  const branchName = user?.branchName || 'SarwaMart Branch';
+  const branchPhone = user?.branchPhone || '+911800123456';
 
   const { width: screenW } = useWindowDimensions();
   const panelW = screenW * 0.8;
@@ -64,6 +89,21 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
       }),
     ]).start();
   }, [open, panelW, translateX, overlayOpacity]);
+
+  const handleHelpSupport = () => {
+    onClose();
+    Alert.alert(
+      'Help & Branch Support',
+      `Assigned Branch: ${branchName}\nNeed help with listings, deals, or settlements?`,
+      [
+        { text: 'Close', style: 'cancel' },
+        {
+          text: 'Call Branch',
+          onPress: () => Linking.openURL(`tel:${branchPhone}`),
+        },
+      ]
+    );
+  };
 
   return (
     <Modal visible={open} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
@@ -86,7 +126,12 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
                 {isSeller ? 'Seller' : 'Buyer'}
               </Text>
             </View>
-            <View style={styles.indBadge}><Text style={styles.indBadgeText}>{accountType}</Text></View>
+            <View style={[styles.ptBadge, { backgroundColor: aqua ? 'rgba(20,184,166,0.25)' : 'rgba(56,189,248,0.25)' }]}>
+              <Text style={styles.ptBadgeText}>{productTypeLabel}</Text>
+            </View>
+            <View style={styles.indBadge}>
+              <Text style={styles.indBadgeText}>{accountType}</Text>
+            </View>
           </View>
           <TouchableOpacity onPress={() => { onClose(); nav.navigate('Profile'); }}>
             <Text style={styles.viewProfile}>View profile →</Text>
@@ -96,7 +141,10 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
           {items.map(item => (
             <TouchableOpacity
               key={item.label}
-              onPress={() => { onClose(); nav.navigate(item.route as any); }}
+              onPress={() => {
+                onClose();
+                nav.navigate(item.route as any, (item as any).params);
+              }}
               style={styles.item}
             >
               <Icon name={item.icon} size={20} color={T.navy} />
@@ -104,7 +152,7 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
               <Icon name="chevronR" size={14} color={T.text3} />
             </TouchableOpacity>
           ))}
-          <TouchableOpacity style={styles.item} onPress={onClose}>
+          <TouchableOpacity style={styles.item} onPress={handleHelpSupport}>
             <Icon name="help" size={20} color={T.navy} />
             <Text style={styles.itemLabel}>Help & Support</Text>
             <Icon name="chevronR" size={14} color={T.text3} />
@@ -113,7 +161,11 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
         <View style={styles.footer}>
           <Text style={styles.version}>v1.0.0 · SarwaMart India</Text>
           <TouchableOpacity
-            onPress={async () => { onClose(); await logout(); nav.reset({ index: 0, routes: [{ name: 'PublicLanding' }] }); }}
+            onPress={async () => {
+              onClose();
+              await logout();
+              nav.reset({ index: 0, routes: [{ name: 'PublicLanding' }] });
+            }}
             style={styles.logoutBtn}
           >
             <Icon name="logout" size={16} color={T.danger} />
@@ -127,20 +179,51 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
 
 const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: T.overlay },
-  panel: { position: 'absolute', top: 0, left: 0, bottom: 0, backgroundColor: T.card, flexDirection: 'column', shadowColor: '#000', shadowOffset: { width: 2, height: 0 }, shadowOpacity: 0.25, shadowRadius: 12, elevation: 16 },
+  panel: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    bottom: 0,
+    backgroundColor: T.card,
+    flexDirection: 'column',
+    shadowColor: '#000',
+    shadowOffset: { width: 2, height: 0 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 16,
+  },
   header: { backgroundColor: T.navy, padding: 20, paddingTop: 56, gap: 6 },
   name: { fontSize: 18, fontWeight: '800', color: '#fff', marginTop: 10 },
   subDetail: { fontSize: 12, color: 'rgba(255,255,255,0.75)', fontWeight: '600' },
-  badges: { flexDirection: 'row', gap: 6 },
+  badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 2 },
   roleBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
   roleBadgeText: { fontSize: 11, fontWeight: '700' },
+  ptBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
+  ptBadgeText: { fontSize: 11, fontWeight: '700', color: '#fff' },
   indBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.12)' },
-  indBadgeText: { fontSize: 11, color: 'rgba(255,255,255,0.7)' },
-  viewProfile: { color: 'rgba(255,255,255,0.6)', fontSize: 12, marginTop: 4 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: T.hairline },
+  indBadgeText: { fontSize: 11, color: 'rgba(255,255,255,0.85)' },
+  viewProfile: { color: 'rgba(255,255,255,0.75)', fontSize: 12, marginTop: 4, fontWeight: '600' },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    borderBottomColor: T.hairline,
+  },
   itemLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: T.text1 },
   footer: { padding: 20, borderTopWidth: 1, borderTopColor: T.hairline, gap: 10 },
   version: { fontSize: 11, color: T.text3 },
-  logoutBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, justifyContent: 'center', borderRadius: 10, borderWidth: 1.5, borderColor: T.danger },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 44,
+    justifyContent: 'center',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: T.danger,
+  },
   logoutText: { color: T.danger, fontSize: 14, fontWeight: '700' },
 });

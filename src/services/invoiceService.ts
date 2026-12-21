@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { Platform, Linking, Share } from 'react-native';
 
 const getApiUrl = (endpoint: string, base: string) => {
   const cleanBase = base.endsWith('/') ? base.slice(0, -1) : base;
@@ -22,6 +22,7 @@ export interface InvoiceQueryParams {
   status?: string;
   from?: string;
   to?: string;
+  search?: string;
 }
 
 export interface InvoiceSearchBody {
@@ -58,6 +59,9 @@ export async function fetchInvoices(
   if (params.status && params.status !== 'All') queryParts.push(`status=${encodeURIComponent(params.status)}`);
   if (params.from) queryParts.push(`from=${encodeURIComponent(params.from)}`);
   if (params.to) queryParts.push(`to=${encodeURIComponent(params.to)}`);
+  if (params.search && params.search.trim()) {
+    queryParts.push(`search=${encodeURIComponent(params.search.trim())}`);
+  }
 
   const url = getApiUrl(`/api/v1/invoices?${queryParts.join('&')}`, apiBaseUrl);
   console.log(`[invoiceService] 🚀 GET ${url}`);
@@ -72,7 +76,6 @@ export async function fetchInvoices(
   const contentType = res.headers.get('content-type');
   if (contentType && contentType.includes('application/json')) {
     const data = await res.json();
-    console.log(`[invoiceService] 📥 Response from GET /api/v1/invoices:`, JSON.stringify(data, null, 2));
     return data;
   }
   const text = await res.text();
@@ -111,9 +114,7 @@ export async function fetchInvoiceStatusCounts(
 
   const contentType = res.headers.get('content-type');
   if (contentType && contentType.includes('application/json')) {
-    const data = await res.json();
-    console.log(`[invoiceService] 📥 Response from POST /api/v1/invoices/status-counts:`, JSON.stringify(data, null, 2));
-    return data;
+    return await res.json();
   }
   const text = await res.text();
   return text ? { message: text } : {};
@@ -144,4 +145,61 @@ export async function fetchInvoiceById(
     throw new Error(`Failed to fetch invoice details (${res.status}): ${errText}`);
   }
   return await res.json();
+}
+
+// 4. Download / Share Invoice PDF - GET /api/v1/invoices/{id}/pdf
+export async function downloadInvoicePdf(
+  token: string | null,
+  apiBaseUrl: string,
+  id: string,
+  invoiceNumber?: string
+): Promise<boolean> {
+  let activeToken = token;
+  if (!activeToken) {
+    activeToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
+  }
+  const headers: Record<string, string> = {};
+  if (activeToken) headers['Authorization'] = `Bearer ${activeToken}`;
+
+  const cleanId = String(id).replace(/^inv-?/i, '').replace(/^#/g, '').trim();
+  const url = getApiUrl(`/api/v1/invoices/${cleanId}/pdf`, apiBaseUrl);
+  console.log(`[invoiceService] 🚀 GET ${url}`);
+
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Invoice PDF is not available yet (${res.status})${errText ? `: ${errText}` : ''}`);
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    const json = await res.json().catch(() => ({}));
+    const pdfUrl = json.url || json.pdfUrl || json.downloadUrl;
+    if (pdfUrl) {
+      await Linking.openURL(pdfUrl);
+      return true;
+    }
+  }
+
+  if (Platform.OS === 'web') {
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = `${invoiceNumber || `Invoice-${cleanId}`}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return true;
+  }
+
+  // On native without extra native modules: share the invoice download link or summary
+  await Share.share({
+    title: `Invoice ${invoiceNumber || cleanId}`,
+    message: `SarwaMart Invoice ${invoiceNumber || cleanId}\nDownload PDF: ${url}`,
+    url,
+  });
+  return true;
 }

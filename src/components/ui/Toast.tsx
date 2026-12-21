@@ -5,9 +5,13 @@ import { T } from '../../constants/tokens';
 interface Props { message: string; visible: boolean; type?: 'success' | 'error' | 'info'; }
 
 export const Toast: React.FC<Props> = ({ message, visible, type = 'success' }) => {
+  if (!visible || !message) return null;
   const bg = type === 'success' ? T.green : type === 'error' ? T.danger : T.navy;
   return (
-    <View style={[styles.toast, { backgroundColor: bg, opacity: visible ? 1 : 0, bottom: visible ? 80 : 60 }]}>
+    <View
+      pointerEvents="none"
+      style={[styles.toast, { backgroundColor: bg, opacity: 1, bottom: 80 }]}
+    >
       <Text style={styles.text}>{message}</Text>
     </View>
   );

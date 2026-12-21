@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -13,13 +13,37 @@ import { AppDrawer } from './AppDrawer';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
-export const AppBar: React.FC = () => {
+interface AppBarProps {
+  showCreateListing?: boolean;
+  showPostRequirement?: boolean;
+}
+
+export const AppBar: React.FC<AppBarProps> = ({
+  showCreateListing = false,
+  showPostRequirement = false,
+}) => {
   const nav = useNavigation<Nav>();
-  const { role, user } = useAppStore();
+  const { role, user, unreadNotificationCount, refreshUnreadCount, refreshDueDownpaymentsCount } = useAppStore();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const rawName = user?.fullName || user?.name || (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null);
-  const userName = rawName || (role === 'seller' ? 'Ravi Kumar' : 'Priya Nair');
+  useEffect(() => {
+    refreshUnreadCount();
+    if (role === 'buyer') {
+      refreshDueDownpaymentsCount();
+    }
+  }, [refreshUnreadCount, refreshDueDownpaymentsCount, role]);
+
+  const rawName =
+    user?.fullName ||
+    user?.name ||
+    (user?.firstName ? `${user.firstName} ${user.lastName || ''}`.trim() : null);
+  const userName = rawName || (role === 'seller' ? 'Seller' : 'Buyer');
+  const badgeText =
+    unreadNotificationCount > 9
+      ? '9+'
+      : unreadNotificationCount > 0
+      ? String(unreadNotificationCount)
+      : null;
 
   return (
     <>
@@ -28,11 +52,39 @@ export const AppBar: React.FC = () => {
           <TouchableOpacity onPress={() => setDrawerOpen(true)} hitSlop={8}>
             <Icon name="menu" size={22} color={T.navy} />
           </TouchableOpacity>
-          <Logo width={110} dark />
+          <Logo width={104} dark />
           <View style={styles.right}>
-            <TouchableOpacity onPress={() => nav.navigate('Notifications')} style={styles.bellWrap} hitSlop={8}>
+            {showCreateListing && role === 'seller' && (
+              <TouchableOpacity
+                onPress={() => nav.navigate('CreateItem', { mode: 'create' })}
+                style={styles.createBtn}
+                activeOpacity={0.85}
+              >
+                <Icon name="plus" size={13} color="#fff" />
+                <Text style={styles.createBtnText}>Create Listing</Text>
+              </TouchableOpacity>
+            )}
+            {(showPostRequirement || showCreateListing) && role === 'buyer' && (
+              <TouchableOpacity
+                onPress={() => nav.navigate('CreateRequest', { mode: 'create' })}
+                style={styles.createBtn}
+                activeOpacity={0.85}
+              >
+                <Icon name="plus" size={13} color="#fff" />
+                <Text style={styles.createBtnText}>Post requirement</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              onPress={() => nav.navigate('Notifications')}
+              style={styles.bellWrap}
+              hitSlop={8}
+            >
               <Icon name="bell" size={22} color={T.navy} />
-              <View style={styles.notifDot} />
+              {badgeText ? (
+                <View style={styles.notifBadge}>
+                  <Text style={styles.notifBadgeText}>{badgeText}</Text>
+                </View>
+              ) : null}
             </TouchableOpacity>
             <TouchableOpacity onPress={() => nav.navigate('Profile')} hitSlop={4}>
               <Avatar name={userName} size={32} bg={T.navy} />
@@ -47,8 +99,38 @@ export const AppBar: React.FC = () => {
 
 const styles = StyleSheet.create({
   safe: { backgroundColor: T.card, borderBottomWidth: 1, borderBottomColor: T.hairline },
-  bar: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
-  right: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  bellWrap: { position: 'relative' },
-  notifDot: { position: 'absolute', top: -2, right: -2, width: 8, height: 8, borderRadius: 4, backgroundColor: T.amber, borderWidth: 1.5, borderColor: T.card },
+  bar: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+  },
+  right: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  createBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 32,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    backgroundColor: T.amber,
+  },
+  createBtnText: { fontSize: 11, fontWeight: '800', color: '#fff' },
+  bellWrap: { position: 'relative', padding: 2 },
+  notifBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 3,
+    backgroundColor: T.amber,
+    borderWidth: 1.5,
+    borderColor: T.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  notifBadgeText: { fontSize: 9, fontWeight: '900', color: '#fff' },
 });

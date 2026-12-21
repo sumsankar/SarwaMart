@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   StyleSheet,
   RefreshControl,
+  Linking,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Header } from '../../components/ui/Header';
@@ -17,7 +18,7 @@ import { Icon } from '../../components/ui/Icon';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
-import { fetchInvoiceById } from '../../services/invoiceService';
+import { downloadInvoicePdf, fetchInvoiceById } from '../../services/invoiceService';
 
 const fmtINR = (n: number | string) => {
   const num = Number(String(n).replace(/[^0-9.]/g, ''));
@@ -40,9 +41,7 @@ const formatDateStr = (rawStr: any) => {
           hour12: true,
         });
       }
-    } catch (e) {
-      // fallback
-    }
+    } catch (e) {}
   }
   return str;
 };
@@ -78,15 +77,15 @@ const getItemSubText = (item: any, primaryTitle: string): string | null => {
 export const InvoiceDetailScreen: React.FC = () => {
   const nav = useNavigation<any>();
   const route = useRoute<any>();
-  const { role, token, apiBaseUrl } = useAppStore();
+  const { role, token, apiBaseUrl, user, showToast } = useAppStore();
 
   const routeInvoiceId = route.params?.invoiceId;
   const initialInvoice = route.params?.invoice;
 
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [downloadingPdf, setDownloadingPdf] = useState<boolean>(false);
   const [detail, setDetail] = useState<any>(initialInvoice || null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const loadInvoiceDetails = async (isRefresh = false) => {
     const targetId = routeInvoiceId || detail?.id || detail?.invoiceId;
@@ -99,17 +98,15 @@ export const InvoiceDetailScreen: React.FC = () => {
     else if (!detail) setLoading(true);
 
     try {
-      setErrorMsg(null);
       const data = await fetchInvoiceById(token, apiBaseUrl, String(targetId));
       if (data) {
         setDetail((prev: any) => ({ ...prev, ...data }));
       }
     } catch (err: any) {
-      console.warn('[InvoiceDetailScreen] API fetch error, using fallback data:', err.message);
+      console.warn('[InvoiceDetailScreen] API fetch error:', err.message);
       if (!detail && initialInvoice) {
         setDetail(initialInvoice);
       }
-      setErrorMsg(err.message);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -121,42 +118,42 @@ export const InvoiceDetailScreen: React.FC = () => {
   }, [routeInvoiceId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const isBuyer = role === 'buyer';
-
-  // Extract Invoice Number
   const invoiceNumberDisplay =
-    detail?.invoiceNumber || detail?.number || detail?.code || detail?.invoiceNo || detail?.id || 'INV-2025-00412';
+    detail?.invoiceNumber ||
+    detail?.number ||
+    detail?.code ||
+    detail?.invoiceNo ||
+    detail?.id ||
+    'INV-2026-00412';
 
-  // Extract Status, UTR, SettledAt
   const statusStr = String(detail?.status || 'Pending');
-  const isSettled =
-    statusStr.toLowerCase().includes('settle') ||
-    statusStr.toLowerCase().includes('paid') ||
-    statusStr.toLowerCase().includes('completed');
+  const isSettled = /settle|paid|complete/i.test(statusStr);
 
-  const utrDisplay = detail?.utr || detail?.transactionId || detail?.utrNumber || 'ewere';
+  const utrDisplay = detail?.utr || detail?.transactionId || detail?.utrNumber || 'Pending UTR';
   const rawSettledAt = detail?.settledAt || detail?.paidAt || detail?.date || detail?.createdAt;
   const settledAtDisplay = formatDateStr(rawSettledAt);
 
-  // Extract Role-Aware Counterparty Info
-  // Buyer sees Seller Details from "seller" object; Seller sees Buyer Details from "buyer" object.
-  const partyHeaderTitle = isBuyer ? 'Seller Details' : 'Buyer Details';
+  // §12.3 Counterparty anonymized for Seller (never expose buyer phone/email)
+  const partyHeaderTitle = isBuyer ? 'Seller Details' : 'Buyer Details (Anonymized)';
   const partyData = isBuyer
-    ? (detail?.seller || detail?.sellerInfo || {})
-    : (detail?.buyer || detail?.buyerInfo || {});
+    ? detail?.seller || detail?.sellerInfo || {}
+    : detail?.buyer || detail?.buyerInfo || {};
 
-  const defaultPartyName = isBuyer
-    ? (detail?.sellerName || detail?.counterParty || 'Seller #2031')
-    : (detail?.buyerName || detail?.counterParty || 'Buyer #8945');
+  const partyName = isBuyer
+    ? detail?.sellerCode || detail?.counterParty || 'Verified Seller'
+    : detail?.buyerCode ||
+      detail?.anonymizedBuyer ||
+      (detail?.buyerId
+        ? `Buyer #${String(detail.buyerId).slice(-4).toUpperCase()}`
+        : detail?.counterParty || 'Verified Buyer');
 
-  const partyName =
-    partyData.name || partyData.fullName || partyData.companyName || partyData.sellerName || partyData.buyerName || defaultPartyName;
-
-  const partyPhone = partyData.phone || partyData.phoneNumber || partyData.mobile;
-  const partyEmail = partyData.email;
   const partyLocation =
-    partyData.location || partyData.city || partyData.address || partyData.stateName || 'SarwaMart Verified Trade Network';
+    partyData.location ||
+    partyData.city ||
+    partyData.stateName ||
+    detail?.region ||
+    'SarwaMart Verified Trade Network';
 
-  // Extract Line Items & Service Charges
   const rawLineItems = Array.isArray(detail?.lineItems)
     ? detail.lineItems
     : Array.isArray(detail?.items)
@@ -168,8 +165,9 @@ export const InvoiceDetailScreen: React.FC = () => {
       ? rawLineItems
       : [
           {
-            description: detail?.product || detail?.productName || detail?.itemTitle || 'Pomfret - Fresh Harvest × 20.000 Kilograms (kg)',
-            amount: fmtINR(detail?.amountNum || detail?.amount || 9400),
+            description:
+              detail?.product || detail?.productName || detail?.itemTitle || 'Trade Line Item',
+            amount: fmtINR(detail?.amountNum || detail?.amount || 0),
           },
         ];
 
@@ -179,35 +177,21 @@ export const InvoiceDetailScreen: React.FC = () => {
     ? detail.charges
     : [];
 
-  const serviceChargesList =
-    rawServiceCharges.length > 0
-      ? rawServiceCharges
-      : [
-          { description: 'Seller Commission (2.0000%)', amount: '₹188', negative: false },
-          { description: 'GST (Seller) (18.0000%)', amount: '₹1,692', negative: false },
-        ];
-
   const totalAmountDisplay = fmtINR(
-    detail?.totalAmount || detail?.grandTotal || detail?.amountNum || detail?.amount || 7520
+    detail?.sellerReceivable ||
+      detail?.totalAmount ||
+      detail?.grandTotal ||
+      detail?.amountNum ||
+      detail?.amount ||
+      0
   );
 
-  // Extract Payment History
   const paymentHistoryList = Array.isArray(detail?.paymentHistory)
     ? detail.paymentHistory
     : Array.isArray(detail?.payments)
     ? detail.payments
-    : [
-        {
-          id: 'pay-1',
-          paymentMethod: 'BankTransfer',
-          utr: utrDisplay,
-          amount: totalAmountDisplay,
-          date: rawSettledAt,
-          status: 'Successful',
-        },
-      ];
+    : [];
 
-  // Extract Payment Timeline
   const rawTimeline = Array.isArray(detail?.timeline)
     ? detail.timeline
     : Array.isArray(detail?.history)
@@ -218,23 +202,49 @@ export const InvoiceDetailScreen: React.FC = () => {
     rawTimeline.length > 0
       ? rawTimeline
       : [
-          { label: 'Deal Confirmed', done: true, occurredAt: rawSettledAt || '2026-08-23T10:42:00Z' },
-          { label: 'Invoice Generated', done: true, occurredAt: rawSettledAt || '2026-08-23T10:42:00Z' },
-          { label: 'Payment Initiated', done: true, occurredAt: rawSettledAt || '2026-08-23T14:30:00Z' },
-          { label: 'Payment Settled', done: true, occurredAt: rawSettledAt || '2026-08-23T16:32:00Z' },
+          { label: 'Deal Confirmed', done: true, occurredAt: detail?.createdAt },
+          { label: 'Invoice Generated', done: true, occurredAt: detail?.createdAt },
+          {
+            label: isSettled ? 'Payment Settled' : 'Awaiting Settlement',
+            done: isSettled,
+            occurredAt: isSettled ? rawSettledAt : 'Pending',
+          },
         ];
+
+  const handleDownloadPdf = async () => {
+    const targetId = routeInvoiceId || detail?.id || detail?.invoiceId;
+    if (!targetId) return;
+    setDownloadingPdf(true);
+    try {
+      await downloadInvoicePdf(token, apiBaseUrl, String(targetId), String(invoiceNumberDisplay));
+    } catch (err: any) {
+      showToast(err.message || 'Invoice PDF is not available yet.', 'error');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const handleContactBranch = () => {
+    const branchPhone = user?.branchPhone || '+911800123456';
+    Linking.openURL(`tel:${branchPhone}`);
+  };
 
   return (
     <View style={styles.container}>
       <AppBar />
       <Header
         noSafeArea
-        title={invoiceNumberDisplay}
+        title={String(invoiceNumberDisplay)}
         onBack={() => nav.goBack()}
         right={
-          <TouchableOpacity style={styles.pdfBtn} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.pdfBtn}
+            activeOpacity={0.8}
+            disabled={downloadingPdf}
+            onPress={handleDownloadPdf}
+          >
             <Icon name="download" size={16} color={T.navy} />
-            <Text style={styles.pdfText}>PDF</Text>
+            <Text style={styles.pdfText}>{downloadingPdf ? 'Loading…' : 'PDF'}</Text>
           </TouchableOpacity>
         }
       />
@@ -273,7 +283,12 @@ export const InvoiceDetailScreen: React.FC = () => {
               />
               <View style={{ flex: 1 }}>
                 <View style={styles.statusTitleRow}>
-                  <Text style={[styles.statusTitle, { color: isSettled ? T.green : T.amber }]}>
+                  <Text
+                    style={[
+                      styles.statusTitle,
+                      { color: isSettled ? T.green : T.amber },
+                    ]}
+                  >
                     {statusStr.toUpperCase()}
                   </Text>
                   <StatusPill status={statusStr} />
@@ -289,7 +304,7 @@ export const InvoiceDetailScreen: React.FC = () => {
               </View>
             </View>
 
-            {/* Counterparty Details Section (Seller Details for Buyer / Buyer Details for Seller) */}
+            {/* Anonymized Counterparty Details Section */}
             <Card style={styles.cardSection}>
               <View style={styles.cardHeaderRow}>
                 <Icon name="user" size={16} color={T.navy} />
@@ -300,12 +315,6 @@ export const InvoiceDetailScreen: React.FC = () => {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.buyerNameText}>{partyName}</Text>
                   <Text style={styles.buyerMetaText}>📍 {partyLocation}</Text>
-                  {(partyPhone || partyEmail) && (
-                    <View style={styles.buyerContactRow}>
-                      {partyPhone ? <Text style={styles.buyerContactTag}>📞 {partyPhone}</Text> : null}
-                      {partyEmail ? <Text style={styles.buyerContactTag}>✉️ {partyEmail}</Text> : null}
-                    </View>
-                  )}
                 </View>
               </View>
             </Card>
@@ -333,10 +342,10 @@ export const InvoiceDetailScreen: React.FC = () => {
                   );
                 })}
 
-                {serviceChargesList.length > 0 && (
+                {rawServiceCharges.length > 0 && (
                   <View style={styles.serviceSection}>
                     <Text style={styles.serviceSectionTitle}>SERVICE CHARGES & TAXES</Text>
-                    {serviceChargesList.map((sc: any, i: number) => {
+                    {rawServiceCharges.map((sc: any, i: number) => {
                       const title = getItemTitle(sc);
                       const subText = getItemSubText(sc, title);
                       const amt = fmtINR(sc.amount || sc.value || sc.total || 0);
@@ -362,39 +371,45 @@ export const InvoiceDetailScreen: React.FC = () => {
                 )}
 
                 <View style={styles.lineTotalRow}>
-                  <Text style={styles.lineTotalLabel}>Grand Total</Text>
+                  <Text style={styles.lineTotalLabel}>
+                    {isBuyer ? 'Grand Total Payable' : 'Net Seller Receivable'}
+                  </Text>
                   <Text style={styles.lineTotalVal}>{totalAmountDisplay}</Text>
                 </View>
               </View>
             </Card>
 
             {/* Payment History Section */}
-            <Card style={styles.cardSection}>
-              <View style={styles.cardHeaderRow}>
-                <Icon name="creditCard" size={16} color={T.navy} />
-                <Text style={styles.cardHeaderTitle}>Payment History</Text>
-              </View>
-              <View style={styles.paymentHistorySection}>
-                {paymentHistoryList.map((ph: any, i: number) => (
-                  <View key={`ph-${i}`} style={styles.paymentCard}>
-                    <View style={styles.paymentCardTop}>
-                      <Text style={styles.paymentMethodText}>
-                        {ph.paymentMethod || ph.mode || 'BankTransfer'}
-                      </Text>
-                      <Text style={styles.paymentAmountText}>
-                        {fmtINR(ph.amount || totalAmountDisplay)}
-                      </Text>
+            {paymentHistoryList.length > 0 && (
+              <Card style={styles.cardSection}>
+                <View style={styles.cardHeaderRow}>
+                  <Icon name="creditCard" size={16} color={T.navy} />
+                  <Text style={styles.cardHeaderTitle}>Payment History</Text>
+                </View>
+                <View style={styles.paymentHistorySection}>
+                  {paymentHistoryList.map((ph: any, i: number) => (
+                    <View key={`ph-${i}`} style={styles.paymentCard}>
+                      <View style={styles.paymentCardTop}>
+                        <Text style={styles.paymentMethodText}>
+                          {ph.paymentMethod || ph.mode || 'BankTransfer'}
+                        </Text>
+                        <Text style={styles.paymentAmountText}>
+                          {fmtINR(ph.amount || totalAmountDisplay)}
+                        </Text>
+                      </View>
+                      <View style={styles.paymentCardSub}>
+                        <Text style={styles.paymentUtrText}>
+                          UTR: {ph.utr || utrDisplay}
+                        </Text>
+                        <Text style={styles.paymentDateText}>
+                          {formatDateStr(ph.date || ph.timestamp || rawSettledAt)}
+                        </Text>
+                      </View>
                     </View>
-                    <View style={styles.paymentCardSub}>
-                      <Text style={styles.paymentUtrText}>UTR: {ph.utr || utrDisplay}</Text>
-                      <Text style={styles.paymentDateText}>
-                        {formatDateStr(ph.date || ph.timestamp || rawSettledAt)}
-                      </Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            </Card>
+                  ))}
+                </View>
+              </Card>
+            )}
 
             {/* Timeline Section */}
             <Card style={styles.cardSection}>
@@ -406,26 +421,46 @@ export const InvoiceDetailScreen: React.FC = () => {
                 {timelineList.map((step: any, i: number) => (
                   <View key={`step-${i}`} style={styles.timelineRow}>
                     <View style={styles.timelineLeft}>
-                      <View style={[styles.dot, { backgroundColor: T.green }]}>
+                      <View
+                        style={[
+                          styles.dot,
+                          { backgroundColor: step.done !== false ? T.green : T.amber },
+                        ]}
+                      >
                         <Icon name="check" size={10} color="#fff" />
                       </View>
                       {i < timelineList.length - 1 && (
-                        <View style={[styles.line, { backgroundColor: T.green }]} />
+                        <View
+                          style={[
+                            styles.line,
+                            { backgroundColor: step.done !== false ? T.green : T.cardBorder },
+                          ]}
+                        />
                       )}
                     </View>
                     <View style={styles.timelineContent}>
                       <Text style={styles.stepLabel}>
                         {step.label || step.title || step.status}
                       </Text>
-                      <Text style={styles.stepTime}>{formatDateStr(step.occurredAt || step.time || step.date)}</Text>
+                      <Text style={styles.stepTime}>
+                        {formatDateStr(step.occurredAt || step.time || step.date)}
+                      </Text>
                     </View>
                   </View>
                 ))}
               </View>
             </Card>
 
-            <TouchableOpacity style={styles.disputeBtn} activeOpacity={0.8}>
-              <Text style={styles.disputeText}>Need Help? Raise a Dispute</Text>
+            {/* §12.3 Need help? Contact branch */}
+            <TouchableOpacity
+              style={styles.contactBranchBtn}
+              activeOpacity={0.85}
+              onPress={handleContactBranch}
+            >
+              <Icon name="phone" size={15} color={T.navy} />
+              <Text style={styles.contactBranchText}>
+                Need help with this invoice? Contact {user?.branchName || 'your branch'}
+              </Text>
             </TouchableOpacity>
           </>
         )}
@@ -436,11 +471,19 @@ export const InvoiceDetailScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: T.bg },
-  scroll: { padding: 16, gap: 14 },
+  scroll: { padding: 16, gap: 14, paddingBottom: 32 },
   loadingBox: { paddingVertical: 60, alignItems: 'center', gap: 12 },
   loadingText: { fontSize: 13, color: T.text3, fontWeight: '600' },
-  pdfBtn: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pdfText: { fontSize: 13, fontWeight: '700', color: T.navy },
+  pdfBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: `${T.navy}10`,
+  },
+  pdfText: { fontSize: 12, fontWeight: '800', color: T.navy },
 
   statusBanner: {
     flexDirection: 'row',
@@ -450,22 +493,32 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
   },
-  statusTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  statusTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   statusTitle: { fontSize: 14, fontWeight: '800', letterSpacing: 0.3 },
   statusSub: { fontSize: 12, color: T.text2, marginTop: 4 },
   utrBlock: { marginTop: 4, gap: 2 },
   utrText: { fontSize: 12, fontWeight: '800', color: T.navy },
   settledText: { fontSize: 11, color: T.text2, fontWeight: '500' },
 
-  cardSection: { padding: 14, borderRadius: 14 },
-  cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12, borderBottomWidth: 1, borderBottomColor: T.hairline, paddingBottom: 10 },
+  cardSection: { padding: 14, borderRadius: 14, marginBottom: 0 },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: T.hairline,
+    paddingBottom: 10,
+  },
   cardHeaderTitle: { fontSize: 14, fontWeight: '800', color: T.text1 },
 
   buyerInner: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   buyerNameText: { fontSize: 15, fontWeight: '800', color: T.text1 },
   buyerMetaText: { fontSize: 12, color: T.text2, marginTop: 2, fontWeight: '500' },
-  buyerContactRow: { flexDirection: 'row', gap: 12, marginTop: 6, flexWrap: 'wrap' },
-  buyerContactTag: { fontSize: 11, color: T.text3, fontWeight: '600' },
 
   lineSection: { gap: 8 },
   lineRow: {
@@ -479,11 +532,30 @@ const styles = StyleSheet.create({
   lineLeftCol: { flex: 1, paddingRight: 12 },
   lineItemName: { fontSize: 13, fontWeight: '600', color: T.text1, lineHeight: 18 },
   lineSubText: { fontSize: 11, color: T.text3, marginTop: 2, lineHeight: 15 },
-  lineAmountText: { fontSize: 13, fontWeight: '800', color: T.navy, textAlign: 'right', fontVariant: ['tabular-nums'], lineHeight: 18 },
+  lineAmountText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: T.navy,
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
+    lineHeight: 18,
+  },
 
   serviceSection: { marginTop: 8, paddingTop: 4 },
-  serviceSectionTitle: { fontSize: 10, fontWeight: '800', color: T.text3, letterSpacing: 0.6, marginBottom: 6 },
-  lineTotalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, marginTop: 4 },
+  serviceSectionTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: T.text3,
+    letterSpacing: 0.6,
+    marginBottom: 6,
+  },
+  lineTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingTop: 12,
+    marginTop: 4,
+  },
   lineTotalLabel: { fontSize: 14, fontWeight: '800', color: T.text1 },
   lineTotalVal: { fontSize: 18, fontWeight: '900', color: T.navy, fontVariant: ['tabular-nums'] },
 
@@ -492,19 +564,41 @@ const styles = StyleSheet.create({
   paymentCardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   paymentMethodText: { fontSize: 13, fontWeight: '700', color: T.text1 },
   paymentAmountText: { fontSize: 14, fontWeight: '800', color: T.navy, fontVariant: ['tabular-nums'] },
-  paymentCardSub: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
+  paymentCardSub: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 2,
+  },
   paymentUtrText: { fontSize: 11, color: T.text2, fontWeight: '600' },
   paymentDateText: { fontSize: 11, color: T.text3, fontWeight: '500' },
 
   timelineSection: { paddingTop: 4, gap: 0 },
   timelineRow: { flexDirection: 'row', gap: 12 },
   timelineLeft: { alignItems: 'center', width: 22 },
-  dot: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  dot: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
   line: { width: 2, flex: 1, minHeight: 24, marginVertical: 2 },
   timelineContent: { flex: 1, paddingBottom: 16, justifyContent: 'flex-start' },
   stepLabel: { fontSize: 13, fontWeight: '700', color: T.text1, lineHeight: 18 },
   stepTime: { fontSize: 11, color: T.text3, marginTop: 2, fontWeight: '500' },
 
-  disputeBtn: { paddingVertical: 12, alignItems: 'center', marginTop: 4 },
-  disputeText: { fontSize: 12, fontWeight: '700', color: T.danger },
+  contactBranchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: T.navy,
+    backgroundColor: `${T.navy}08`,
+  },
+  contactBranchText: { fontSize: 13, fontWeight: '800', color: T.navy },
 });
