@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform, Linking, Share } from 'react-native';
+import { Platform, Linking } from 'react-native';
 
 const getApiUrl = (endpoint: string, base: string) => {
   const cleanBase = base.endsWith('/') ? base.slice(0, -1) : base;
@@ -167,6 +167,26 @@ export async function downloadInvoicePdf(
   const url = getApiUrl(`/api/v1/invoices/${cleanId}/pdf`, apiBaseUrl);
   console.log(`[invoiceService] 🚀 GET ${url}`);
 
+  // On a phone the browser / PDF viewer can't send our login, so ask the API for a short-lived
+  // (5-minute) link to this invoice's PDF and open that; the viewer can then save or share it.
+  if (Platform.OS !== 'web') {
+    const linkRes = await fetch(getApiUrl(`/api/v1/invoices/${cleanId}/pdf-link`, apiBaseUrl), {
+      method: 'POST',
+      headers,
+    });
+    if (!linkRes.ok) {
+      const errJson: any = await linkRes.json().catch(() => null);
+      throw new Error(
+        errJson?.message || errJson?.detail || errJson?.title || `Could not download the invoice (${linkRes.status}).`
+      );
+    }
+    const link: any = await linkRes.json().catch(() => ({}));
+    if (!link?.url) throw new Error('Could not download the invoice. Please try again.');
+    const pdfLink = /^https?:\/\//i.test(link.url) ? link.url : getApiUrl(link.url, apiBaseUrl);
+    await Linking.openURL(pdfLink);
+    return true;
+  }
+
   const res = await fetch(url, { headers });
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
@@ -195,11 +215,5 @@ export async function downloadInvoicePdf(
     return true;
   }
 
-  // On native without extra native modules: share the invoice download link or summary
-  await Share.share({
-    title: `Invoice ${invoiceNumber || cleanId}`,
-    message: `SarwaMart Invoice ${invoiceNumber || cleanId}\nDownload PDF: ${url}`,
-    url,
-  });
-  return true;
+  return false;
 }

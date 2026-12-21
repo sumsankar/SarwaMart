@@ -20,7 +20,7 @@ import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
 import { Invoice } from '../../constants/mockData';
 import { useAppStore } from '../../store/appStore';
-import { fetchInvoices, fetchInvoiceStatusCounts } from '../../services/invoiceService';
+import { downloadInvoicePdf, fetchInvoices, fetchInvoiceStatusCounts } from '../../services/invoiceService';
 import { MyDownpaymentItem, getMyDownpayments } from '../../services/buyerService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
@@ -47,6 +47,25 @@ export const InvoiceListScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
   const { role, token, apiBaseUrl, setDueDownpaymentsCount } = useAppStore();
+  const showToast = useAppStore(s => s.showToast);
+  // The invoice whose PDF is being fetched, so its button shows a loading state
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const handleDownload = useCallback(
+    async (inv: Invoice) => {
+      const invoiceId = String((inv as any).raw?.id || inv.id || '');
+      if (!invoiceId || downloadingId) return;
+      setDownloadingId(invoiceId);
+      try {
+        await downloadInvoicePdf(token, apiBaseUrl, invoiceId, String(inv.invoiceNumber || ''));
+      } catch (err: any) {
+        showToast(err?.message || 'Could not download the invoice. Please try again.', 'error');
+      } finally {
+        setDownloadingId(null);
+      }
+    },
+    [token, apiBaseUrl, downloadingId, showToast]
+  );
 
   const isBuyer = role === 'buyer';
   const [paymentSegment, setPaymentSegment] = useState<'Downpayments' | 'Invoices'>(
@@ -609,6 +628,20 @@ export const InvoiceListScreen: React.FC = () => {
                 <Text style={styles.sourceTextInline}>{sourceText}</Text>
               </View>
 
+              <TouchableOpacity
+                onPress={() => handleDownload(inv)}
+                disabled={Boolean(downloadingId)}
+                style={styles.pdfBtn}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel={`Download invoice ${inv.invoiceNumber || ''} as PDF`}
+              >
+                <Icon name="download" size={12} color={T.navy} />
+                <Text style={styles.viewText}>
+                  {downloadingId === String((inv as any).raw?.id || inv.id) ? '…' : 'PDF'}
+                </Text>
+              </TouchableOpacity>
+
               <View style={styles.viewRow}>
                 <Text style={styles.viewText}>View</Text>
                 <Icon name="chevronR" size={12} color={T.navy} />
@@ -618,7 +651,7 @@ export const InvoiceListScreen: React.FC = () => {
         </TouchableOpacity>
       );
     },
-    [nav, isBuyer, role]
+    [nav, isBuyer, role, handleDownload, downloadingId]
   );
 
   return (
@@ -1063,6 +1096,7 @@ const styles = StyleSheet.create({
 
   viewRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   viewText: { fontSize: 11, fontWeight: '800', color: T.navy },
+  pdfBtn: { flexDirection: 'row', alignItems: 'center', gap: 3, marginRight: 12 },
 
   empty: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 24, gap: 8 },
   emptyIconWrap: {
