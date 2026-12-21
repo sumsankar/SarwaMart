@@ -18,6 +18,7 @@ import { StatusPill } from '../../components/ui/StatusPill';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
+import { purchaseDownpaymentState, purchasePillStatus, secondsUntil } from '../../utils/directPurchase';
 import { PlaceBidModal } from '../../components/ui/PlaceBidModal';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
@@ -204,9 +205,12 @@ export const MyBidsScreen: React.FC = () => {
     const mappedPurchases = directPurchases.map((p: any, idx: number) => {
       const uom = String(p.uom || p.unit || 'kg').trim();
       const price = Number(p.pricePerUnit ?? p.price ?? 0);
-      const qty = Number(p.quantityFinal ?? p.quantity ?? 0);
+      const qty = Number(p.quantityPurchased ?? p.quantityFinal ?? p.quantity ?? 0);
       return {
         kind: 'directPurchase' as const,
+        dealId: p.dealId ? String(p.dealId) : undefined,
+        dpState: purchaseDownpaymentState(p.downpaymentStatus),
+        dpDueAt: p.downpaymentDueAt as string | undefined,
         raw: p,
         id: `dp_${p.id || p.dealId || idx}`,
         listingId: String(p.listingId || p.itemId || ''),
@@ -270,8 +274,11 @@ export const MyBidsScreen: React.FC = () => {
                   {item.categoryLabel} · {item.sellerLabel}
                 </Text>
               </View>
-              <View style={styles.directSalePill}>
-                <Text style={styles.directSalePillText}>Direct Purchase</Text>
+              <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                <View style={styles.directSalePill}>
+                  <Text style={styles.directSalePillText}>Direct Purchase</Text>
+                </View>
+                <StatusPill status={purchasePillStatus(item.dpState)} role="buyer" />
               </View>
             </View>
 
@@ -288,7 +295,26 @@ export const MyBidsScreen: React.FC = () => {
               </Text>
             </View>
 
+            {item.dpState === 'due' && secondsUntil(item.dpDueAt) > 0 && (
+              <View style={styles.actionsRow}>
+                <Icon name="clock" size={14} color={T.amber} />
+                <Text style={styles.subText}>Downpayment due in</Text>
+                <CountdownTimer seedSeconds={secondsUntil(item.dpDueAt)} compact />
+              </View>
+            )}
+
             <View style={styles.actionsRow}>
+              {item.dpState === 'due' || item.dpState === 'verifying' ? (
+                <Button
+                  label={item.dpState === 'due' ? 'Pay downpayment' : 'View downpayment'}
+                  size="sm"
+                  onPress={() =>
+                    item.dealId
+                      ? nav.navigate('DownpaymentDetail', { dealId: item.dealId })
+                      : nav.navigate('InvoiceList', { initialSegment: 'Downpayments' })
+                  }
+                />
+              ) : item.dpState === 'confirmed' ? (
               <Button
                 label="View invoice"
                 size="sm"
@@ -299,6 +325,13 @@ export const MyBidsScreen: React.FC = () => {
                     : nav.navigate('InvoiceList', { initialSegment: 'Invoices' })
                 }
               />
+              ) : (
+                <Text style={styles.subText}>
+                  {item.dpState === 'expired'
+                    ? 'Cancelled: the downpayment was not paid in time.'
+                    : 'Cancelled: the quantity was no longer available.'}
+                </Text>
+              )}
             </View>
           </View>
         </View>

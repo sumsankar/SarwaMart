@@ -22,6 +22,7 @@ import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
 import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
+import { purchaseDownpaymentState, purchasePillStatus } from '../../utils/directPurchase';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
 import { useAppStore } from '../../store/appStore';
@@ -681,9 +682,10 @@ export const ItemDetailSellerScreen: React.FC = () => {
                   const buyerCode =
                     dp.buyerCode ||
                     (dp.buyerId ? `Buyer #${String(dp.buyerId).slice(-4).toUpperCase()}` : `Buyer #${5100 + idx}`);
-                  const qty = Number(dp.quantity ?? 0);
+                  const qty = Number(dp.quantityPurchased ?? dp.quantity ?? 0);
                   const price = Number(dp.pricePerUnit ?? askingPrice);
-                  const dpSecs = computeDownpaymentSecondsLeft(dp.downpaymentDueAt, dp.createdAt);
+                  const dpState = purchaseDownpaymentState(dp.downpaymentStatus);
+                  const dpSecs = dpState === 'due' ? computeDownpaymentSecondsLeft(dp.downpaymentDueAt, dp.createdAt) : 0;
                   return (
                     <Card key={dp.id || idx} style={styles.bidCard}>
                       <View style={styles.bidTopRow}>
@@ -693,13 +695,15 @@ export const ItemDetailSellerScreen: React.FC = () => {
                             Direct Purchase · {qty} {uom} × ₹{price}/{uom}
                           </Text>
                         </View>
-                        <StatusPill status={dp.status || 'AwaitingDownpayment'} />
+                        <StatusPill status={purchasePillStatus(dpState)} />
                       </View>
-                      <View style={styles.dealCountdownStrip}>
-                        <Icon name="clock" size={14} color={T.amber} />
-                        <Text style={styles.dealCountdownLabel}>Downpayment due in</Text>
-                        <CountdownTimer seedSeconds={dpSecs} compact />
-                      </View>
+                      {dpSecs > 0 && (
+                        <View style={styles.dealCountdownStrip}>
+                          <Icon name="clock" size={14} color={T.amber} />
+                          <Text style={styles.dealCountdownLabel}>Downpayment due in</Text>
+                          <CountdownTimer seedSeconds={dpSecs} compact />
+                        </View>
+                      )}
                     </Card>
                   );
                 })

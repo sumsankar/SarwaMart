@@ -287,7 +287,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     // Confirm step per §6.2
     Alert.alert(
       'Confirm Direct Purchase',
-      `Buy ${parsedBuyQty} ${uom} at ₹${pricePerUnit.toLocaleString('en-IN')}/${uom} for ₹${buyTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}? This purchase is final. Invoices are created immediately.`,
+      `Buy ${parsedBuyQty} ${uom} at ₹${pricePerUnit.toLocaleString('en-IN')}/${uom} for ₹${buyTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}? A downpayment is due within 1 hour. If it isn't paid in time, the purchase is cancelled and the quantity goes back on sale.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -308,7 +308,12 @@ export const ItemDetailBuyerScreen: React.FC = () => {
       });
       setBuyNowOpen(false);
       setPurchaseResult(res);
-      showToast('Purchase complete! Invoice generated.', 'success');
+      showToast(
+        res?.downpaymentAmount
+          ? 'Purchase placed. Pay the downpayment within 1 hour to confirm it.'
+          : 'Purchase complete! Invoice generated.',
+        'success'
+      );
       loadAll(true);
     } catch (err: any) {
       const msg = err?.message || 'Failed to complete direct purchase.';
@@ -924,23 +929,55 @@ export const ItemDetailBuyerScreen: React.FC = () => {
               <View style={styles.successCircle}>
                 <Icon name="checkCircle" size={32} color={T.green} />
               </View>
-              <Text style={styles.modalTitle}>Purchase Complete</Text>
-              <Text style={styles.resultBodyText}>
-                Purchase complete. You pay ₹
-                {Number(
-                  purchaseResult?.buyerPayable ?? purchaseResult?.subtotal ?? buyTotal
-                ).toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
-                (includes service charges).
+              <Text style={styles.modalTitle}>
+                {purchaseResult?.downpaymentAmount ? 'Downpayment Required' : 'Purchase Complete'}
               </Text>
+              {purchaseResult?.downpaymentAmount ? (
+                <Text style={styles.resultBodyText}>
+                  Pay a downpayment of ₹
+                  {Number(purchaseResult.downpaymentAmount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                  {purchaseResult.downpaymentDueAt
+                    ? ` by ${new Date(purchaseResult.downpaymentDueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                    : ' within 1 hour'}{' '}
+                  to confirm this purchase of ₹
+                  {Number(
+                    purchaseResult?.buyerPayable ?? purchaseResult?.subtotal ?? buyTotal
+                  ).toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                  . If it isn't paid in time, the purchase is cancelled and the quantity goes back on sale.
+                </Text>
+              ) : (
+                <Text style={styles.resultBodyText}>
+                  Purchase complete. You pay ₹
+                  {Number(
+                    purchaseResult?.buyerPayable ?? purchaseResult?.subtotal ?? buyTotal
+                  ).toLocaleString('en-IN', { maximumFractionDigits: 2 })}{' '}
+                  (includes service charges).
+                </Text>
+              )}
             </View>
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
               <Button
-                label="Done"
+                label={purchaseResult?.downpaymentAmount ? 'Later' : 'Done'}
                 variant="secondary"
                 onPress={() => setPurchaseResult(null)}
                 style={{ flex: 1 }}
               />
+              {purchaseResult?.downpaymentAmount ? (
+                <Button
+                  label="Pay downpayment"
+                  onPress={() => {
+                    const dealId = purchaseResult?.dealId ? String(purchaseResult.dealId) : undefined;
+                    setPurchaseResult(null);
+                    if (dealId) {
+                      nav.navigate('DownpaymentDetail', { dealId });
+                    } else {
+                      nav.navigate('InvoiceList', { initialSegment: 'Downpayments' });
+                    }
+                  }}
+                  style={{ flex: 1.4 }}
+                />
+              ) : (
               <Button
                 label="View invoice"
                 onPress={() => {
@@ -964,6 +1001,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                 }}
                 style={{ flex: 1.4 }}
               />
+              )}
             </View>
           </View>
         </View>
