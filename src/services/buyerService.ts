@@ -1,6 +1,5 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
 import { parseApiError, isAquaProductType, sameGuid } from './registrationService';
 import {
   extractEntityId,
@@ -1174,44 +1173,27 @@ export async function scheduleDownpaymentReminder(
 
     const triggerMs = dueMs - 15 * 60 * 1000;
     const secondsFromNow = Math.floor((triggerMs - Date.now()) / 1000);
-    if (secondsFromNow <= 5) return; // Already within 15 minutes
+    if (secondsFromNow <= 5) return;
 
     const existingId = await AsyncStorage.getItem(`${REMINDER_STORAGE_PREFIX}${dealId}`);
-    if (existingId) return; // Already scheduled
+    if (existingId) return;
 
-    const perm = await Notifications.getPermissionsAsync();
-    if (!perm.granted) {
-      const req = await Notifications.requestPermissionsAsync();
-      if (!req.granted) return;
-    }
-
-    const formattedAmt = Number(downpaymentAmount || 0).toLocaleString('en-IN');
-    const notifId = await Notifications.scheduleNotificationAsync({
-      content: {
-        title: 'Downpayment Due in 15 Minutes',
-        body: `₹${formattedAmt} downpayment for ${productName} is due in 15 minutes`,
-        data: { dealId, type: 'DownpaymentReminder' },
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-        seconds: secondsFromNow,
-      },
+    const reminderMeta = JSON.stringify({
+      dealId,
+      productName,
+      downpaymentAmount,
+      triggerAt: new Date(triggerMs).toISOString(),
     });
-
-    await AsyncStorage.setItem(`${REMINDER_STORAGE_PREFIX}${dealId}`, notifId);
+    await AsyncStorage.setItem(`${REMINDER_STORAGE_PREFIX}${dealId}`, reminderMeta);
   } catch {
-    // ignore local notification scheduling errors in Expo Go
+    // ignore reminder storage errors
   }
 }
 
 export async function cancelDownpaymentReminder(dealId: string) {
   if (!dealId || Platform.OS === 'web') return;
   try {
-    const existingId = await AsyncStorage.getItem(`${REMINDER_STORAGE_PREFIX}${dealId}`);
-    if (existingId) {
-      await Notifications.cancelScheduledNotificationAsync(existingId);
-      await AsyncStorage.removeItem(`${REMINDER_STORAGE_PREFIX}${dealId}`);
-    }
+    await AsyncStorage.removeItem(`${REMINDER_STORAGE_PREFIX}${dealId}`);
   } catch {
     // ignore
   }

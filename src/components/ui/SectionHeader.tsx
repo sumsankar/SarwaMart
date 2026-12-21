@@ -1,6 +1,5 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Feather } from '@expo/vector-icons';
 import { T } from '../../constants/tokens';
 
 interface Badge { label: string; color: 'navy' | 'amber' | 'green'; }

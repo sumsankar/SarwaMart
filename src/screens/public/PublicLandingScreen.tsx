@@ -16,7 +16,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { LinearGradient } from 'expo-linear-gradient';
+import LinearGradient from "react-native-linear-gradient";
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { Logo } from '../../components/ui/Logo';
 import { BannerCarousel } from '../../components/ui/BannerCarousel';
@@ -28,6 +28,7 @@ import { T } from '../../constants/tokens';
 import { PUBLIC_BANNERS, productIcon } from '../../constants/mockData';
 import { NotificationConsentModal } from '../../components/ui/NotificationConsentModal';
 import { useAppStore } from '../../store/appStore';
+import { saveCachedSnapshot, loadCachedSnapshot } from '../../store/offlineStore';
 
 type Props = NativeStackScreenProps<RootStackParams, 'PublicLanding'>;
 type PromptAction = 'bid' | 'proposal' | 'browseItems' | 'browseRequests' | 'detail';
@@ -356,7 +357,9 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
   const [loadingItems, setLoadingItems] = useState(true);
   const [loadingRequests, setLoadingRequests] = useState(true);
 
-  // Filter State
+  // Guided B2B Discovery Filter State (Zero-Typing Journey)
+  const [tradeIntent, setTradeIntent] = useState<'all' | 'buy' | 'sell'>('all');
+  const [selectedProductLine, setSelectedProductLine] = useState<'All' | 'Sea Food' | 'Aqua Food'>('All');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [selectedSubcategoryName, setSelectedSubcategoryName] = useState<string | null>(null);
 
@@ -382,15 +385,21 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
   const fetchListings = async (silent = false) => {
     if (!silent) setLoadingItems(true);
     try {
+      const cached = await loadCachedSnapshot<any[]>('public_listings');
+      if (cached?.data?.length && items.length === 0) {
+        setItems(cached.data);
+      }
       const url = getApiUrl('/api/v1/listings/public?pageSize=15', apiBaseUrl);
       console.log('Fetching public listings from:', url);
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
-        setItems(data.items || []);
+        const list = data.items || [];
+        setItems(list);
+        saveCachedSnapshot('public_listings', list);
       }
     } catch (err) {
-      console.warn('Failed to fetch public listings:', err);
+      console.warn('Failed to fetch public listings (using offline cache if available):', err);
     } finally {
       if (!silent) setLoadingItems(false);
     }
@@ -399,15 +408,21 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
   const fetchRequests = async (silent = false) => {
     if (!silent) setLoadingRequests(true);
     try {
+      const cached = await loadCachedSnapshot<any[]>('public_requests');
+      if (cached?.data?.length && requests.length === 0) {
+        setRequests(cached.data);
+      }
       const url = getApiUrl('/api/v1/requests/public?pageSize=15', apiBaseUrl);
       console.log('Fetching public requests from:', url);
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
-        setRequests(data.items || []);
+        const list = data.items || [];
+        setRequests(list);
+        saveCachedSnapshot('public_requests', list);
       }
     } catch (err) {
-      console.warn('Failed to fetch public requests:', err);
+      console.warn('Failed to fetch public requests (using offline cache if available):', err);
     } finally {
       if (!silent) setLoadingRequests(false);
     }
@@ -415,15 +430,20 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
 
   const fetchCategories = async () => {
     try {
+      const cached = await loadCachedSnapshot<any[]>('public_categories');
+      if (cached?.data?.length && categories.length === 0) {
+        setCategories(cached.data);
+      }
       const url = getApiUrl('/api/v1/categories', apiBaseUrl);
       console.log('Fetching categories from:', url);
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         setCategories(data || []);
+        saveCachedSnapshot('public_categories', data || []);
       }
     } catch (err) {
-      console.warn('Failed to fetch categories:', err);
+      console.warn('Failed to fetch categories (using offline cache if available):', err);
     }
   };
 
@@ -581,6 +601,17 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
   const selectedCategoryObj = categories.find(c => c.id === selectedCategoryId);
   const activeSubcategories: any[] = selectedCategoryObj?.subcategories || selectedCategoryObj?.subCategories || [];
 
+  const matchesProductLine = (entry: any) => {
+    if (selectedProductLine === 'All') return true;
+    const ptStr = String(
+      entry.productTypeName || entry.productType || entry.category || ''
+    ).toLowerCase();
+    if (selectedProductLine === 'Aqua Food') {
+      return ptStr.includes('aqua') || ptStr.includes('freshwater') || ptStr.includes('rohu') || ptStr.includes('vannamei');
+    }
+    return !ptStr.includes('aqua') || ptStr.includes('sea') || ptStr.includes('marine');
+  };
+
   const filteredItems = items.filter(i => {
     const q = search.toLowerCase().trim();
     const matchesSearch = !q ||
@@ -592,7 +623,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
 
     const matchesCat = !selectedCategoryId || i.categoryId === selectedCategoryId;
     const matchesSub = !selectedSubcategoryName || i.subcategory?.toLowerCase() === selectedSubcategoryName.toLowerCase();
-    return matchesSearch && matchesCat && matchesSub;
+    return matchesSearch && matchesCat && matchesSub && matchesProductLine(i);
   });
 
   const filteredRequests = requests.filter(r => {
@@ -605,16 +636,19 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
 
     const matchesCat = !selectedCategoryId || r.categoryId === selectedCategoryId;
     const matchesSub = !selectedSubcategoryName || r.subcategory?.toLowerCase() === selectedSubcategoryName.toLowerCase();
-    return matchesSearch && matchesCat && matchesSub;
+    return matchesSearch && matchesCat && matchesSub && matchesProductLine(r);
   });
+
+  const showSupplySection = tradeIntent === 'all' || tradeIntent === 'buy';
+  const showDemandSection = tradeIntent === 'all' || tradeIntent === 'sell';
 
   return (
     <SafeAreaView style={styles.container}>
       <NotificationConsentModal />
 
-      {/* Top Header Bar on White Background */}
+      {/* Top Header Bar on White Background — Enlarged Crisp Brand Logo */}
       <View style={styles.header}>
-        <Logo width={135} dark />
+        <Logo width={156} dark />
         <View style={styles.headerRightGroup}>
           <TouchableOpacity onPress={onRefresh} style={styles.reloadBtn} activeOpacity={0.8} hitSlop={6}>
             <Icon name="refresh" size={16} color={T.navy} />
@@ -662,15 +696,68 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </LinearGradient>
 
-        {/* Floating Search & Category Filter Card */}
+        {/* Floating Guided B2B Discovery & Filter Card (Zero-Typing Journey) */}
         <View style={styles.floatingSearchFilterCard}>
-          {/* Search Box */}
+          {/* 1. Visitor Intent Switcher */}
+          <View style={styles.intentRow}>
+            {(
+              [
+                { key: 'all', label: 'All Market' },
+                { key: 'buy', label: 'I Want to Buy' },
+                { key: 'sell', label: 'I Want to Sell' },
+              ] as const
+            ).map(tab => {
+              const active = tradeIntent === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  onPress={() => setTradeIntent(tab.key)}
+                  style={[styles.intentPill, active && styles.intentPillActive]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[styles.intentPillText, active && styles.intentPillTextActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* 2. Product Line Selector (All / Sea Food / Aqua Food) */}
+          <View style={styles.productLineRow}>
+            {(['All', 'Sea Food', 'Aqua Food'] as const).map(line => {
+              const active = selectedProductLine === line;
+              return (
+                <TouchableOpacity
+                  key={line}
+                  onPress={() => {
+                    setSelectedProductLine(line);
+                    setSelectedCategoryId(null);
+                    setSelectedSubcategoryName(null);
+                  }}
+                  style={[styles.lineChip, active && styles.lineChipActive]}
+                  activeOpacity={0.85}
+                >
+                  <Icon
+                    name={line === 'Sea Food' ? 'anchor' : line === 'Aqua Food' ? 'droplet' : 'package'}
+                    size={13}
+                    color={active ? '#FFFFFF' : T.navy}
+                  />
+                  <Text style={[styles.lineChipText, active && styles.lineChipTextActive]}>
+                    {line === 'All' ? 'All Lines' : line}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* Optional Search Box */}
           <View style={styles.searchBox}>
             <Icon name="search" size={16} color={T.navy} />
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder="Search Rohu, Vannamei, Mud Crab, Kakinada..."
+              placeholder="Optional search: Rohu, Vannamei, Kakinada..."
               placeholderTextColor={T.text3}
               style={styles.searchInput}
             />
@@ -736,6 +823,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
         </View>
 
         {/* CAROUSEL 1: LIVE SEAFOOD LISTINGS */}
+        {showSupplySection && (
         <View style={styles.sectionContainerNavy}>
           <View style={styles.sectionHeaderRow}>
             <View style={styles.sectionTitleBlock}>
@@ -846,8 +934,10 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           )}
         </View>
+        )}
 
         {/* CAROUSEL 2: ACTIVE BUYER REQUESTS */}
+        {showDemandSection && (
         <View style={styles.sectionContainerAmber}>
           <View style={styles.sectionHeaderRow}>
             <View style={styles.sectionTitleBlock}>
@@ -946,6 +1036,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           )}
         </View>
+        )}
 
         {/* Section 3: Platform Guarantee Pillars */}
         <View style={styles.trustSection}>
@@ -1014,7 +1105,17 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F1F5F9' },
 
   topNavyShell: { paddingBottom: 20, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, paddingTop: 10 },
-  header: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: T.hairline },
+  header: { height: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: T.hairline },
+  intentRow: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 12, padding: 3, gap: 4 },
+  intentPill: { flex: 1, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  intentPillActive: { backgroundColor: T.navy },
+  intentPillText: { fontSize: 11.5, fontWeight: '700', color: T.text2 },
+  intentPillTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  productLineRow: { flexDirection: 'row', gap: 8 },
+  lineChip: { flex: 1, height: 36, borderRadius: 10, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  lineChipActive: { backgroundColor: T.navy, borderColor: T.navy },
+  lineChipText: { fontSize: 11.5, fontWeight: '700', color: T.navy },
+  lineChipTextActive: { color: '#FFFFFF', fontWeight: '800' },
   headerRightGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   reloadBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: `${T.navy}10`, borderWidth: 1, borderColor: `${T.navy}20`, alignItems: 'center', justifyContent: 'center' },
   loginChip: { height: 34, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1.5, borderColor: T.navy, alignItems: 'center', justifyContent: 'center' },

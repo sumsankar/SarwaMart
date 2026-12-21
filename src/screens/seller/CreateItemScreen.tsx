@@ -16,7 +16,10 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import * as ImagePicker from 'expo-image-picker';
+import {
+  pickImagesFromGallery,
+  captureImageFromCamera,
+} from '../../utils/mediaPicker';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { Header } from '../../components/ui/Header';
 import { AppBar } from '../../components/ui/AppBar';
@@ -26,6 +29,7 @@ import { Card } from '../../components/ui/Card';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
+import { useOfflineStore } from '../../store/offlineStore';
 import {
   CreateOrUpdateListingPayload,
   ListingFreshness,
@@ -490,25 +494,18 @@ export const CreateItemScreen: React.FC = () => {
     else nav.goBack();
   };
 
-  // Photo Picker Handlers
+  // Photo Picker Handlers (Bare RN — auto-compresses for coastal offline-first uploads)
   const pickFromGallery = async () => {
     if (photos.length >= 5) {
       showToast('Maximum 5 photos allowed per listing.', 'error');
       return;
     }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      showToast('Media library permission is required to select photos.', 'error');
-      return;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
+    const res = await pickImagesFromGallery({
       selectionLimit: 5 - photos.length,
-      quality: 0.8,
-      base64: true,
+      quality: 0.75,
+      includeBase64: true,
     });
-    if (!res.canceled && res.assets?.length) {
+    if (!res.canceled && res.assets.length) {
       setPhotos(prev => {
         const combined = [...prev];
         res.assets.forEach((asset, idx) => {
@@ -533,17 +530,15 @@ export const CreateItemScreen: React.FC = () => {
       showToast('Maximum 5 photos allowed per listing.', 'error');
       return;
     }
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
+    const res = await captureImageFromCamera({
+      quality: 0.75,
+      includeBase64: true,
+    });
+    if (res.permissionDenied) {
       showToast('Camera permission is required to take a photo.', 'error');
       return;
     }
-    const res = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
-      base64: true,
-    });
-    if (!res.canceled && res.assets?.[0]) {
+    if (!res.canceled && res.assets[0]) {
       const asset = res.assets[0];
       setPhotos(prev => [
         ...prev,
@@ -578,16 +573,12 @@ export const CreateItemScreen: React.FC = () => {
 
   // Pick upload dimension file/image
   const handlePickUploadDimension = async (dim: SubcategoryDimensionDef) => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      showToast('Permission required to select file.', 'error');
-      return;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.8,
+    const res = await pickImagesFromGallery({
+      selectionLimit: 1,
+      quality: 0.75,
+      includeBase64: false,
     });
-    if (!res.canceled && res.assets?.[0]) {
+    if (!res.canceled && res.assets[0]) {
       const asset = res.assets[0];
       const fileLabel = asset.fileName || asset.uri.split('/').pop() || 'uploaded_spec.jpg';
       setDimensionValues(prev => ({
@@ -695,6 +686,38 @@ export const CreateItemScreen: React.FC = () => {
     let assignedItemNo = '';
     let failedPhase: 'photos' | 'submit' | null = null;
     let photoWarning = '';
+
+    // Offline-First Outbox Fallback: never lose a fisherman's listing when signal drops
+    const offlineState = useOfflineStore.getState();
+    const queueListingOffline = async () => {
+      await offlineState.enqueue({
+        priority: 'P1',
+        type: 'create_listing',
+        title: `${name.trim()} (${numericQty} ${uom} @ ₹${numericPrice})`,
+        subtitle:
+          action === 'submit'
+            ? 'Queued to submit for branch approval when signal returns'
+            : 'Queued to save as draft when signal returns',
+        payload: {
+          listingPayload: payload,
+          photos: photos.filter(p => !p.isServerPhoto),
+          action,
+        },
+      });
+      showToast('Saved offline — will auto-sync when internet returns.', 'info');
+      Alert.alert(
+        'Saved Safely Offline',
+        'No internet signal right now. Your listing and compressed photos are saved on your phone and will automatically upload to SarwaMart once signal returns.',
+        [{ text: 'OK', onPress: () => nav.goBack() }]
+      );
+    };
+
+    if (!offlineState.isOnline) {
+      await queueListingOffline();
+      setSubmitting(false);
+      setSubmitAction(null);
+      return;
+    }
 
     try {
       // 1. Create or Update Listing

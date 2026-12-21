@@ -15,7 +15,10 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import * as ImagePicker from 'expo-image-picker';
+import {
+  pickImagesFromGallery,
+  captureImageFromCamera,
+} from '../../utils/mediaPicker';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
 import { Header } from '../../components/ui/Header';
@@ -26,6 +29,7 @@ import { Icon } from '../../components/ui/Icon';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
+import { useOfflineStore } from '../../store/offlineStore';
 import {
   DownpaymentMethod,
   MyDownpaymentItem,
@@ -169,30 +173,19 @@ export const DownpaymentDetailScreen: React.FC = () => {
 
   const handlePickProof = async (fromCamera: boolean) => {
     try {
-      const perm = fromCamera
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
+      const res = fromCamera
+        ? await captureImageFromCamera({ quality: 0.7, includeBase64: true })
+        : await pickImagesFromGallery({ selectionLimit: 1, quality: 0.7, includeBase64: true });
+
+      if ('permissionDenied' in res && res.permissionDenied) {
         Alert.alert(
           'Permission Required',
-          `${fromCamera ? 'Camera' : 'Gallery'} permission is required to attach a receipt.`
+          'Camera permission is required to attach a receipt.'
         );
         return;
       }
 
-      const res = fromCamera
-        ? await ImagePicker.launchCameraAsync({
-            mediaTypes: ['images'],
-            quality: 0.7,
-            base64: true,
-          })
-        : await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            quality: 0.7,
-            base64: true,
-          });
-
-      if (!res.canceled && res.assets?.[0]) {
+      if (!res.canceled && res.assets[0]) {
         const asset = res.assets[0];
         if (asset.base64) {
           setProofImage({
@@ -251,16 +244,54 @@ export const DownpaymentDetailScreen: React.FC = () => {
     }
 
     setSubmittingClaim(true);
-    try {
-      await claimDownpayment(token, apiBaseUrl, deal.dealId, {
-        method,
-        reference: cleanRef,
-        paidAt: paidDate.toISOString(),
-        note: note.trim() || undefined,
-        proofImage: proofImage
-          ? { fileName: proofImage.fileName, base64Data: proofImage.base64Data }
-          : null,
+    const claimPayload = {
+      method,
+      reference: cleanRef,
+      paidAt: paidDate.toISOString(),
+      note: note.trim() || undefined,
+      proofImage: proofImage
+        ? { fileName: proofImage.fileName, base64Data: proofImage.base64Data }
+        : null,
+    };
+
+    const offlineState = useOfflineStore.getState();
+    const queueOfflineClaim = async () => {
+      await offlineState.enqueue({
+        priority: 'P0',
+        type: 'downpayment_claim',
+        title: `Escrow Downpayment · ${dealReferenceCode}`,
+        subtitle: `${method} ref ${cleanRef} · ₹${Number(deal.downpaymentAmount || 0).toLocaleString('en-IN')}`,
+        payload: {
+          dealId: deal.dealId,
+          claimPayload,
+        },
       });
+      setShowClaimModal(false);
+      setDeal(prev =>
+        prev
+          ? {
+              ...prev,
+              downpaymentStatus: 'Claimed',
+              claim: {
+                method,
+                reference: cleanRef,
+                paidAt: paidDate.toISOString(),
+                note: note.trim(),
+              },
+            }
+          : prev
+      );
+      showToast('Saved offline (Priority P0) — will auto-sync when signal returns.', 'info');
+    };
+
+    if (!offlineState.isOnline) {
+      await queueOfflineClaim();
+      setSubmittingClaim(false);
+      return;
+    }
+
+    try {
+      await claimDownpayment(token, apiBaseUrl, deal.dealId, claimPayload);
 
       setShowClaimModal(false);
       setDeal(prev =>
@@ -281,9 +312,13 @@ export const DownpaymentDetailScreen: React.FC = () => {
       loadDeal();
     } catch (err: any) {
       const msg = err?.message || 'Failed to report payment.';
-      setClaimError(msg);
-      showToast(msg, 'error');
-      Alert.alert('Could Not Report Payment', msg);
+      if (/network|fetch|timed out|internet|offline/i.test(msg)) {
+        await queueOfflineClaim();
+      } else {
+        setClaimError(msg);
+        showToast(msg, 'error');
+        Alert.alert('Could Not Report Payment', msg);
+      }
     } finally {
       setSubmittingClaim(false);
     }
@@ -642,13 +677,34 @@ export const DownpaymentDetailScreen: React.FC = () => {
                 maxLength={50}
               />
 
-              {/* Paid At */}
-              <Input
-                label="Paid at (ISO / local date-time) *"
-                value={paidAtInput}
-                onChangeText={setPaidAtInput}
-                placeholder="YYYY-MM-DDTHH:mm:ssZ"
-              />
+              {/* Paid At Quick Time Chips */}
+              <View style={{ gap: 6 }}>
+                <Text style={styles.fieldLabel}>When did you pay? *</Text>
+                <View style={styles.chipsWrap}>
+                  {[
+                    { label: 'Just now', minsAgo: 0 },
+                    { label: '15 mins ago', minsAgo: 15 },
+                    { label: '30 mins ago', minsAgo: 30 },
+                  ].map(opt => (
+                    <TouchableOpacity
+                      key={opt.label}
+                      style={styles.methodChip}
+                      onPress={() =>
+                        setPaidAtInput(
+                          new Date(Date.now() - opt.minsAgo * 60 * 1000).toISOString()
+                        )
+                      }
+                    >
+                      <Text style={styles.methodChipText}>{opt.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <Input
+                  value={paidAtInput}
+                  onChangeText={setPaidAtInput}
+                  placeholder="YYYY-MM-DDTHH:mm:ssZ"
+                />
+              </View>
 
               {/* Screenshot / Receipt */}
               <View style={{ gap: 6 }}>

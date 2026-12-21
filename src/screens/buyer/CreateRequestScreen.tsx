@@ -16,7 +16,10 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import * as ImagePicker from 'expo-image-picker';
+import {
+  pickImagesFromGallery,
+  captureImageFromCamera,
+} from '../../utils/mediaPicker';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
 import { Header } from '../../components/ui/Header';
@@ -443,25 +446,18 @@ export const CreateRequestScreen: React.FC = () => {
     else nav.goBack();
   };
 
-  // Photo picker (§8 Step 3)
+  // Photo picker (§8 Step 3 — Bare RN)
   const pickFromGallery = async () => {
     if (photos.length >= 5) {
       showToast('Maximum 5 photos allowed.', 'error');
       return;
     }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert('Permission Required', 'Media library permission is required.');
-      return;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
+    const res = await pickImagesFromGallery({
       selectionLimit: 5 - photos.length,
       quality: 0.7,
-      base64: true,
+      includeBase64: true,
     });
-    if (!res.canceled && res.assets?.length) {
+    if (!res.canceled && res.assets.length) {
       setPhotos(prev => {
         const next = [...prev];
         res.assets.forEach((asset, idx) => {
@@ -485,17 +481,15 @@ export const CreateRequestScreen: React.FC = () => {
       showToast('Maximum 5 photos allowed.', 'error');
       return;
     }
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
+    const res = await captureImageFromCamera({
+      quality: 0.7,
+      includeBase64: true,
+    });
+    if (res.permissionDenied) {
       Alert.alert('Permission Required', 'Camera permission is required.');
       return;
     }
-    const res = await ImagePicker.launchCameraAsync({
-      mediaTypes: ['images'],
-      quality: 0.7,
-      base64: true,
-    });
-    if (!res.canceled && res.assets?.[0]) {
+    if (!res.canceled && res.assets[0]) {
       const asset = res.assets[0];
       setPhotos(prev => [
         ...prev,

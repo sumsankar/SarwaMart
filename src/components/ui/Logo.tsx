@@ -1,12 +1,15 @@
 import React from 'react';
-import { Image, StyleSheet } from 'react-native';
+import { Image } from 'react-native';
 
-interface Props { width?: number; dark?: boolean; }
+interface Props {
+  width?: number;
+  dark?: boolean;
+}
 
-export const Logo: React.FC<Props> = ({ width = 140, dark = false }) => (
+export const Logo: React.FC<Props> = ({ width = 156 }) => (
   <Image
     source={require('../../../assets/logo.png')}
-    style={{ width, height: width * 0.35 }}
+    style={{ width, height: Math.round(width * 0.36) }}
     resizeMode="contain"
   />
 );

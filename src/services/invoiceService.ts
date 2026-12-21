@@ -203,15 +203,16 @@ export async function downloadInvoicePdf(
     }
   }
 
-  if (Platform.OS === 'web') {
+  if (Platform.OS === 'web' && typeof (globalThis as any).document !== 'undefined') {
+    const doc = (globalThis as any).document;
     const blob = await res.blob();
     const blobUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const a = doc.createElement('a');
     a.href = blobUrl;
     a.download = `${invoiceNumber || `Invoice-${cleanId}`}.pdf`;
-    document.body.appendChild(a);
+    doc.body.appendChild(a);
     a.click();
-    document.body.removeChild(a);
+    doc.body.removeChild(a);
     return true;
   }
 
