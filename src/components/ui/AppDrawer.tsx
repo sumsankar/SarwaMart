@@ -17,6 +17,7 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
 import { T } from '../../constants/tokens';
+import { APP_VERSION_LABEL } from '../../constants/appVersion';
 import { useAppStore } from '../../store/appStore';
 import { getSellerProductTypeLabel, isSellerAqua } from '../../services/sellerService';
 
@@ -159,7 +160,7 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
           </TouchableOpacity>
         </ScrollView>
         <View style={styles.footer}>
-          <Text style={styles.version}>v1.0.0 · SarwaMart India</Text>
+          <Text style={styles.version}>{APP_VERSION_LABEL} · SarwaMart India</Text>
           <TouchableOpacity
             onPress={async () => {
               onClose();

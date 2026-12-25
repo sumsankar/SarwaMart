@@ -21,6 +21,7 @@ import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { T } from '../../constants/tokens';
+import { APP_VERSION_LABEL } from '../../constants/appVersion';
 import { useAppStore } from '../../store/appStore';
 import { useI18n, LANGUAGES, LangKey } from '../../constants/i18n';
 import {
@@ -1036,6 +1037,10 @@ export const ProfileScreen: React.FC = () => {
               <Icon name="chevronR" size={16} color={T.navy} />
             </TouchableOpacity>
           )}
+
+          <View style={styles.versionFooter}>
+            <Text style={styles.versionFooterText}>SarwaMart {APP_VERSION_LABEL}</Text>
+          </View>
         </View>
       </ScrollView>
 
@@ -1382,6 +1387,8 @@ const styles = StyleSheet.create({
   },
   requestProfileChangeTitle: { fontSize: 13, fontWeight: '800', color: T.navy },
   requestProfileChangeSub: { fontSize: 11, color: T.text2, marginTop: 2 },
+  versionFooter: { alignItems: 'center', paddingVertical: 14 },
+  versionFooterText: { fontSize: 12, fontWeight: '700', color: T.text3 },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   modalSheet: {

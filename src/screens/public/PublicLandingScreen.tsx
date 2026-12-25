@@ -25,6 +25,7 @@ import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
+import { APP_VERSION_LABEL } from '../../constants/appVersion';
 import { PUBLIC_BANNERS, productIcon } from '../../constants/mockData';
 import { NotificationConsentModal } from '../../components/ui/NotificationConsentModal';
 import { useAppStore } from '../../store/appStore';
@@ -1068,6 +1069,8 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </View>
 
+        <Text style={styles.versionTagText}>SarwaMart {APP_VERSION_LABEL}</Text>
+
         <View style={{ height: 90 }} />
       </ScrollView>
 
@@ -1228,6 +1231,7 @@ const styles = StyleSheet.create({
   trustIconCircle: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
   trustCardTitle: { fontSize: 12, fontWeight: '800', color: T.text1 },
   trustCardSub: { fontSize: 10, color: T.text3, lineHeight: 14 },
+  versionTagText: { textAlign: 'center', fontSize: 11, fontWeight: '700', color: T.text3, marginTop: 14 },
 
   footer: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF', padding: 16, borderTopWidth: 1, borderTopColor: '#CBD5E1', shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 10, elevation: 5 },
   joinBtn: { height: 52, borderRadius: 14, backgroundColor: T.navy },
