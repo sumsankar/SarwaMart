@@ -1,4 +1,4 @@
-package com.sum.sarwamart
+package com.sarwamart
 
 import android.app.Application
 import com.facebook.react.PackageList

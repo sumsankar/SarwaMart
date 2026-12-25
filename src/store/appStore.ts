@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { notificationService } from '../services/notificationService';
 
 type Role = 'seller' | 'buyer';
 
@@ -403,6 +404,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   logout: async () => {
+    const currentToken = get().token;
+    const currentBaseUrl = get().apiBaseUrl;
+    if (currentToken) {
+      await notificationService.unregisterDeviceToken(currentToken, currentBaseUrl);
+    }
     await AsyncStorage.removeItem('sm_role');
     await AsyncStorage.removeItem('sm_logged_in');
     await AsyncStorage.removeItem('sm_auth_token');

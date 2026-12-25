@@ -36,6 +36,10 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# Firebase secrets (never commit)
+android/app/google-services.json
+ios/SarwaMart/GoogleService-Info.plist
+
 # Native build outputs (Bare React Native keeps /android and /ios tracked)
 android/local.properties
 android/.gradle/

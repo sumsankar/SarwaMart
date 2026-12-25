@@ -1,4 +1,4 @@
-package com.sum.sarwamart
+package com.sarwamart
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate

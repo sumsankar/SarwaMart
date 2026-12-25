@@ -83,9 +83,9 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.sum.sarwamart"
+    namespace "com.sarwamart"
     defaultConfig {
-        applicationId "com.sum.sarwamart"
+        applicationId "com.sarwamart"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode
@@ -133,3 +133,7 @@ project.ext.vectoricons = [
     iconFontNames: [ 'Feather.ttf' ]
 ]
 apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")
+
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}

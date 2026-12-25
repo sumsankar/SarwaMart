@@ -370,5 +370,5 @@ eas submit --platform android
 | `production` | Store | Auto-increments build number via `appVersionSource: remote` |
 
 **App identifiers:**
-- Android package: `com.sum.sarwamart`
+- Android package: `com.sarwamart`
 - EAS Project ID: `f208e125-d541-4e4a-bca3-42fe86bac6d0`

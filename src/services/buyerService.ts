@@ -1,5 +1,10 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import notifee, { AndroidImportance, TriggerType } from '@notifee/react-native';
+import {
+  ANDROID_CHANNEL_URGENT,
+  ensureNotificationChannels,
+} from './notificationService';
 import { parseApiError, isAquaProductType, sameGuid } from './registrationService';
 import {
   extractEntityId,
@@ -1172,28 +1177,46 @@ export async function scheduleDownpaymentReminder(
     if (isNaN(dueMs)) return;
 
     const triggerMs = dueMs - 15 * 60 * 1000;
-    const secondsFromNow = Math.floor((triggerMs - Date.now()) / 1000);
-    if (secondsFromNow <= 5) return;
+    if (triggerMs <= Date.now() + 5000) return;
 
     const existingId = await AsyncStorage.getItem(`${REMINDER_STORAGE_PREFIX}${dealId}`);
     if (existingId) return;
 
-    const reminderMeta = JSON.stringify({
-      dealId,
-      productName,
-      downpaymentAmount,
-      triggerAt: new Date(triggerMs).toISOString(),
-    });
-    await AsyncStorage.setItem(`${REMINDER_STORAGE_PREFIX}${dealId}`, reminderMeta);
+    await ensureNotificationChannels();
+    const formattedAmt = Number(downpaymentAmount || 0).toLocaleString('en-IN');
+    const notifId = await notifee.createTriggerNotification(
+      {
+        id: `dp_${dealId}`,
+        title: 'Downpayment Due in 15 Minutes',
+        body: `₹${formattedAmt} downpayment for ${productName} is due in 15 minutes`,
+        data: { dealId, referenceType: 'Downpayment', referenceId: dealId },
+        android: {
+          channelId: ANDROID_CHANNEL_URGENT,
+          importance: AndroidImportance.HIGH,
+          pressAction: { id: 'default' },
+          color: '#0A3A82',
+        },
+      },
+      {
+        type: TriggerType.TIMESTAMP,
+        timestamp: triggerMs,
+      }
+    );
+
+    await AsyncStorage.setItem(`${REMINDER_STORAGE_PREFIX}${dealId}`, notifId);
   } catch {
-    // ignore reminder storage errors
+    // ignore local trigger scheduling errors
   }
 }
 
 export async function cancelDownpaymentReminder(dealId: string) {
   if (!dealId || Platform.OS === 'web') return;
   try {
-    await AsyncStorage.removeItem(`${REMINDER_STORAGE_PREFIX}${dealId}`);
+    const existingId = await AsyncStorage.getItem(`${REMINDER_STORAGE_PREFIX}${dealId}`);
+    if (existingId) {
+      await notifee.cancelNotification(existingId).catch(() => {});
+      await AsyncStorage.removeItem(`${REMINDER_STORAGE_PREFIX}${dealId}`);
+    }
   } catch {
     // ignore
   }
