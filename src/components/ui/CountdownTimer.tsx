@@ -9,8 +9,23 @@ const fmt = (n: number) => {
   return String(safe).padStart(2, '0');
 };
 
+export const parseDurationStringToSeconds = (raw?: string | null): number | null => {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  // Match .NET TimeSpan formats: "HH:mm:ss", "d.HH:mm:ss", "HH:mm:ss.fffffff"
+  const m = trimmed.match(/^(?:(\d+)\.)?(\d{1,3}):(\d{2}):(\d{2})(?:\.\d+)?$/);
+  if (!m) return null;
+  const days = m[1] ? parseInt(m[1], 10) : 0;
+  const hours = parseInt(m[2], 10);
+  const mins = parseInt(m[3], 10);
+  const secs = parseInt(m[4], 10);
+  return days * 86400 + hours * 3600 + mins * 60 + secs;
+};
+
 export const resolveSeedSeconds = (seedInput?: any, expiresAt?: string): number => {
   if (expiresAt) {
+    const durFromExpiresAt = parseDurationStringToSeconds(expiresAt);
+    if (durFromExpiresAt !== null) return durFromExpiresAt;
     const t = new Date(expiresAt).getTime();
     if (!isNaN(t)) {
       const remaining = Math.max(0, Math.floor((t - Date.now()) / 1000));
@@ -23,9 +38,16 @@ export const resolveSeedSeconds = (seedInput?: any, expiresAt?: string): number 
   }
 
   if (typeof seedInput === 'string' && seedInput.trim()) {
+    const dur = parseDurationStringToSeconds(seedInput);
+    if (dur !== null) return dur;
+
     const parsed = Number(seedInput);
     if (!isNaN(parsed)) {
       return Math.abs(Math.floor(parsed)) || 14400;
+    }
+    const isoTime = new Date(seedInput).getTime();
+    if (!isNaN(isoTime)) {
+      return Math.max(0, Math.floor((isoTime - Date.now()) / 1000));
     }
     let hash = 0;
     for (let i = 0; i < seedInput.length; i++) {

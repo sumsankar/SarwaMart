@@ -10,8 +10,8 @@ import {
   ActivityIndicator,
   Image,
   Platform,
-  Dimensions,
   RefreshControl,
+  StatusBar,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,14 +19,12 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import LinearGradient from "react-native-linear-gradient";
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { Logo } from '../../components/ui/Logo';
-import { BannerCarousel } from '../../components/ui/BannerCarousel';
-import { CategoryFilterBar } from '../../components/ui/CategoryFilterBar';
-import { CountdownTimer } from '../../components/ui/CountdownTimer';
+import { CountdownTimer, parseDurationStringToSeconds } from '../../components/ui/CountdownTimer';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
 import { APP_VERSION_LABEL } from '../../constants/appVersion';
-import { PUBLIC_BANNERS, productIcon } from '../../constants/mockData';
+import { productIcon } from '../../constants/mockData';
 import { NotificationConsentModal } from '../../components/ui/NotificationConsentModal';
 import { useAppStore } from '../../store/appStore';
 import { saveCachedSnapshot, loadCachedSnapshot } from '../../store/offlineStore';
@@ -34,7 +32,48 @@ import { saveCachedSnapshot, loadCachedSnapshot } from '../../store/offlineStore
 type Props = NativeStackScreenProps<RootStackParams, 'PublicLanding'>;
 type PromptAction = 'bid' | 'proposal' | 'browseItems' | 'browseRequests' | 'detail';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const SPECIES_PHOTOS = {
+  prawns: require('../../../assets/species/prawns.jpg'),
+  rohu: require('../../../assets/species/rohu.jpg'),
+  fish: require('../../../assets/species/fish.jpg'),
+  pomfret: require('../../../assets/species/pomfret.jpg'),
+};
+
+const MARKET_BANNERS = [
+  {
+    id: 'seafood',
+    image: require('../../../assets/banners/seafood_banner.jpg'),
+    tag: 'SEA FOOD & AQUA FOOD',
+    title: 'Fresh Coastal & Aqua Harvest',
+    subtitle: 'Fish · Prawns · Crab · Lobster — Direct Bids & Orders',
+    cta: 'Start Trading →',
+  },
+  {
+    id: 'aquafood',
+    image: require('../../../assets/banners/aquafood_banner.jpg'),
+    tag: 'DIRECT FARM-TO-BUYER',
+    title: 'Bulk Seafood & Aqua Marketplace',
+    subtitle: 'Verified farmers, coastal sellers & bulk buyers in one place',
+    cta: 'Join Free →',
+  },
+];
+
+const getSpeciesPhoto = (name?: string | null) => {
+  const n = String(name || '').toLowerCase();
+  if (n.includes('prawn') || n.includes('shrimp') || n.includes('vannamei') || n.includes('scampi')) {
+    return SPECIES_PHOTOS.prawns;
+  }
+  if (n.includes('rohu') || n.includes('catla') || n.includes('carp') || n.includes('aqua') || n.includes('freshwater')) {
+    return SPECIES_PHOTOS.rohu;
+  }
+  if (n.includes('pomfret')) {
+    return SPECIES_PHOTOS.pomfret;
+  }
+  if (n.includes('fish') || n.includes('seer') || n.includes('mackerel') || n.includes('tuna') || n.includes('salmon')) {
+    return SPECIES_PHOTOS.fish;
+  }
+  return null;
+};
 
 const PROMPT_COPY: Record<PromptAction, { emoji: string; title: string; sub: string; primary: string }> = {
   bid: { emoji: '🔨', title: 'Register to Place a Bid', sub: 'Join SarwaMart free to bid on fresh aqua products directly from verified farmers.', primary: "Register as Buyer — It's Free" },
@@ -51,6 +90,44 @@ const getSeedSeconds = (guid: string) => {
     code += guid.charCodeAt(i);
   }
   return (code % 3600) + 1200;
+};
+
+const formatExpiryDateLabel = (entry: any): string => {
+  const rawIso = entry?.expiresAt || entry?.expiryDate || entry?.validUntil || entry?.bidEndDate;
+  const rawDuration = entry?.expiry || entry?.timeRemaining;
+  let targetDate: Date | null = null;
+
+  if (rawIso) {
+    const d = new Date(rawIso);
+    if (!isNaN(d.getTime())) targetDate = d;
+  }
+  if (!targetDate && rawDuration) {
+    const secs = parseDurationStringToSeconds(String(rawDuration));
+    if (secs !== null) {
+      targetDate = new Date(Date.now() + secs * 1000);
+    } else {
+      const d = new Date(rawDuration);
+      if (!isNaN(d.getTime())) targetDate = d;
+    }
+  }
+  if (!targetDate) return '';
+
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const day = targetDate.getDate();
+  const mon = months[targetDate.getMonth()];
+  let hours = targetDate.getHours();
+  const mins = String(targetDate.getMinutes()).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  return `${day} ${mon}, ${hours}:${mins} ${ampm}`;
+};
+
+const resolveEntryExpiryProps = (entry: any) => {
+  const rawExpiresAt = entry?.expiresAt || entry?.expiryDate || entry?.validUntil || entry?.expiry;
+  if (rawExpiresAt) {
+    return { expiresAt: String(rawExpiresAt), seedSeconds: undefined };
+  }
+  return { expiresAt: undefined, seedSeconds: getSeedSeconds(entry?.id) };
 };
 
 const getApiUrl = (endpoint: string, base: string) => {
@@ -141,12 +218,14 @@ const SectionPlaceholder: React.FC<{
           <Text style={styles.loaderText}>Loading live market data...</Text>
         </View>
       ) : (
-        <View style={styles.emptyContainer}>
+        <View style={styles.emptyRow}>
           <View style={[styles.emptyIconCircle, { backgroundColor: `${themeColor}12` }]}>
             <Text style={[styles.emptyIconText, { color: themeColor }]}>{emoji}</Text>
           </View>
-          <Text style={styles.emptyTitle}>{title}</Text>
-          <Text style={styles.emptySub}>{sub}</Text>
+          <View style={styles.emptyTextCol}>
+            <Text style={styles.emptyTitle}>{title}</Text>
+            <Text style={styles.emptySub} numberOfLines={2}>{sub}</Text>
+          </View>
           <TouchableOpacity
             onPress={onRefresh}
             activeOpacity={0.7}
@@ -358,27 +437,27 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
   const [loadingItems, setLoadingItems] = useState(true);
   const [loadingRequests, setLoadingRequests] = useState(true);
 
-  // Guided B2B Discovery Filter State (Zero-Typing Journey)
-  const [tradeIntent, setTradeIntent] = useState<'all' | 'buy' | 'sell'>('all');
+  // Visual Species Stories Discovery & Filter State
+  const [activeRoleTile, setActiveRoleTile] = useState<'buy' | 'sell'>('buy');
   const [selectedProductLine, setSelectedProductLine] = useState<'All' | 'Sea Food' | 'Aqua Food'>('All');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
   const [selectedSubcategoryName, setSelectedSubcategoryName] = useState<string | null>(null);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [bannerIndex, setBannerIndex] = useState(0);
 
-  const listingsScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const requestsScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [listingsOffset, setListingsOffset] = useState(0);
-  const [requestsOffset, setRequestsOffset] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setBannerIndex(prev => (prev + 1) % MARKET_BANNERS.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const scrollListings = (direction: 'left' | 'right') => {
-    const step = 225;
-    const newX = direction === 'left' ? Math.max(0, listingsOffset - step) : listingsOffset + step;
-    listingsScrollRef.current?.scrollTo({ x: newX, animated: true });
-  };
-
-  const scrollRequests = (direction: 'left' | 'right') => {
-    const step = 225;
-    const newX = direction === 'left' ? Math.max(0, requestsOffset - step) : requestsOffset + step;
-    requestsScrollRef.current?.scrollTo({ x: newX, animated: true });
+  const resetAllFilters = () => {
+    setSearch('');
+    setSelectedProductLine('All');
+    setSelectedCategoryId(null);
+    setSelectedSubcategoryName(null);
   };
 
   const [refreshing, setRefreshing] = useState(false);
@@ -599,7 +678,46 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
 
-  const selectedCategoryObj = categories.find(c => c.id === selectedCategoryId);
+  // Deduplicate categories by name when showing all lines, and filter by selected product line
+  const visibleCategories = React.useMemo(() => {
+    const filtered = categories.filter(c => {
+      if (selectedProductLine === 'All') return true;
+      const ptStr = String(c.productTypeName || c.productType || '').toLowerCase();
+      if (!ptStr) return true;
+      if (selectedProductLine === 'Aqua Food') {
+        return ptStr.includes('aqua') || ptStr.includes('inland') || ptStr.includes('farm');
+      }
+      return !ptStr.includes('aqua') || ptStr.includes('sea') || ptStr.includes('marine');
+    });
+    const seen = new Map<string, any>();
+    for (const c of filtered) {
+      const key = String(c.name || '').trim().toLowerCase();
+      if (!key) continue;
+      if (!seen.has(key)) {
+        seen.set(key, {
+          ...c,
+          _ids: [c.id],
+          subcategories: [...(c.subcategories || c.subCategories || [])],
+        });
+      } else {
+        const existing = seen.get(key);
+        existing._ids.push(c.id);
+        const existingSubNames = new Set(
+          existing.subcategories.map((s: any) => String(typeof s === 'string' ? s : s.name).toLowerCase())
+        );
+        for (const sub of c.subcategories || c.subCategories || []) {
+          const subName = String(typeof sub === 'string' ? sub : sub.name).toLowerCase();
+          if (!existingSubNames.has(subName)) {
+            existing.subcategories.push(sub);
+            existingSubNames.add(subName);
+          }
+        }
+      }
+    }
+    return Array.from(seen.values());
+  }, [categories, selectedProductLine]);
+
+  const selectedCategoryObj = visibleCategories.find(c => c.id === selectedCategoryId);
   const activeSubcategories: any[] = selectedCategoryObj?.subcategories || selectedCategoryObj?.subCategories || [];
 
   const matchesProductLine = (entry: any) => {
@@ -613,6 +731,16 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
     return !ptStr.includes('aqua') || ptStr.includes('sea') || ptStr.includes('marine');
   };
 
+  const matchesSelectedCategory = (entry: any) => {
+    if (!selectedCategoryId) return true;
+    if (selectedCategoryObj?._ids?.includes(entry.categoryId)) return true;
+    if (entry.categoryId === selectedCategoryId) return true;
+    if (selectedCategoryObj?.name && entry.category) {
+      return entry.category.toLowerCase() === selectedCategoryObj.name.toLowerCase();
+    }
+    return false;
+  };
+
   const filteredItems = items.filter(i => {
     const q = search.toLowerCase().trim();
     const matchesSearch = !q ||
@@ -622,7 +750,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
       i.region?.toLowerCase().includes(q) ||
       i.branchName?.toLowerCase().includes(q);
 
-    const matchesCat = !selectedCategoryId || i.categoryId === selectedCategoryId;
+    const matchesCat = matchesSelectedCategory(i);
     const matchesSub = !selectedSubcategoryName || i.subcategory?.toLowerCase() === selectedSubcategoryName.toLowerCase();
     return matchesSearch && matchesCat && matchesSub && matchesProductLine(i);
   });
@@ -635,37 +763,339 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
       r.destinationRegion?.toLowerCase().includes(q) ||
       r.branchName?.toLowerCase().includes(q);
 
-    const matchesCat = !selectedCategoryId || r.categoryId === selectedCategoryId;
+    const matchesCat = matchesSelectedCategory(r);
     const matchesSub = !selectedSubcategoryName || r.subcategory?.toLowerCase() === selectedSubcategoryName.toLowerCase();
     return matchesSearch && matchesCat && matchesSub && matchesProductLine(r);
   });
 
-  const showSupplySection = tradeIntent === 'all' || tradeIntent === 'buy';
-  const showDemandSection = tradeIntent === 'all' || tradeIntent === 'sell';
+  const activeFilterCount =
+    (selectedProductLine !== 'All' ? 1 : 0) +
+    (selectedCategoryId ? 1 : 0) +
+    (selectedSubcategoryName ? 1 : 0);
+
+  // Build Visual Species Story items from live API categories (with clean fallback if still loading)
+  const storyItems =
+    visibleCategories.length > 0
+      ? visibleCategories
+      : [
+          { id: 'fallback_prawn', name: 'Prawn', _isFallback: true },
+          { id: 'fallback_fish', name: 'Fish', _isFallback: true },
+          { id: 'fallback_rohu', name: 'Rohu', _isFallback: true },
+          { id: 'fallback_pomfret', name: 'Pomfret', _isFallback: true },
+          { id: 'fallback_crab', name: 'Crab', _isFallback: true },
+        ];
+
+  const listingsSection = (
+    <LinearGradient
+      colors={['#EBF3FF', '#F5F9FF', '#FFFFFF']}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.listingsGradientBox}
+    >
+      <View style={styles.storySectionHeaderPadded}>
+        <View style={styles.sectionTitleGroup}>
+          <Text style={styles.storySectionTitleNavy}>🐟 Live Seller Stock</Text>
+          <View style={styles.countPillNavy}>
+            <Text style={styles.countPillNavyText}>{filteredItems.length} live</Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          onPress={() => showPrompt('browseItems')}
+          style={styles.storyHeaderRight}
+          activeOpacity={0.75}
+        >
+          <Text style={styles.storyVerifiedTag}>Explore</Text>
+          <Icon name="chevronR" size={13} color={T.navy} />
+        </TouchableOpacity>
+      </View>
+
+      {filteredItems.length === 0 ? (
+        <View style={{ paddingHorizontal: 12 }}>
+          <SectionPlaceholder
+            loading={loadingItems}
+            title="No Live Seller Stock Found"
+            sub="Verified farmers post fresh daily harvest lots. Tap reload or register to bid first."
+            emoji="🎣"
+            themeColor={T.navy}
+            onRefresh={fetchListings}
+          />
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.carouselScrollRow}
+        >
+          {filteredItems.map(item => {
+            const coverUrl =
+              item.images && item.images.length > 0
+                ? item.images.find((img: any) => img.isCover)?.imageUrl || item.images[0].imageUrl
+                : null;
+            const localPhoto = getSpeciesPhoto(item.subcategory || item.category || item.name);
+            const expiryProps = resolveEntryExpiryProps(item);
+            const expiryDateText = formatExpiryDateLabel(item);
+
+            return (
+              <TouchableOpacity
+                key={item.id}
+                onPress={() => showPrompt('detail')}
+                style={styles.editorialLotCard}
+                activeOpacity={0.9}
+              >
+                <View style={styles.editorialImgBox}>
+                  {coverUrl ? (
+                    <Image source={{ uri: coverUrl }} style={styles.editorialImg} resizeMode="cover" />
+                  ) : localPhoto ? (
+                    <Image source={localPhoto} style={styles.editorialImg} resizeMode="cover" />
+                  ) : (
+                    <Text style={styles.editorialFallbackEmoji}>
+                      {productIcon(item.subcategory || item.category)}
+                    </Text>
+                  )}
+                  <View style={styles.editorialVerifiedBadge}>
+                    <Text style={styles.editorialBadgeText}>✓ Gr. {item.grade || 'A'}</Text>
+                  </View>
+                  <View style={styles.editorialTimerChip}>
+                    <CountdownTimer
+                      expiresAt={expiryProps.expiresAt}
+                      seedSeconds={expiryProps.seedSeconds}
+                      compact
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.editorialCardBody}>
+                  <Text style={styles.editorialCardTitle} numberOfLines={1}>
+                    {item.name}
+                  </Text>
+                  <Text style={styles.editorialCardMeta} numberOfLines={1}>
+                    {item.region || item.branchName || 'Kakinada Hub'} · {item.quantityRemaining} {item.uom}
+                  </Text>
+                  {expiryDateText ? (
+                    <View style={styles.expiryDateRow}>
+                      <Icon name="clock" size={11} color="#B45309" />
+                      <Text style={styles.expiryDateText} numberOfLines={1}>
+                        Expires: {expiryDateText}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.editorialCardFooter}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.editorialPriceNavy} numberOfLines={1}>
+                        {item.saleType === 'Auction' ? 'Live Auction' : 'Direct Sale'}
+                      </Text>
+                      <Text style={styles.editorialSubCaption} numberOfLines={1}>
+                        {item.freshness || 'Iced Fresh'}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => showPrompt('bid')}
+                      style={styles.editorialBidBtn}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.editorialBidBtnText}>
+                        {item.saleType === 'Auction' ? 'Bid →' : 'Buy →'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+    </LinearGradient>
+  );
+
+  const requestsSection = (
+    <LinearGradient
+      colors={['#FEF3C7', '#FFFBEB', '#FFFFFF']}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={styles.ordersGradientBox}
+    >
+      <View style={styles.storySectionHeaderPadded}>
+        <View style={styles.sectionTitleGroup}>
+          <Text style={styles.storySectionTitleAmber}>📦 Active Buyer Orders</Text>
+          <View style={styles.countPillAmber}>
+            <Text style={styles.countPillAmberText}>{filteredRequests.length} open</Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          onPress={() => showPrompt('browseRequests')}
+          style={styles.storyHeaderRight}
+          activeOpacity={0.75}
+        >
+          <Text style={styles.storyQuoteTag}>See all</Text>
+          <Icon name="chevronR" size={13} color="#B45309" />
+        </TouchableOpacity>
+      </View>
+
+      {filteredRequests.length === 0 ? (
+        <View style={{ paddingHorizontal: 12 }}>
+          <SectionPlaceholder
+            loading={loadingRequests}
+            title="No Active Buyer Orders"
+            sub="Verified buying desks post bulk orders daily. Register as a seller to submit proposals."
+            emoji="📦"
+            themeColor={T.amber}
+            onRefresh={fetchRequests}
+          />
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.carouselScrollRow}
+        >
+          {filteredRequests.map(req => {
+            const coverUrl =
+              req.images && req.images.length > 0
+                ? req.images.find((img: any) => img.isCover)?.imageUrl || req.images[0].imageUrl
+                : null;
+            const localPhoto = getSpeciesPhoto(req.subcategory || req.category);
+            const expiryProps = resolveEntryExpiryProps(req);
+            const expiryDateText = formatExpiryDateLabel(req);
+
+            return (
+              <TouchableOpacity
+                key={req.id}
+                onPress={() => showPrompt('detail')}
+                style={styles.editorialOrderCard}
+                activeOpacity={0.9}
+              >
+                <View style={styles.editorialOrderTopBar} />
+                <View style={styles.editorialOrderImgBox}>
+                  {coverUrl ? (
+                    <Image source={{ uri: coverUrl }} style={styles.editorialImg} resizeMode="cover" />
+                  ) : localPhoto ? (
+                    <Image source={localPhoto} style={styles.editorialImg} resizeMode="cover" />
+                  ) : (
+                    <Text style={styles.editorialFallbackEmoji}>
+                      {productIcon(req.subcategory || req.category)}
+                    </Text>
+                  )}
+                  <View style={styles.editorialDemandBadge}>
+                    <Text style={styles.editorialBadgeText}>Buying Demand</Text>
+                  </View>
+                  <View style={styles.editorialTimerChip}>
+                    <CountdownTimer
+                      expiresAt={expiryProps.expiresAt}
+                      seedSeconds={expiryProps.seedSeconds}
+                      compact
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.editorialCardBody}>
+                  <Text style={styles.editorialCardTitle} numberOfLines={1}>
+                    {req.subcategory || req.category}
+                  </Text>
+                  <Text style={styles.editorialCardMeta} numberOfLines={1}>
+                    {req.targetQuantity} {req.uom} · {req.destinationRegion || req.branchName || 'Kakinada Hub'}
+                  </Text>
+                  {expiryDateText ? (
+                    <View style={styles.expiryDateRow}>
+                      <Icon name="clock" size={11} color="#B45309" />
+                      <Text style={styles.expiryDateText} numberOfLines={1}>
+                        Expires: {expiryDateText}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <View style={styles.editorialCardFooter}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.editorialPriceAmber} numberOfLines={1}>
+                        {req.targetPricePerUnit ? `₹${req.targetPricePerUnit}/${req.uom}` : 'Open Offer'}
+                      </Text>
+                      <Text style={styles.editorialSubCaption} numberOfLines={1}>
+                        {req.deliveryPref || 'Direct Quote'}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => showPrompt('proposal')}
+                      style={styles.editorialQuoteBtn}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={styles.editorialBidBtnText}>Quote →</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+    </LinearGradient>
+  );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       <NotificationConsentModal />
 
-      {/* Top Header Bar on White Background — Enlarged Crisp Brand Logo */}
-      <View style={styles.header}>
-        <Logo width={156} dark />
+      {/* 1. Clean White Brand Header (Logo Only — No Extra Brand Text) */}
+      <View style={styles.storyHeader}>
+        <Logo width={136} />
         <View style={styles.headerRightGroup}>
-          <TouchableOpacity onPress={onRefresh} style={styles.reloadBtn} activeOpacity={0.8} hitSlop={6}>
-            <Icon name="refresh" size={16} color={T.navy} />
+          <TouchableOpacity
+            onPress={() => setSearchOpen(v => !v)}
+            style={[styles.headerIconBtn, (searchOpen || search.trim().length > 0) && styles.headerIconBtnActive]}
+            activeOpacity={0.8}
+            hitSlop={6}
+            accessibilityLabel="Search"
+          >
+            <Icon
+              name="search"
+              size={15}
+              color={searchOpen || search.trim().length > 0 ? '#FFFFFF' : T.navy}
+            />
           </TouchableOpacity>
-          <TouchableOpacity onPress={handleLoginClick} style={styles.loginChip} activeOpacity={0.8}>
-            <Text style={styles.loginChipText}>Login</Text>
+          <TouchableOpacity
+            onPress={() => setFilterSheetOpen(true)}
+            style={[styles.headerIconBtn, activeFilterCount > 0 && styles.headerIconBtnActive]}
+            activeOpacity={0.8}
+            hitSlop={6}
+            accessibilityLabel="Filter"
+          >
+            <Icon name="sliders" size={14} color={activeFilterCount > 0 ? '#FFFFFF' : T.navy} />
           </TouchableOpacity>
-          <TouchableOpacity onPress={handleRegister} style={styles.registerChip} activeOpacity={0.85}>
-            <Text style={styles.registerChipText}>Register</Text>
+          <TouchableOpacity onPress={handleLoginClick} style={styles.floorLoginBtn} activeOpacity={0.82}>
+            <Text style={styles.floorLoginText}>Login</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={handleRegister} style={styles.floorJoinBtn} activeOpacity={0.85}>
+            <Text style={styles.floorJoinText}>Register</Text>
           </TouchableOpacity>
         </View>
       </View>
 
+      {/* Optional Expandable Search Box (Zero-Typing by Default) */}
+      {searchOpen && (
+        <View style={styles.expandableSearchWrap}>
+          <View style={styles.expandableSearchBox}>
+            <Icon name="search" size={14} color={T.navy} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search Rohu, Vannamei, Kakinada..."
+              placeholderTextColor={T.text3}
+              style={styles.expandableSearchInput}
+              autoFocus
+            />
+            {search ? (
+              <TouchableOpacity onPress={() => setSearch('')} hitSlop={6}>
+                <Text style={styles.clearText}>✕</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+      )}
+
+      {/* 2. Main Scrollable Canvas (Real Seafood Banner Below Logo -> Species Stories -> Role Tiles -> Carousels) */}
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.storyScrollContent}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -675,414 +1105,422 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
           />
         }
       >
-        {/* Deep Navy Top Shell for Ticker + Banner */}
-        <LinearGradient colors={['#0F172A', '#1E293B', '#334155']} style={styles.topNavyShell}>
-          {/* Ticker Bar inside dark shell */}
-          <View style={styles.tickerBarDark}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tickerContent}>
-              <View style={styles.tickerItem}>
-                <View style={styles.greenPulseDot} />
-                <Text style={styles.tickerTextDark}>Live Coastal Hubs: Kakinada • Bhimavaram • Kochi • Nellore</Text>
+        {/* Real Multi-Species Sea Food & Aqua Food Photo Banner directly below Logo */}
+        <View style={styles.photoBannerSection}>
+          <TouchableOpacity
+            onPress={handleRegister}
+            style={styles.photoBannerCard}
+            activeOpacity={0.92}
+          >
+            <Image
+              source={MARKET_BANNERS[bannerIndex].image}
+              style={styles.photoBannerImg}
+              resizeMode="cover"
+            />
+            <LinearGradient
+              colors={['rgba(10,29,55,0.88)', 'rgba(10,58,130,0.58)', 'rgba(10,29,55,0.2)']}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={styles.photoBannerScrim}
+            />
+            <View style={styles.photoBannerOverlay}>
+              <View style={styles.photoBannerTagPill}>
+                <Text style={styles.photoBannerTagText}>
+                  {MARKET_BANNERS[bannerIndex].tag}
+                </Text>
               </View>
-              <Text style={styles.tickerSepDark}>|</Text>
-              <View style={styles.tickerItem}>
-                <Text style={styles.tickerTextDark}>🛡️ 100% Escrow Protection Vault</Text>
+              <Text style={styles.photoBannerTitle} numberOfLines={1}>
+                {MARKET_BANNERS[bannerIndex].title}
+              </Text>
+              <Text style={styles.photoBannerSub} numberOfLines={1}>
+                {MARKET_BANNERS[bannerIndex].subtitle}
+              </Text>
+              <View style={styles.photoBannerFooterRow}>
+                <View style={styles.photoBannerCtaPill}>
+                  <Text style={styles.photoBannerCtaText}>
+                    {MARKET_BANNERS[bannerIndex].cta}
+                  </Text>
+                </View>
+                <View style={styles.photoBannerDots}>
+                  {MARKET_BANNERS.map((b, idx) => (
+                    <TouchableOpacity
+                      key={b.id}
+                      onPress={() => setBannerIndex(idx)}
+                      hitSlop={8}
+                    >
+                      <View
+                        style={[
+                          styles.photoBannerDot,
+                          idx === bannerIndex && styles.photoBannerDotActive,
+                        ]}
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
-            </ScrollView>
-          </View>
+            </View>
+          </TouchableOpacity>
+        </View>
 
-          {/* Hero Banner Carousel Component inside dark shell */}
-          <View style={styles.bannerCarouselWrapper}>
-            <BannerCarousel banners={PUBLIC_BANNERS} />
-          </View>
-        </LinearGradient>
+        {/* Visual Photo Species Story Circles (Zero-Typing Discovery!) */}
+        <View style={styles.storiesStrip}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.storiesRow}
+          >
+            {/* "All" Story Circle */}
+            <TouchableOpacity
+              onPress={() => {
+                setSelectedCategoryId(null);
+                setSelectedSubcategoryName(null);
+              }}
+              style={styles.storyCircleItem}
+              activeOpacity={0.85}
+            >
+              {!selectedCategoryId ? (
+                <LinearGradient
+                  colors={['#0A3A82', '#FFA000']}
+                  start={{ x: 0, y: 1 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.storyRingActive}
+                >
+                  <View style={styles.storyAllInner}>
+                    <Text style={styles.storyAllEmoji}>🌊</Text>
+                  </View>
+                </LinearGradient>
+              ) : (
+                <View style={styles.storyRingIdle}>
+                  <View style={styles.storyAllInner}>
+                    <Text style={styles.storyAllEmoji}>🌊</Text>
+                  </View>
+                </View>
+              )}
+              <Text
+                style={[styles.storyLabel, !selectedCategoryId && styles.storyLabelActive]}
+                numberOfLines={1}
+              >
+                All
+              </Text>
+            </TouchableOpacity>
 
-        {/* Floating Guided B2B Discovery & Filter Card (Zero-Typing Journey) */}
-        <View style={styles.floatingSearchFilterCard}>
-          {/* 1. Visitor Intent Switcher */}
-          <View style={styles.intentRow}>
-            {(
-              [
-                { key: 'all', label: 'All Market' },
-                { key: 'buy', label: 'I Want to Buy' },
-                { key: 'sell', label: 'I Want to Sell' },
-              ] as const
-            ).map(tab => {
-              const active = tradeIntent === tab.key;
+            {/* Species Photo Circles */}
+            {storyItems.map(cat => {
+              const isActive = !cat._isFallback && selectedCategoryId === cat.id;
+              const localPhoto = getSpeciesPhoto(cat.name);
+
+              const innerCircle = localPhoto ? (
+                <Image source={localPhoto} style={styles.storyPhoto} resizeMode="cover" />
+              ) : (
+                <View style={styles.storyEmojiInner}>
+                  <Text style={styles.storyAllEmoji}>{productIcon(cat.name)}</Text>
+                </View>
+              );
+
               return (
                 <TouchableOpacity
-                  key={tab.key}
-                  onPress={() => setTradeIntent(tab.key)}
-                  style={[styles.intentPill, active && styles.intentPillActive]}
+                  key={cat.id || cat.name}
+                  onPress={() => {
+                    if (cat._isFallback) {
+                      setSearch(prev => (prev.toLowerCase() === cat.name.toLowerCase() ? '' : cat.name));
+                      return;
+                    }
+                    setSelectedCategoryId(isActive ? null : cat.id);
+                    setSelectedSubcategoryName(null);
+                  }}
+                  style={styles.storyCircleItem}
                   activeOpacity={0.85}
                 >
-                  <Text style={[styles.intentPillText, active && styles.intentPillTextActive]}>
-                    {tab.label}
+                  {isActive ? (
+                    <LinearGradient
+                      colors={['#0A3A82', '#FFA000']}
+                      start={{ x: 0, y: 1 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.storyRingActive}
+                    >
+                      {innerCircle}
+                    </LinearGradient>
+                  ) : (
+                    <View style={styles.storyRingIdle}>{innerCircle}</View>
+                  )}
+                  <Text
+                    style={[styles.storyLabel, isActive && styles.storyLabelActive]}
+                    numberOfLines={1}
+                  >
+                    {cat.name}
                   </Text>
                 </TouchableOpacity>
               );
             })}
+          </ScrollView>
+
+          {/* Sub-species chips strip if selected category has subcategories */}
+          {selectedCategoryObj && activeSubcategories.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.storySubRow}
+            >
+              <TouchableOpacity
+                onPress={() => setSelectedSubcategoryName(null)}
+                style={[styles.subChip, !selectedSubcategoryName && styles.subChipActive]}
+              >
+                <Text style={[styles.subChipText, !selectedSubcategoryName && styles.subChipTextActive]}>
+                  All {selectedCategoryObj.name}
+                </Text>
+              </TouchableOpacity>
+              {activeSubcategories.map((sub: any) => {
+                const subName = typeof sub === 'string' ? sub : sub.name;
+                const isSel = selectedSubcategoryName?.toLowerCase() === subName.toLowerCase();
+                return (
+                  <TouchableOpacity
+                    key={subName}
+                    onPress={() => setSelectedSubcategoryName(isSel ? null : subName)}
+                    style={[styles.subChip, isSel && styles.subChipActive]}
+                  >
+                    <Text style={[styles.subChipText, isSel && styles.subChipTextActive]}>{subName}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
+
+        {/* Dual Role Action Tiles (Hero + Instant Feed Prioritizer) */}
+        <View style={styles.roleTilesRow}>
+          <TouchableOpacity
+            onPress={() => setActiveRoleTile('buy')}
+            style={[
+              styles.roleTile,
+              activeRoleTile === 'buy' ? styles.roleTileBuyActive : styles.roleTileBuyIdle,
+            ]}
+            activeOpacity={0.88}
+          >
+            <View style={styles.roleTileTopRow}>
+              <Text
+                style={[
+                  styles.roleTileEyebrow,
+                  activeRoleTile === 'buy' ? styles.roleTileTextLightMuted : { color: T.navy },
+                ]}
+              >
+                I'M BUYING
+              </Text>
+              <View
+                style={[
+                  styles.roleTileBadge,
+                  activeRoleTile === 'buy'
+                    ? { backgroundColor: 'rgba(255,255,255,0.2)' }
+                    : { backgroundColor: `${T.navy}14` },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.roleTileBadgeText,
+                    activeRoleTile === 'buy' ? { color: '#FFFFFF' } : { color: T.navy },
+                  ]}
+                >
+                  {filteredItems.length} Live
+                </Text>
+              </View>
+            </View>
+            <Text
+              style={[
+                styles.roleTileTitle,
+                activeRoleTile === 'buy' ? { color: '#FFFFFF' } : { color: T.navy },
+              ]}
+            >
+              Fresh Catch
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setActiveRoleTile('sell')}
+            style={[
+              styles.roleTile,
+              activeRoleTile === 'sell' ? styles.roleTileSellActive : styles.roleTileSellIdle,
+            ]}
+            activeOpacity={0.88}
+          >
+            <View style={styles.roleTileTopRow}>
+              <Text
+                style={[
+                  styles.roleTileEyebrow,
+                  activeRoleTile === 'sell' ? styles.roleTileTextLightMuted : { color: '#B45309' },
+                ]}
+              >
+                I'M SELLING
+              </Text>
+              <View
+                style={[
+                  styles.roleTileBadge,
+                  activeRoleTile === 'sell'
+                    ? { backgroundColor: 'rgba(255,255,255,0.22)' }
+                    : { backgroundColor: `${T.amber}26` },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.roleTileBadgeText,
+                    activeRoleTile === 'sell' ? { color: '#FFFFFF' } : { color: '#92400E' },
+                  ]}
+                >
+                  {filteredRequests.length} Open
+                </Text>
+              </View>
+            </View>
+            <Text
+              style={[
+                styles.roleTileTitle,
+                activeRoleTile === 'sell' ? { color: '#FFFFFF' } : { color: '#92400E' },
+              ]}
+            >
+              Buyer Orders
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Active Product Line Pill (only if Sea Food / Aqua Food selected) */}
+        {selectedProductLine !== 'All' && (
+          <View style={styles.activeLineBanner}>
+            <Text style={styles.activeLineBannerText}>
+              Showing {selectedProductLine} only
+            </Text>
+            <TouchableOpacity onPress={() => setSelectedProductLine('All')} hitSlop={6}>
+              <Text style={styles.activeLineResetText}>Show All Lines ✕</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Dual Stream Ordered by Selected Role Tile */}
+        {activeRoleTile === 'buy' ? (
+          <>
+            {listingsSection}
+            {requestsSection}
+          </>
+        ) : (
+          <>
+            {requestsSection}
+            {listingsSection}
+          </>
+        )}
+
+        <Text style={styles.versionTagText}>SarwaMart {APP_VERSION_LABEL}</Text>
+      </ScrollView>
+
+      {/* 4. Compact Gradient Bottom CTA */}
+      <View style={styles.storyBottomBar}>
+        <TouchableOpacity onPress={handleRegister} activeOpacity={0.9}>
+          <LinearGradient
+            colors={['#0A3A82', '#144FA4']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.storyBottomCta}
+          >
+            <Text style={styles.storyBottomCtaText}>
+              Join SarwaMart Free — Start Trading →
+            </Text>
+          </LinearGradient>
+        </TouchableOpacity>
+      </View>
+
+      {/* Filter Bottom Sheet Modal */}
+      <Modal
+        visible={filterSheetOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setFilterSheetOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.overlay}
+          onPress={() => setFilterSheetOpen(false)}
+          activeOpacity={1}
+        />
+        <View style={styles.filterSheetPanel}>
+          <View style={styles.handle} />
+          <View style={styles.filterSheetHeader}>
+            <Text style={styles.filterSheetTitle}>Filter Marketplace</Text>
+            <TouchableOpacity onPress={resetAllFilters} hitSlop={8}>
+              <Text style={styles.filterSheetReset}>Reset All</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* 2. Product Line Selector (All / Sea Food / Aqua Food) */}
-          <View style={styles.productLineRow}>
-            {(['All', 'Sea Food', 'Aqua Food'] as const).map(line => {
-              const active = selectedProductLine === line;
-              return (
+          <View style={styles.filterSectionGroup}>
+            <Text style={styles.filterGroupLabel}>PRODUCT LINE</Text>
+            <View style={styles.filterLineRow}>
+              {(['All', 'Sea Food', 'Aqua Food'] as const).map(line => {
+                const active = selectedProductLine === line;
+                return (
+                  <TouchableOpacity
+                    key={line}
+                    onPress={() => {
+                      setSelectedProductLine(line);
+                      setSelectedCategoryId(null);
+                      setSelectedSubcategoryName(null);
+                    }}
+                    style={[styles.sheetLineChip, active && styles.sheetLineChipActive]}
+                    activeOpacity={0.85}
+                  >
+                    <Icon
+                      name={line === 'Sea Food' ? 'anchor' : line === 'Aqua Food' ? 'droplet' : 'package'}
+                      size={13}
+                      color={active ? '#FFFFFF' : T.navy}
+                    />
+                    <Text style={[styles.sheetLineChipText, active && styles.sheetLineChipTextActive]}>
+                      {line === 'All' ? 'All Lines' : line}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {visibleCategories.length > 0 && (
+            <View style={styles.filterSectionGroup}>
+              <Text style={styles.filterGroupLabel}>SPECIES / CATEGORY</Text>
+              <View style={styles.sheetWrapChips}>
                 <TouchableOpacity
-                  key={line}
                   onPress={() => {
-                    setSelectedProductLine(line);
                     setSelectedCategoryId(null);
                     setSelectedSubcategoryName(null);
                   }}
-                  style={[styles.lineChip, active && styles.lineChipActive]}
-                  activeOpacity={0.85}
+                  style={[styles.sheetCatChip, !selectedCategoryId && styles.sheetCatChipActive]}
                 >
-                  <Icon
-                    name={line === 'Sea Food' ? 'anchor' : line === 'Aqua Food' ? 'droplet' : 'package'}
-                    size={13}
-                    color={active ? '#FFFFFF' : T.navy}
-                  />
-                  <Text style={[styles.lineChipText, active && styles.lineChipTextActive]}>
-                    {line === 'All' ? 'All Lines' : line}
+                  <Text style={[styles.sheetCatChipText, !selectedCategoryId && styles.sheetCatChipTextActive]}>
+                    🌊 All
                   </Text>
                 </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          {/* Optional Search Box */}
-          <View style={styles.searchBox}>
-            <Icon name="search" size={16} color={T.navy} />
-            <TextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Optional search: Rohu, Vannamei, Kakinada..."
-              placeholderTextColor={T.text3}
-              style={styles.searchInput}
-            />
-            {search ? (
-              <TouchableOpacity onPress={() => setSearch('')}>
-                <Text style={styles.clearText}>✕</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-
-          {/* Category Horizontal Pills */}
-          <CategoryFilterBar
-            categories={categories.length > 0 ? categories : undefined}
-            selectedCategory={categories.find(c => c.id === selectedCategoryId)?.name || 'All'}
-            onSelectCategory={(name, catObj) => {
-              if (name.toLowerCase() === 'all' || name.toLowerCase() === 'all aqua' || !catObj || catObj.id === 'all_auto') {
-                setSelectedCategoryId(null);
-              } else {
-                setSelectedCategoryId(catObj.id);
-              }
-              setSelectedSubcategoryName(null);
-            }}
-            title="CATEGORIES:"
-            showReset={Boolean(selectedCategoryId || selectedSubcategoryName)}
-            onReset={() => {
-              setSelectedCategoryId(null);
-              setSelectedSubcategoryName(null);
-            }}
-            allLabel="All Aqua"
-            allEmoji="🌊"
-          />
-
-          {/* Subcategory Strip if selected */}
-          {selectedCategoryObj && activeSubcategories.length > 0 && (
-            <View style={styles.subcategoryStrip}>
-              <Text style={styles.subStripTitle}>Sub-Species in {selectedCategoryObj.name}:</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subStripRow}>
-                <TouchableOpacity
-                  onPress={() => setSelectedSubcategoryName(null)}
-                  style={[styles.subChip, !selectedSubcategoryName && styles.subChipActive]}
-                >
-                  <Text style={[styles.subChipText, !selectedSubcategoryName && styles.subChipTextActive]}>
-                    All {selectedCategoryObj.name}
-                  </Text>
-                </TouchableOpacity>
-
-                {activeSubcategories.map((sub: any) => {
-                  const subName = typeof sub === 'string' ? sub : sub.name;
-                  const isSel = selectedSubcategoryName?.toLowerCase() === subName.toLowerCase();
+                {visibleCategories.map(cat => {
+                  const active = selectedCategoryId === cat.id;
                   return (
                     <TouchableOpacity
-                      key={subName}
-                      onPress={() => setSelectedSubcategoryName(isSel ? null : subName)}
-                      style={[styles.subChip, isSel && styles.subChipActive]}
+                      key={cat.id || cat.name}
+                      onPress={() => {
+                        setSelectedCategoryId(active ? null : cat.id);
+                        setSelectedSubcategoryName(null);
+                      }}
+                      style={[styles.sheetCatChip, active && styles.sheetCatChipActive]}
                     >
-                      <Text style={[styles.subChipText, isSel && styles.subChipTextActive]}>{subName}</Text>
+                      <Text style={[styles.sheetCatChipText, active && styles.sheetCatChipTextActive]}>
+                        {productIcon(cat.name)} {cat.name}
+                      </Text>
                     </TouchableOpacity>
                   );
                 })}
-              </ScrollView>
+              </View>
             </View>
           )}
+
+          <TouchableOpacity
+            onPress={() => setFilterSheetOpen(false)}
+            style={styles.applyFilterBtn}
+            activeOpacity={0.88}
+          >
+            <Text style={styles.applyFilterBtnText}>
+              Show {filteredItems.length + filteredRequests.length} Matching Deals
+            </Text>
+          </TouchableOpacity>
         </View>
-
-        {/* CAROUSEL 1: LIVE SEAFOOD LISTINGS */}
-        {showSupplySection && (
-        <View style={styles.sectionContainerNavy}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionTitleBlock}>
-              <Text style={styles.sectionTitleNavy}>Live Seafood Listings ({filteredItems.length})</Text>
-              <View style={styles.assuredBadgeNavy}>
-                <Icon name="checkCircle" size={12} color={T.navy} />
-                <Text style={styles.assuredTextNavy}>Verified Quality Sourcing</Text>
-              </View>
-            </View>
-            <TouchableOpacity onPress={() => showPrompt('browseItems')} style={styles.arrowCircleBtnNavy}>
-              <Icon name="chevronR" size={14} color="#fff" />
-            </TouchableOpacity>
-          </View>
-
-          {filteredItems.length === 0 ? (
-            <SectionPlaceholder
-              loading={loadingItems}
-              title="No Live Listings Found"
-              sub="Aqua items from verified farmers are updated daily. Tap reload or register to place your own bid request."
-              emoji="🎣"
-              themeColor={T.navy}
-              onRefresh={fetchListings}
-            />
-          ) : (
-            <View style={{ position: 'relative' }}>
-              <ScrollView
-                ref={listingsScrollRef}
-                horizontal={true}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.hScrollBox}
-                onScroll={(e) => setListingsOffset(e.nativeEvent.contentOffset.x)}
-                scrollEventThrottle={16}
-              >
-                {filteredItems.map(item => (
-                  <TouchableOpacity
-                    key={item.id}
-                    onPress={() => showPrompt('detail')}
-                    style={styles.itemCardCarousel}
-                    activeOpacity={0.88}
-                  >
-                    <View style={styles.itemAccent} />
-                    <View style={styles.itemImgBox}>
-                      {item.images && item.images.length > 0 ? (
-                        <Image
-                          source={{ uri: item.images.find((img: any) => img.isCover)?.imageUrl || item.images[0].imageUrl }}
-                          style={styles.itemCardImg}
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <Text style={styles.itemEmoji}>{productIcon(item.subcategory || item.category)}</Text>
-                      )}
-                      <View style={styles.verifiedBadge}>
-                        <Text style={styles.verifiedText}>✓ Verified</Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.itemBody}>
-                      <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
-                      <Text style={styles.itemSub} numberOfLines={1}>
-                        {item.subcategory || item.category} • {item.quantityRemaining} {item.uom}
-                      </Text>
-
-                      <View style={styles.itemLocRow}>
-                        <Icon name="mapPin" size={11} color={T.text3} />
-                        <Text style={styles.itemLocText} numberOfLines={1}>
-                          {item.region || item.branchName || 'Kakinada Hub'}
-                        </Text>
-                      </View>
-
-                      <View style={styles.itemPriceRow}>
-                        <Text style={styles.itemPrice}>
-                          {item.saleType === 'Auction' ? 'Auction' : 'Direct Sale'}
-                        </Text>
-                        <CountdownTimer seedSeconds={getSeedSeconds(item.id)} compact />
-                      </View>
-
-                      <View style={styles.itemTagsRow}>
-                        <View style={styles.itemTag}>
-                          <Icon name="shield" size={10} color={T.navy} />
-                          <Text style={styles.itemTagText}>Gr. {item.grade}</Text>
-                        </View>
-                        <View style={styles.itemTag}>
-                          <Text style={styles.itemTagText}>{item.freshness || 'Iced Fresh'}</Text>
-                        </View>
-                      </View>
-
-                      <TouchableOpacity onPress={() => showPrompt('bid')} style={styles.placeBidBtn} activeOpacity={0.85}>
-                        <Icon name="gavel" size={13} color="#fff" />
-                        <Text style={styles.placeBidBtnText}>
-                          {item.saleType === 'Auction' ? 'Place a Bid' : 'Submit Proposal'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {listingsOffset > 10 && (
-                <TouchableOpacity onPress={() => scrollListings('left')} style={styles.floatingNavBtnLeft}>
-                  <Icon name="chevronL" size={14} color="#fff" />
-                </TouchableOpacity>
-              )}
-              {listingsOffset < (filteredItems.length * 225 - SCREEN_WIDTH) && (
-                <TouchableOpacity onPress={() => scrollListings('right')} style={styles.floatingNavBtnRight}>
-                  <Icon name="chevronR" size={14} color="#fff" />
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-        </View>
-        )}
-
-        {/* CAROUSEL 2: ACTIVE BUYER REQUESTS */}
-        {showDemandSection && (
-        <View style={styles.sectionContainerAmber}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionTitleBlock}>
-              <Text style={styles.sectionTitleAmber}>Active Buyer Requests ({filteredRequests.length})</Text>
-              <View style={styles.assuredBadgeAmber}>
-                <Icon name="checkCircle" size={12} color={T.amber} />
-                <Text style={styles.assuredTextAmber}>Verified Buying Desks</Text>
-              </View>
-            </View>
-            <TouchableOpacity onPress={() => showPrompt('browseRequests')} style={styles.arrowCircleBtnAmber}>
-              <Icon name="chevronR" size={14} color="#fff" />
-            </TouchableOpacity>
-          </View>
-
-          {filteredRequests.length === 0 ? (
-            <SectionPlaceholder
-              loading={loadingRequests}
-              title="No Active Requests Found"
-              sub="Verified buyers post bulk purchase requests daily. Register as a seller to submit direct proposals."
-              emoji="📦"
-              themeColor={T.amber}
-              onRefresh={fetchRequests}
-            />
-          ) : (
-            <View style={{ position: 'relative' }}>
-              <ScrollView
-                ref={requestsScrollRef}
-                horizontal={true}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.hScrollBox}
-                onScroll={(e) => setRequestsOffset(e.nativeEvent.contentOffset.x)}
-                scrollEventThrottle={16}
-              >
-                {filteredRequests.map(req => (
-                  <TouchableOpacity
-                    key={req.id}
-                    onPress={() => showPrompt('detail')}
-                    style={styles.itemCardCarousel}
-                    activeOpacity={0.88}
-                  >
-                    <View style={[styles.itemAccent, { backgroundColor: T.amber }]} />
-                    <View style={[styles.itemImgBox, { backgroundColor: `${T.amber}10` }]}>
-                      {req.images && req.images.length > 0 ? (
-                        <Image
-                          source={{ uri: req.images.find((img: any) => img.isCover)?.imageUrl || req.images[0].imageUrl }}
-                          style={styles.itemCardImg}
-                          resizeMode="cover"
-                        />
-                      ) : (
-                        <Text style={styles.itemEmoji}>{productIcon(req.subcategory || req.category)}</Text>
-                      )}
-                      <View style={[styles.verifiedBadge, { backgroundColor: T.amber }]}>
-                        <Text style={styles.verifiedText}>Buying Demand</Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.itemBody}>
-                      <Text style={styles.itemName} numberOfLines={1}>{req.subcategory || req.category}</Text>
-                      <Text style={styles.itemSub} numberOfLines={1}>
-                        Target Qty: {req.targetQuantity} {req.uom}
-                      </Text>
-
-                      <View style={styles.itemLocRow}>
-                        <Icon name="mapPin" size={11} color={T.text3} />
-                        <Text style={styles.itemLocText} numberOfLines={1}>
-                          {req.destinationRegion || req.branchName || 'Kakinada Hub'}
-                        </Text>
-                      </View>
-
-                      <View style={styles.itemPriceRow}>
-                        <Text style={[styles.itemPrice, { color: T.amber }]}>
-                          {req.targetPricePerUnit ? `₹${req.targetPricePerUnit}/${req.uom}` : 'Open Offer'}
-                        </Text>
-                        <CountdownTimer seedSeconds={getSeedSeconds(req.id)} compact />
-                      </View>
-
-                      <TouchableOpacity onPress={() => showPrompt('proposal')} style={[styles.placeBidBtn, { backgroundColor: T.navy }]} activeOpacity={0.85}>
-                        <Icon name="fileText" size={13} color="#fff" />
-                        <Text style={styles.placeBidBtnText}>Submit Proposal</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {requestsOffset > 10 && (
-                <TouchableOpacity onPress={() => scrollRequests('left')} style={styles.floatingNavBtnLeft}>
-                  <Icon name="chevronL" size={14} color="#fff" />
-                </TouchableOpacity>
-              )}
-              {requestsOffset < (filteredRequests.length * 225 - SCREEN_WIDTH) && (
-                <TouchableOpacity onPress={() => scrollRequests('right')} style={styles.floatingNavBtnRight}>
-                  <Icon name="chevronR" size={14} color="#fff" />
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-        </View>
-        )}
-
-        {/* Section 3: Platform Guarantee Pillars */}
-        <View style={styles.trustSection}>
-          <Text style={styles.trustTitle}>SarwaMart Guaranteed Trade Protection</Text>
-          <View style={styles.trustGrid}>
-            <View style={styles.trustCard}>
-              <View style={styles.trustIconCircle}>
-                <Text style={{ fontSize: 22 }}>🛡️</Text>
-              </View>
-              <Text style={styles.trustCardTitle}>Escrow Vault</Text>
-              <Text style={styles.trustCardSub}>Payment held safely until quality sign-off</Text>
-            </View>
-
-            <View style={styles.trustCard}>
-              <View style={styles.trustIconCircle}>
-                <Text style={{ fontSize: 22 }}>🧪</Text>
-              </View>
-              <Text style={styles.trustCardTitle}>Lab Quality Testing</Text>
-              <Text style={styles.trustCardSub}>Count & moisture verified at branch</Text>
-            </View>
-
-            <View style={styles.trustCard}>
-              <View style={styles.trustIconCircle}>
-                <Text style={{ fontSize: 22 }}>🚚</Text>
-              </View>
-              <Text style={styles.trustCardTitle}>Hub Logistics</Text>
-              <Text style={styles.trustCardSub}>5 coastal branch dispatch desks</Text>
-            </View>
-          </View>
-        </View>
-
-        <Text style={styles.versionTagText}>SarwaMart {APP_VERSION_LABEL}</Text>
-
-        <View style={{ height: 90 }} />
-      </ScrollView>
-
-      {/* Floating Bottom Sticky Bar */}
-      <View style={styles.footer}>
-        <Button
-          label="Join SarwaMart Trade Network →"
-          onPress={handleRegister}
-          fullWidth
-          style={styles.joinBtn}
-        />
-      </View>
+      </Modal>
 
       {/* Register Action Prompt Modal Sheet */}
       <RegisterPrompt
@@ -1105,136 +1543,487 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
 
-  topNavyShell: { paddingBottom: 20, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, paddingTop: 10 },
-  header: { height: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: T.hairline },
-  intentRow: { flexDirection: 'row', backgroundColor: '#F1F5F9', borderRadius: 12, padding: 3, gap: 4 },
-  intentPill: { flex: 1, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  intentPillActive: { backgroundColor: T.navy },
-  intentPillText: { fontSize: 11.5, fontWeight: '700', color: T.text2 },
-  intentPillTextActive: { color: '#FFFFFF', fontWeight: '800' },
-  productLineRow: { flexDirection: 'row', gap: 8 },
-  lineChip: { flex: 1, height: 36, borderRadius: 10, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#F8FAFC', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  lineChipActive: { backgroundColor: T.navy, borderColor: T.navy },
-  lineChipText: { fontSize: 11.5, fontWeight: '700', color: T.navy },
-  lineChipTextActive: { color: '#FFFFFF', fontWeight: '800' },
-  headerRightGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reloadBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: `${T.navy}10`, borderWidth: 1, borderColor: `${T.navy}20`, alignItems: 'center', justifyContent: 'center' },
-  loginChip: { height: 34, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1.5, borderColor: T.navy, alignItems: 'center', justifyContent: 'center' },
-  loginChipText: { color: T.navy, fontSize: 12, fontWeight: '800' },
-  registerChip: { height: 34, paddingHorizontal: 14, borderRadius: 10, backgroundColor: T.amber, alignItems: 'center', justifyContent: 'center' },
-  registerChipText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-
-  tickerBarDark: { backgroundColor: 'rgba(255,255,255,0.08)', paddingVertical: 6, marginHorizontal: 16, borderRadius: 10, marginTop: 4 },
-  tickerContent: { paddingHorizontal: 12, alignItems: 'center', gap: 12 },
-  tickerItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  greenPulseDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: T.green },
-  tickerTextDark: { fontSize: 11, fontWeight: '700', color: '#E2E8F0' },
-  tickerSepDark: { color: 'rgba(255,255,255,0.2)' },
-
-  scrollContent: { paddingBottom: 20 },
-  bannerCarouselWrapper: { marginTop: 12, paddingHorizontal: 16 },
-
-  floatingSearchFilterCard: {
+  // 1. Clean White Brand Header (Logo Only)
+  storyHeader: {
+    height: 54,
     backgroundColor: '#FFFFFF',
-    marginHorizontal: 16,
-    marginTop: 14,
-    borderRadius: 20,
-    padding: 14,
-    gap: 10,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  headerRightGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headerIconBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    backgroundColor: `${T.navy}0E`,
+    borderWidth: 1,
+    borderColor: `${T.navy}1F`,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerIconBtnActive: {
+    backgroundColor: T.navy,
+    borderColor: T.navy,
+  },
+  floorLoginBtn: {
+    height: 32,
+    paddingHorizontal: 11,
+    borderRadius: 9,
     borderWidth: 1.5,
+    borderColor: T.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  floorLoginText: { color: T.navy, fontSize: 12, fontWeight: '800' },
+  floorJoinBtn: {
+    height: 32,
+    paddingHorizontal: 11,
+    borderRadius: 9,
+    backgroundColor: T.amber,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  floorJoinText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+
+  expandableSearchWrap: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingBottom: 8,
+  },
+  expandableSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    height: 36,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  expandableSearchInput: { flex: 1, fontSize: 12.5, color: T.text1, paddingVertical: 0 },
+  clearText: { color: T.text3, fontSize: 14, paddingHorizontal: 2 },
+
+  // 2. Visual Species Story Circles
+  storiesStrip: {
+    backgroundColor: '#FFFFFF',
+    paddingTop: 8,
+    paddingBottom: 10,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
     borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
+  },
+  storiesRow: {
+    paddingHorizontal: 14,
+    gap: 14,
+    alignItems: 'center',
+  },
+  storyCircleItem: {
+    alignItems: 'center',
+    width: 60,
+    gap: 4,
+  },
+  storyRingActive: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    padding: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storyRingIdle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    padding: 2,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storyPhoto: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 26,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  storyAllInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 26,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storyEmojiInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 26,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storyAllEmoji: { fontSize: 22 },
+  storyLabel: { fontSize: 11, fontWeight: '600', color: '#475569' },
+  storyLabelActive: { fontWeight: '800', color: T.navy },
+  storySubRow: { paddingHorizontal: 14, paddingTop: 8, gap: 6 },
+
+  // 3. Scrollable Main Canvas & Dual Role Action Tiles
+  storyScrollContent: { paddingTop: 10, paddingBottom: 24, gap: 12 },
+  roleTilesRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  roleTile: {
+    flex: 1,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderWidth: 2,
+    gap: 4,
+  },
+  roleTileBuyActive: {
+    backgroundColor: T.navy,
+    borderColor: T.navy,
+    shadowColor: T.navy,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
     elevation: 4,
   },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F8FAFC', borderRadius: 12, paddingHorizontal: 12, height: 42, borderWidth: 1, borderColor: '#CBD5E1' },
-  searchInput: { flex: 1, fontSize: 13, color: T.text1, paddingVertical: 0 },
-  clearText: { color: T.text3, fontSize: 14, paddingHorizontal: 4 },
+  roleTileBuyIdle: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#CBD5E1',
+  },
+  roleTileSellActive: {
+    backgroundColor: T.amber,
+    borderColor: T.amber,
+    shadowColor: T.amber,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  roleTileSellIdle: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+  },
+  roleTileTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
+  roleTileEyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
+  roleTileTextLightMuted: { color: 'rgba(255,255,255,0.85)' },
+  roleTileBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 7 },
+  roleTileBadgeText: { fontSize: 10.5, fontWeight: '900' },
+  roleTileTitle: { fontSize: 15, fontWeight: '900' },
 
-  categoryHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  filterTitleText: { fontSize: 11, fontWeight: '800', color: T.text3, textTransform: 'uppercase', letterSpacing: 0.5 },
-  resetFilterText: { fontSize: 11, fontWeight: '800', color: T.navy },
+  activeLineBanner: {
+    marginHorizontal: 14,
+    backgroundColor: '#EFF6FF',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  activeLineBannerText: { fontSize: 11.5, fontWeight: '800', color: T.navy },
+  activeLineResetText: { fontSize: 11, fontWeight: '800', color: T.navy },
 
-  categoryRow: { gap: 8 },
-  catPill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#CBD5E1' },
-  catPillActive: { backgroundColor: T.navy, borderColor: T.navy },
-  catEmoji: { fontSize: 14 },
-  catName: { fontSize: 12, fontWeight: '700', color: T.text2 },
-  catNameActive: { color: '#FFFFFF', fontWeight: '900' },
+  // Editorial Horizontal Carousels with Distinct Gradient Section Containers
+  listingsGradientBox: {
+    marginHorizontal: 10,
+    borderRadius: 20,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    shadowColor: '#0A3A82',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  ordersGradientBox: {
+    marginHorizontal: 10,
+    borderRadius: 20,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    shadowColor: '#D97706',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  storySectionHeaderPadded: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+  },
+  sectionTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  storySectionTitleNavy: { fontSize: 15, fontWeight: '900', color: T.navy },
+  storySectionTitleAmber: { fontSize: 15, fontWeight: '900', color: '#B45309' },
+  countPillNavy: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#BFDBFE', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
+  countPillNavyText: { fontSize: 11, fontWeight: '800', color: T.navy },
+  countPillAmber: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#FDE68A', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
+  countPillAmberText: { fontSize: 11, fontWeight: '800', color: '#B45309' },
+  storyHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  storyVerifiedTag: { fontSize: 12, fontWeight: '800', color: T.navy },
+  storyQuoteTag: { fontSize: 12, fontWeight: '800', color: '#B45309' },
 
-  subcategoryStrip: { backgroundColor: '#F8FAFC', padding: 8, borderRadius: 10, gap: 6, borderWidth: 1, borderColor: '#CBD5E1' },
-  subStripTitle: { fontSize: 10, fontWeight: '800', color: T.text3 },
-  subStripRow: { gap: 6 },
-  subChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1' },
-  subChipActive: { backgroundColor: T.amber, borderColor: T.amber },
-  subChipText: { fontSize: 11, fontWeight: '700', color: T.text2 },
-  subChipTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  carouselScrollRow: { paddingHorizontal: 12, gap: 12, paddingBottom: 2 },
 
-  sectionContainerNavy: { marginHorizontal: 16, marginTop: 16, marginBottom: 16, backgroundColor: '#FFFFFF', borderRadius: 22, paddingTop: 16, paddingBottom: 16, borderWidth: 1.5, borderColor: '#CBD5E1', shadowColor: '#0F172A', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 3 },
-  sectionContainerAmber: { marginHorizontal: 16, marginBottom: 20, backgroundColor: '#FFFBEB', borderRadius: 22, paddingTop: 16, paddingBottom: 16, borderWidth: 1.5, borderColor: '#FDE68A', shadowColor: '#D97706', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.06, shadowRadius: 10, elevation: 3 },
-  sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 12 },
-  sectionTitleBlock: { gap: 4 },
-  sectionTitleNavy: { fontSize: 18, fontWeight: '900', color: T.navy },
-  sectionTitleAmber: { fontSize: 18, fontWeight: '900', color: T.amber },
-  assuredBadgeNavy: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  assuredBadgeAmber: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  assuredTextNavy: { fontSize: 11, fontWeight: '700', color: T.navy },
-  assuredTextAmber: { fontSize: 11, fontWeight: '700', color: T.amber },
-  arrowCircleBtnNavy: { width: 28, height: 28, borderRadius: 14, backgroundColor: T.navy, alignItems: 'center', justifyContent: 'center' },
-  arrowCircleBtnAmber: { width: 28, height: 28, borderRadius: 14, backgroundColor: T.amber, alignItems: 'center', justifyContent: 'center' },
+  editorialLotCard: {
+    width: 212,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    shadowColor: '#0A3A82',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  editorialOrderCard: {
+    width: 218,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    overflow: 'hidden',
+    shadowColor: '#D97706',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.07,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  editorialOrderTopBar: { height: 3.5, backgroundColor: T.amber },
+  editorialImgBox: {
+    height: 104,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  editorialOrderImgBox: {
+    height: 92,
+    backgroundColor: '#FFFBEB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  editorialImg: { width: '100%', height: '100%' },
+  editorialFallbackEmoji: { fontSize: 42 },
+  editorialVerifiedBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: T.green,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  editorialDemandBadge: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: T.amber,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 7,
+  },
+  editorialBadgeText: { fontSize: 9.5, fontWeight: '800', color: '#FFFFFF' },
+  editorialTimerChip: {
+    position: 'absolute',
+    bottom: 7,
+    left: 8,
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    borderRadius: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.16,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  editorialCardBody: { padding: 11, gap: 4 },
+  editorialCardTitle: { fontSize: 13.5, fontWeight: '900', color: T.text1 },
+  editorialCardMeta: { fontSize: 11, fontWeight: '600', color: T.text2 },
+  expiryDateRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
+  expiryDateText: { fontSize: 11, fontWeight: '700', color: '#B45309', flex: 1 },
+  editorialCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 6,
+    paddingTop: 7,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  editorialPriceNavy: { fontSize: 12.5, fontWeight: '900', color: T.navy },
+  editorialPriceAmber: { fontSize: 13, fontWeight: '900', color: '#D97706' },
+  editorialSubCaption: { fontSize: 10, fontWeight: '600', color: T.text3 },
+  editorialBidBtn: {
+    backgroundColor: T.amber,
+    paddingHorizontal: 11,
+    paddingVertical: 6.5,
+    borderRadius: 9,
+  },
+  editorialQuoteBtn: {
+    backgroundColor: T.navy,
+    paddingHorizontal: 11,
+    paddingVertical: 6.5,
+    borderRadius: 9,
+  },
+  editorialBidBtnText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
 
-  hScrollBox: { paddingLeft: 16, paddingRight: 16, gap: 12 },
-
-  itemCardCarousel: { width: 215, borderRadius: 16, backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#E2E8F0', overflow: 'hidden', shadowColor: '#0F172A', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 3 },
-  itemAccent: { height: 3, backgroundColor: T.navy },
-  itemImgBox: { height: 95, backgroundColor: '#F8FAFC', alignItems: 'center', justifyContent: 'center', position: 'relative' },
-  itemCardImg: { width: '100%', height: '100%' },
-  itemEmoji: { fontSize: 48 },
-  verifiedBadge: { position: 'absolute', top: 6, right: 6, backgroundColor: T.green, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 },
-  verifiedText: { fontSize: 9, fontWeight: '800', color: '#fff' },
-
-  itemBody: { padding: 12, gap: 5 },
-  itemName: { fontSize: 14, fontWeight: '900', color: T.text1 },
-  itemSub: { fontSize: 11, color: T.text2, fontWeight: '600' },
-  itemLocRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  itemLocText: { fontSize: 11, color: T.text3, flexShrink: 1 },
-  itemPriceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 2 },
-  itemPrice: { fontSize: 14, fontWeight: '900', color: T.navy },
-  itemTagsRow: { flexDirection: 'row', gap: 5, flexWrap: 'wrap' },
-  itemTag: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5, backgroundColor: `${T.navy}08`, borderWidth: 1, borderColor: `${T.navy}20` },
-  itemTagText: { fontSize: 9, fontWeight: '700', color: T.navy },
-  placeBidBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 36, borderRadius: 10, backgroundColor: T.amber, marginTop: 4 },
-  placeBidBtnText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-
-  floatingNavBtnLeft: { position: 'absolute', left: 4, top: '40%', width: 28, height: 28, borderRadius: 14, backgroundColor: T.navy, alignItems: 'center', justifyContent: 'center', zIndex: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4, elevation: 4 },
-  floatingNavBtnRight: { position: 'absolute', right: 4, top: '40%', width: 28, height: 28, borderRadius: 14, backgroundColor: T.navy, alignItems: 'center', justifyContent: 'center', zIndex: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.2, shadowRadius: 4, elevation: 4 },
-
-  placeholderCard: { marginHorizontal: 16, marginBottom: 20, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1.5, borderColor: '#CBD5E1', padding: 24, alignItems: 'center', justifyContent: 'center' },
-  loaderContainer: { paddingVertical: 12, alignItems: 'center', gap: 10 },
+  placeholderCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', paddingHorizontal: 12, paddingVertical: 14 },
+  loaderContainer: { flexDirection: 'row', paddingVertical: 8, alignItems: 'center', justifyContent: 'center', gap: 10 },
   loaderText: { fontSize: 12, color: T.text2 },
-  emptyContainer: { alignItems: 'center', gap: 10 },
-  emptyIconCircle: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  emptyIconText: { fontSize: 24 },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: T.text1 },
-  emptySub: { fontSize: 12, color: T.text2, textAlign: 'center', lineHeight: 18 },
-  refreshBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 10, borderWidth: 1, marginTop: 4 },
-  refreshBtnText: { fontSize: 12, fontWeight: '700' },
+  emptyRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  emptyTextCol: { flex: 1, gap: 2 },
+  emptyIconCircle: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  emptyIconText: { fontSize: 19 },
+  emptyTitle: { fontSize: 13.5, fontWeight: '800', color: T.text1 },
+  emptySub: { fontSize: 11, color: T.text2, lineHeight: 15 },
+  refreshBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  refreshBtnText: { fontSize: 11, fontWeight: '700' },
 
-  trustSection: { paddingHorizontal: 16, gap: 12 },
-  trustTitle: { fontSize: 15, fontWeight: '900', color: T.text1 },
-  trustGrid: { flexDirection: 'row', gap: 10 },
-  trustCard: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12, gap: 6, borderWidth: 1.5, borderColor: '#CBD5E1', shadowColor: '#0F172A', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2 },
-  trustIconCircle: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
-  trustCardTitle: { fontSize: 12, fontWeight: '800', color: T.text1 },
-  trustCardSub: { fontSize: 10, color: T.text3, lineHeight: 14 },
-  versionTagText: { textAlign: 'center', fontSize: 11, fontWeight: '700', color: T.text3, marginTop: 14 },
+  // Real Multi-Species Seafood & AquaFood Image Banner
+  photoBannerSection: { paddingHorizontal: 14 },
+  photoBannerCard: {
+    height: 118,
+    borderRadius: 16,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#0A3A82',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  photoBannerImg: { width: '100%', height: '100%' },
+  photoBannerScrim: { ...StyleSheet.absoluteFillObject },
+  photoBannerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    justifyContent: 'space-between',
+  },
+  photoBannerTagPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,160,0,0.92)',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+  },
+  photoBannerTagText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+  photoBannerTitle: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '900', lineHeight: 19, maxWidth: '88%' },
+  photoBannerSub: { color: 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: '600', lineHeight: 14, maxWidth: '90%' },
+  photoBannerFooterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  photoBannerCtaPill: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.42)',
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+  },
+  photoBannerCtaText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  photoBannerDots: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  photoBannerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.45)' },
+  photoBannerDotActive: { width: 18, backgroundColor: '#FFFFFF' },
+  versionTagText: { textAlign: 'center', fontSize: 11, fontWeight: '700', color: T.text3, marginTop: 4 },
 
-  footer: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#FFFFFF', padding: 16, borderTopWidth: 1, borderTopColor: '#CBD5E1', shadowColor: '#000', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.08, shadowRadius: 10, elevation: 5 },
-  joinBtn: { height: 52, borderRadius: 14, backgroundColor: T.navy },
+  // 4. Compact Gradient Bottom CTA
+  storyBottomBar: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  storyBottomCta: {
+    height: 46,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storyBottomCtaText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
+
+  // Filter Bottom Sheet Modal Styles
+  filterSheetPanel: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    gap: 16,
+  },
+  filterSheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  filterSheetTitle: { fontSize: 17, fontWeight: '900', color: T.text1 },
+  filterSheetReset: { fontSize: 12.5, fontWeight: '800', color: T.navy },
+  filterSectionGroup: { gap: 8 },
+  filterGroupLabel: { fontSize: 10.5, fontWeight: '800', color: T.text3, letterSpacing: 0.6 },
+  filterLineRow: { flexDirection: 'row', gap: 8 },
+  sheetLineChip: {
+    flex: 1,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  sheetLineChipActive: { backgroundColor: T.navy, borderColor: T.navy },
+  sheetLineChipText: { fontSize: 12, fontWeight: '700', color: T.navy },
+  sheetLineChipTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  sheetWrapChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sheetCatChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  sheetCatChipActive: { backgroundColor: T.amber, borderColor: T.amber },
+  sheetCatChipText: { fontSize: 12, fontWeight: '700', color: T.text2 },
+  sheetCatChipTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  subChip: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#CBD5E1' },
+  subChipActive: { backgroundColor: T.amber, borderColor: T.amber },
+  subChipText: { fontSize: 11.5, fontWeight: '700', color: T.text2 },
+  subChipTextActive: { color: '#FFFFFF', fontWeight: '800' },
+  applyFilterBtn: {
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: T.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  applyFilterBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
 
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: { backgroundColor: T.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 14, alignItems: 'center' },
