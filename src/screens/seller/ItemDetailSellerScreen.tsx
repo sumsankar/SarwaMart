@@ -21,6 +21,8 @@ import { Card } from '../../components/ui/Card';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
 import { DetailScreenSkeleton, ListCardSkeleton } from '../../components/ui/Skeleton';
+import { getSpeciesPhoto } from '../../components/ui/MarketCard';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { purchaseDownpaymentState, purchasePillStatus } from '../../utils/directPurchase';
@@ -108,6 +110,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
   const [historyTargetBid, setHistoryTargetBid] = useState<any | null>(null);
   const [historyEntries, setHistoryEntries] = useState<any[]>([]);
   const [loadingHistory, setLoadingHistory] = useState<boolean>(false);
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   const supplyLocationLabel = getSellerSupplyLocationLabel(user);
 
@@ -442,7 +445,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
           />
         }
       >
-        {/* §7.3.1 Image Carousel */}
+        {/* §7.3.1 Image Carousel with Species Photo Fallback */}
         <View style={styles.heroWrap}>
           {imagesList.length > 0 ? (
             <>
@@ -461,6 +464,12 @@ export const ItemDetailSellerScreen: React.FC = () => {
                 </View>
               )}
             </>
+          ) : getSpeciesPhoto(listing?.subcategoryName || listing?.sub || listing?.name) ? (
+            <Image
+              source={getSpeciesPhoto(listing?.subcategoryName || listing?.sub || listing?.name)}
+              style={styles.heroImage}
+              resizeMode="cover"
+            />
           ) : (
             <View style={styles.heroEmojiBox}>
               <Text style={styles.heroEmoji}>
@@ -1091,8 +1100,16 @@ export const ItemDetailSellerScreen: React.FC = () => {
         animationType="slide"
         onRequestClose={() => setCounterTargetBid(null)}
       >
-        <View style={styles.modalOverlay}>
+        <View
+          style={[styles.modalOverlay, { paddingBottom: effectiveBottomInset }]}
+          onLayout={onContainerLayout}
+        >
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            onPress={() => setCounterTargetBid(null)}
+          />
           <View style={styles.modalSheet}>
+            <View style={styles.sheetHandle} />
             <View style={styles.sheetTopBar}>
               <Text style={styles.modalTitle}>Send Counter-Offer</Text>
               <TouchableOpacity onPress={() => setCounterTargetBid(null)}>
@@ -1197,25 +1214,43 @@ export const ItemDetailSellerScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
   centerBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   mutedText: { fontSize: 13, color: T.text3, textAlign: 'center' },
 
-  heroWrap: { backgroundColor: T.card, borderBottomWidth: 1, borderBottomColor: T.hairline },
-  heroImage: { width: '100%', height: 210, resizeMode: 'cover' },
-  thumbStrip: { flexDirection: 'row', gap: 8, padding: 10, justifyContent: 'center' },
+  heroWrap: {
+    backgroundColor: '#FFFFFF',
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    overflow: 'hidden',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  heroImage: { width: '100%', height: 220, resizeMode: 'cover' },
+  thumbStrip: { flexDirection: 'row', gap: 8, padding: 10, justifyContent: 'center', backgroundColor: '#FFFFFF' },
   miniThumb: {
     width: 48,
     height: 48,
-    borderRadius: 8,
+    borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1.5,
-    borderColor: T.cardBorder,
+    borderColor: '#E2E8F0',
   },
   miniThumbActive: { borderColor: T.navy, borderWidth: 2 },
   miniThumbImg: { width: '100%', height: '100%' },
-  heroEmojiBox: { height: 150, alignItems: 'center', justifyContent: 'center', backgroundColor: `${T.navy}08` },
+  heroEmojiBox: { height: 156, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EFF6FF' },
   heroEmoji: { fontSize: 72 },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 10,
+  },
 
   body: { padding: 16, gap: 14 },
   statusBanner: {
@@ -1392,13 +1427,14 @@ const styles = StyleSheet.create({
   },
   dealCountdownLabel: { flex: 1, marginLeft: 6, fontSize: 12, fontWeight: '700', color: '#B45309' },
 
-  modalOverlay: { flex: 1, backgroundColor: T.overlay, justifyContent: 'flex-end' },
-  modalOverlayCenter: { flex: 1, backgroundColor: T.overlay, justifyContent: 'center', padding: 20 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(10, 29, 55, 0.52)', justifyContent: 'flex-end' },
+  modalOverlayCenter: { flex: 1, backgroundColor: 'rgba(10, 29, 55, 0.52)', justifyContent: 'center', padding: 20 },
   modalSheet: {
-    backgroundColor: T.card,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 20,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 12,
     paddingBottom: 28,
   },
   sheetTopBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

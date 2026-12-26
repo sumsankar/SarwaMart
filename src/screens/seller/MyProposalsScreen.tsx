@@ -5,25 +5,24 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
   RefreshControl,
   Alert,
+  ScrollView,
+  Image,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
-import { SegTabs } from '../../components/ui/SegTabs';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
 import { ListCardSkeleton } from '../../components/ui/Skeleton';
+import { getSpeciesPhoto } from '../../components/ui/MarketCard';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
 import { useAppStore } from '../../store/appStore';
-import {
-  getMyProposals,
-  withdrawSellerProposal,
-} from '../../services/sellerService';
+import { getMyProposals, withdrawSellerProposal } from '../../services/sellerService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
@@ -31,7 +30,9 @@ const PROPOSAL_TABS = ['All', 'Pending', 'Countered', 'Accepted', 'Declined', 'W
 
 function matchesProposalTab(status: string, tab: string): boolean {
   if (tab === 'All') return true;
-  const s = String(status || 'Pending').toLowerCase().replace(/[\s_-]/g, '');
+  const s = String(status || 'Pending')
+    .toLowerCase()
+    .replace(/[\s_-]/g, '');
   if (tab === 'Pending') return s === 'pending' || s === 'open' || s === 'submitted';
   if (tab === 'Countered') return s.includes('counter') || s === 'negotiating';
   if (tab === 'Accepted') return s === 'accepted' || s === 'partiallyaccepted';
@@ -81,7 +82,11 @@ export const MyProposalsScreen: React.FC = () => {
             id: String(p.id || p.proposalId || idx),
             requestId: String(p.requestId || ''),
             requestTitle:
-              p.requestName || p.requestTitle || p.productName || p.product || 'Buyer Request',
+              p.requestName ||
+              p.requestTitle ||
+              p.productName ||
+              p.product ||
+              'Buyer Request',
             sub: p.subcategoryName || p.categoryName || 'Seafood',
             buyer: anonBuyer,
             loc: p.region || p.location || 'India',
@@ -167,7 +172,7 @@ export const MyProposalsScreen: React.FC = () => {
         prop.targetPrice > 0
           ? Math.round(((prop.pricePerUnit - prop.targetPrice) / prop.targetPrice) * 100)
           : 0;
-      const diffColor = diff > 0 ? T.amber : diff < 0 ? T.green : T.text3;
+      const diffColor = diff > 0 ? '#B45309' : diff < 0 ? T.green : T.text3;
       const diffLabel =
         prop.targetPrice > 0
           ? diff > 0
@@ -179,6 +184,7 @@ export const MyProposalsScreen: React.FC = () => {
 
       const isPending = matchesProposalTab(prop.status, 'Pending');
       const isWithdrawn = matchesProposalTab(prop.status, 'Withdrawn');
+      const speciesImg = getSpeciesPhoto(prop.sub || prop.requestTitle);
 
       return (
         <View style={styles.card}>
@@ -202,7 +208,11 @@ export const MyProposalsScreen: React.FC = () => {
               }}
             >
               <View style={styles.imgBox}>
-                <Text style={styles.emoji}>{productIcon(prop.sub || prop.requestTitle)}</Text>
+                {speciesImg ? (
+                  <Image source={speciesImg} style={styles.imgFill} resizeMode="cover" />
+                ) : (
+                  <Text style={styles.emoji}>{productIcon(prop.sub || prop.requestTitle)}</Text>
+                )}
               </View>
               <View style={styles.topInfo}>
                 <View style={styles.nameRow}>
@@ -211,21 +221,26 @@ export const MyProposalsScreen: React.FC = () => {
                   </Text>
                   <StatusPill status={prop.status} role="seller" />
                 </View>
-                <Text style={styles.sub}>
+                <Text style={styles.sub} numberOfLines={1}>
                   {prop.sub}
                   {prop.targetPrice > 0 ? ` · Target ₹${prop.targetPrice}/${prop.uom}` : ''}
                 </Text>
                 <View style={styles.locRow}>
-                  <Text style={styles.buyer}>{prop.buyer}</Text>
-                  <Text style={styles.locText}> · {prop.loc}</Text>
+                  <View style={styles.buyerPill}>
+                    <Text style={styles.buyerPillText}>{prop.buyer}</Text>
+                  </View>
+                  <Icon name="mapPin" size={10} color={T.text3} />
+                  <Text style={styles.locText} numberOfLines={1}>
+                    {prop.loc}
+                  </Text>
                 </View>
               </View>
             </TouchableOpacity>
 
-            {/* Your Proposal Block */}
+            {/* Your Proposal Highlight Block */}
             <View style={styles.propBlock}>
               <View style={styles.propLabelRow}>
-                <Text style={styles.propLabel}>YOUR PROPOSAL</Text>
+                <Text style={styles.propLabel}>YOUR QUOTE</Text>
                 {diffLabel ? (
                   <Text style={[styles.propDiff, { color: diffColor }]}>{diffLabel}</Text>
                 ) : null}
@@ -242,7 +257,7 @@ export const MyProposalsScreen: React.FC = () => {
                 </View>
                 <View style={styles.qtyChip}>
                   <Icon name="clock" size={11} color={T.navy} />
-                  <Text style={styles.qtyChipText}>{prop.deliveryDays}d delivery</Text>
+                  <Text style={styles.qtyChipText}>{prop.deliveryDays}d</Text>
                 </View>
               </View>
               {prop.note ? <Text style={styles.propNote}>“{prop.note}”</Text> : null}
@@ -253,7 +268,8 @@ export const MyProposalsScreen: React.FC = () => {
             <View style={styles.footer}>
               {!isWithdrawn && (
                 <TouchableOpacity
-                  style={styles.negotiateBtn}
+                  style={styles.negotiateBtnWrap}
+                  activeOpacity={0.88}
                   onPress={() =>
                     nav.navigate('Negotiation', {
                       sourceType: 2,
@@ -266,8 +282,15 @@ export const MyProposalsScreen: React.FC = () => {
                     })
                   }
                 >
-                  <Icon name="msgCircle" size={14} color="#fff" />
-                  <Text style={styles.negotiateBtnText}>Open Negotiation</Text>
+                  <LinearGradient
+                    colors={['#0A3A82', '#144FA4']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.negotiateBtn}
+                  >
+                    <Icon name="msgCircle" size={14} color="#FFFFFF" />
+                    <Text style={styles.negotiateBtnText}>Open Negotiation</Text>
+                  </LinearGradient>
                 </TouchableOpacity>
               )}
 
@@ -276,6 +299,7 @@ export const MyProposalsScreen: React.FC = () => {
                   style={styles.withdrawBtn}
                   disabled={withdrawingId === prop.id}
                   onPress={() => handleWithdraw(prop)}
+                  activeOpacity={0.82}
                 >
                   <Icon name="x" size={13} color={T.danger} />
                   <Text style={styles.withdrawBtnText}>
@@ -295,23 +319,68 @@ export const MyProposalsScreen: React.FC = () => {
     <View style={styles.container}>
       <AppBar />
 
-      {/* Stats Strip */}
-      <View style={styles.statsStrip}>
-        <View style={styles.statCell}>
-          <Text style={styles.statLabel}>Active</Text>
-          <Text style={styles.statVal}>{activeCount}</Text>
+      {/* Curved Royal Marine Navy Header Crest */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <View style={styles.heroTopRow}>
+          <View>
+            <Text style={styles.heroEyebrow}>OUTGOING OFFERS</Text>
+            <Text style={styles.heroTitle}>My Proposals</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.browsePill}
+            activeOpacity={0.85}
+            onPress={() => nav.navigate('SellerTabs', { screen: 'Requests' })}
+          >
+            <Icon name="search" size={12} color="#FFFFFF" />
+            <Text style={styles.browsePillText}>Find Orders</Text>
+          </TouchableOpacity>
         </View>
-        <View style={[styles.statCell, styles.statCellBorder]}>
-          <Text style={styles.statLabel}>Accepted</Text>
-          <Text style={styles.statVal}>{acceptedCount}</Text>
-        </View>
-        <View style={[styles.statCell, styles.statCellBorder]}>
-          <Text style={styles.statLabel}>Total Submitted</Text>
-          <Text style={styles.statVal}>{proposals.length}</Text>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tabsScroll}
+        >
+          {PROPOSAL_TABS.map(t => {
+            const active = seg === t;
+            return (
+              <TouchableOpacity
+                key={t}
+                onPress={() => setSeg(t)}
+                style={[styles.tabChip, active && styles.tabChipActive]}
+                activeOpacity={0.82}
+              >
+                <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>
+                  {t}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </LinearGradient>
+
+      {/* Floating 3-Column Summary Strip */}
+      <View style={styles.statsWrap}>
+        <View style={styles.statsCard}>
+          <View style={styles.statCell}>
+            <Text style={[styles.statVal, { color: '#D97706' }]}>{activeCount}</Text>
+            <Text style={styles.statLabel}>Active</Text>
+          </View>
+          <View style={[styles.statCell, styles.statDivider]}>
+            <Text style={[styles.statVal, { color: T.green }]}>{acceptedCount}</Text>
+            <Text style={styles.statLabel}>Accepted</Text>
+          </View>
+          <View style={[styles.statCell, styles.statDivider]}>
+            <Text style={[styles.statVal, { color: T.navy }]}>{proposals.length}</Text>
+            <Text style={styles.statLabel}>Submitted</Text>
+          </View>
         </View>
       </View>
-
-      <SegTabs tabs={PROPOSAL_TABS} active={seg} onSelect={setSeg} />
 
       <Text style={styles.countText}>
         Showing {filtered.length} {filtered.length === 1 ? 'proposal' : 'proposals'}
@@ -335,7 +404,7 @@ export const MyProposalsScreen: React.FC = () => {
           ListEmptyComponent={
             <View style={styles.empty}>
               <View style={styles.emptyIconWrap}>
-                <Icon name="send" size={26} color={T.amber} />
+                <Icon name="send" size={24} color="#D97706" />
               </View>
               <Text style={styles.emptyTitle}>
                 No {seg === 'All' ? '' : `${seg.toLowerCase()} `}proposals
@@ -344,10 +413,18 @@ export const MyProposalsScreen: React.FC = () => {
                 Browse open buyer requests and submit your first proposal.
               </Text>
               <TouchableOpacity
-                style={styles.emptyBtn}
+                style={styles.emptyBtnWrap}
+                activeOpacity={0.88}
                 onPress={() => nav.navigate('SellerTabs', { screen: 'Requests' })}
               >
-                <Text style={styles.emptyBtnText}>Browse Buyer Requests</Text>
+                <LinearGradient
+                  colors={['#FFA000', '#E58E00']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.emptyBtn}
+                >
+                  <Text style={styles.emptyBtnText}>Browse Buyer Requests →</Text>
+                </LinearGradient>
               </TouchableOpacity>
             </View>
           }
@@ -358,27 +435,75 @@ export const MyProposalsScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
-  statsStrip: {
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    paddingTop: 12,
+    paddingBottom: 30,
+    gap: 11,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  heroTopRow: {
     flexDirection: 'row',
-    margin: 12,
-    marginHorizontal: 16,
-    padding: 14,
-    backgroundColor: T.navy,
-    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
   },
-  statCell: { flex: 1 },
-  statCellBorder: {
-    paddingLeft: 14,
-    borderLeftWidth: 1,
-    borderLeftColor: 'rgba(255,255,255,0.22)',
+  heroEyebrow: { fontSize: 10, fontWeight: '900', color: '#FCD34D', letterSpacing: 1 },
+  heroTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.3 },
+  browsePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
   },
-  statLabel: { fontSize: 11, color: 'rgba(255,255,255,0.75)', marginBottom: 2, fontWeight: '600' },
-  statVal: { fontSize: 20, fontWeight: '900', color: '#fff', fontVariant: ['tabular-nums'] },
+  browsePillText: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
+
+  tabsScroll: { paddingHorizontal: 16, gap: 7 },
+  tabChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 6.5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+  },
+  tabChipActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  tabChipText: { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.88)' },
+  tabChipTextActive: { color: T.navy, fontWeight: '900' },
+
+  statsWrap: { paddingHorizontal: 16, marginTop: -20 },
+  statsCard: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  statCell: { flex: 1, alignItems: 'center', gap: 2 },
+  statDivider: { borderLeftWidth: 1, borderLeftColor: '#EEF2F6' },
+  statVal: { fontSize: 20, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 11, color: T.text2, fontWeight: '700' },
 
   countText: {
     paddingHorizontal: 16,
-    paddingTop: 6,
+    paddingTop: 10,
     paddingBottom: 4,
     fontSize: 12,
     color: T.text3,
@@ -387,11 +512,16 @@ const styles = StyleSheet.create({
   list: { padding: 16, paddingTop: 6, paddingBottom: 28, gap: 12 },
 
   card: {
-    borderRadius: 14,
-    backgroundColor: T.card,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#FDE68A',
     overflow: 'hidden',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
   },
   accent: { height: 3, backgroundColor: T.amber },
   cardBody: { padding: 14, gap: 10 },
@@ -400,12 +530,14 @@ const styles = StyleSheet.create({
   imgBox: {
     width: 56,
     height: 56,
-    borderRadius: 12,
-    backgroundColor: `${T.amber}15`,
+    borderRadius: 14,
+    backgroundColor: '#FFFBEB',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  emoji: { fontSize: 30 },
+  imgFill: { width: '100%', height: '100%' },
+  emoji: { fontSize: 28 },
   topInfo: { flex: 1, gap: 3, justifyContent: 'center' },
   nameRow: {
     flexDirection: 'row',
@@ -413,57 +545,67 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  product: { fontSize: 16, fontWeight: '800', color: T.text1, flex: 1 },
+  product: { fontSize: 15.5, fontWeight: '900', color: T.text1, flex: 1 },
   sub: { fontSize: 12, color: T.text2, fontWeight: '600' },
-  locRow: { flexDirection: 'row', alignItems: 'center' },
-  buyer: { fontSize: 12, color: T.amber, fontWeight: '800' },
+  locRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
+  buyerPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#FEF3C7',
+  },
+  buyerPillText: { fontSize: 10.5, fontWeight: '800', color: '#B45309' },
   locText: { fontSize: 11, color: T.text3, flexShrink: 1 },
 
   propBlock: {
     padding: 12,
-    borderRadius: 10,
-    backgroundColor: `${T.navy}06`,
+    borderRadius: 13,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: `${T.navy}18`,
+    borderColor: '#E2E8F0',
     gap: 6,
   },
   propLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   propLabel: { fontSize: 10, fontWeight: '900', color: T.navy, letterSpacing: 0.6 },
   propDiff: { fontSize: 11, fontWeight: '800' },
   propPriceRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  propPrice: { fontSize: 20, fontWeight: '900', color: T.navy, fontVariant: ['tabular-nums'] },
+  propPrice: {
+    fontSize: 19,
+    fontWeight: '900',
+    color: T.navy,
+    fontVariant: ['tabular-nums'],
+  },
   qtyChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 7,
-    backgroundColor: `${T.navy}10`,
+    borderRadius: 8,
+    backgroundColor: '#EFF6FF',
   },
   qtyChipText: { fontSize: 11, fontWeight: '800', color: T.navy },
   propNote: { fontSize: 12, fontStyle: 'italic', color: T.text2 },
   propMeta: { fontSize: 11, color: T.text3, fontWeight: '600' },
 
   footer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  negotiateBtnWrap: { flex: 1.5, borderRadius: 11, overflow: 'hidden' },
   negotiateBtn: {
-    flex: 1.5,
-    height: 38,
-    borderRadius: 9,
-    backgroundColor: T.navy,
+    height: 40,
+    borderRadius: 11,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
-  negotiateBtnText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+  negotiateBtnText: { fontSize: 12.5, fontWeight: '800', color: '#FFFFFF' },
   withdrawBtn: {
     flex: 1,
-    height: 38,
-    borderRadius: 9,
+    height: 40,
+    borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: `${T.danger}40`,
-    backgroundColor: `${T.danger}08`,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -471,26 +613,35 @@ const styles = StyleSheet.create({
   },
   withdrawBtnText: { fontSize: 12, fontWeight: '800', color: T.danger },
 
-  empty: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 24, gap: 8 },
-  emptyIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: `${T.amber}15`,
+  empty: {
+    marginTop: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: T.text1, textAlign: 'center' },
-  emptySub: { fontSize: 13, color: T.text3, textAlign: 'center', lineHeight: 19 },
-  emptyBtn: {
-    marginTop: 10,
-    height: 44,
+    paddingVertical: 40,
     paddingHorizontal: 24,
-    backgroundColor: T.amber,
-    borderRadius: 10,
+    gap: 8,
+  },
+  emptyIconWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: '#FFFBEB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: '900', color: T.text1, textAlign: 'center' },
+  emptySub: { fontSize: 13, color: T.text2, textAlign: 'center', lineHeight: 19 },
+  emptyBtnWrap: { marginTop: 10, borderRadius: 13, overflow: 'hidden' },
+  emptyBtn: {
+    height: 44,
+    paddingHorizontal: 22,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyBtnText: { fontSize: 14, fontWeight: '800', color: '#fff' },
+  emptyBtnText: { fontSize: 14, fontWeight: '900', color: '#FFFFFF' },
 });

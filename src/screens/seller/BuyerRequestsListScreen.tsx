@@ -11,6 +11,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
@@ -190,36 +191,42 @@ export const BuyerRequestsListScreen: React.FC = () => {
     <View style={styles.container}>
       <AppBar />
 
-      <View style={styles.topHeader}>
+      {/* Curved Royal Marine Navy Crest + Search + Category Filter */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
         <View style={styles.titleBar}>
-          <Text style={styles.pageTitle}>Buyer Requests</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroEyebrow}>OPEN MARKET DEMAND</Text>
+            <Text style={styles.pageTitle}>Buyer Requests</Text>
+          </View>
           <View style={styles.ptChip}>
-            <Text style={styles.ptChipText}>{productTypeLabel} Only</Text>
+            <Text style={styles.ptChipText}>{productTypeLabel}</Text>
           </View>
         </View>
 
         <View style={styles.searchBox}>
-          <Icon name="search" size={16} color={T.text3} />
+          <Icon name="search" size={15} color={T.navy} />
           <TextInput
             value={search}
             onChangeText={setSearch}
             placeholder="Search product, subcategory, region…"
-            placeholderTextColor={T.text3}
+            placeholderTextColor="#94A3B8"
             style={styles.searchInput}
             returnKeyType="search"
             autoCorrect={false}
           />
           {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch('')} hitSlop={8}>
-              <Text style={styles.clearText}>✕</Text>
+            <TouchableOpacity onPress={() => setSearch('')} hitSlop={8} style={styles.clearBtn}>
+              <Icon name="x" size={12} color={T.text3} />
             </TouchableOpacity>
           )}
         </View>
-      </View>
 
-      {/* Category Filter Chips */}
-      {sellerCategories.length > 0 && (
-        <View style={styles.catFilterWrap}>
+        {sellerCategories.length > 0 && (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -228,6 +235,7 @@ export const BuyerRequestsListScreen: React.FC = () => {
             <TouchableOpacity
               style={[styles.catChip, !selectedCategoryId && styles.catChipActive]}
               onPress={() => setSelectedCategoryId('')}
+              activeOpacity={0.82}
             >
               <Text style={[styles.catChipText, !selectedCategoryId && styles.catChipTextActive]}>
                 All Categories
@@ -240,6 +248,7 @@ export const BuyerRequestsListScreen: React.FC = () => {
                   key={c.id}
                   style={[styles.catChip, active && styles.catChipActive]}
                   onPress={() => setSelectedCategoryId(active ? '' : c.id)}
+                  activeOpacity={0.82}
                 >
                   <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
                     {c.name}
@@ -248,8 +257,8 @@ export const BuyerRequestsListScreen: React.FC = () => {
               );
             })}
           </ScrollView>
-        </View>
-      )}
+        )}
+      </LinearGradient>
 
       <Text style={styles.countText}>
         Showing {filteredItems.length} open {filteredItems.length === 1 ? 'request' : 'requests'}
@@ -288,58 +297,75 @@ export const BuyerRequestsListScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
-  topHeader: {
-    paddingHorizontal: 16,
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     paddingTop: 12,
-    paddingBottom: 10,
-    backgroundColor: T.card,
+    paddingBottom: 14,
+    gap: 11,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  titleBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
     gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
   },
-  titleBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  pageTitle: { fontSize: 20, fontWeight: '900', color: T.text1 },
+  heroEyebrow: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FCD34D',
+    letterSpacing: 1,
+  },
+  pageTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.3 },
   ptChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: `${T.navy}10`,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
   },
-  ptChipText: { fontSize: 11, fontWeight: '800', color: T.navy },
+  ptChipText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
 
   searchBox: {
-    height: 42,
+    height: 44,
+    marginHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: T.bg,
-    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 13,
     paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: T.cardBorder,
   },
-  searchInput: { flex: 1, fontSize: 13, color: T.text1, paddingVertical: 0 },
-  clearText: { color: T.text3, fontSize: 14, paddingHorizontal: 4 },
+  searchInput: { flex: 1, fontSize: 13.5, fontWeight: '600', color: T.text1, paddingVertical: 0 },
+  clearBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
-  catFilterWrap: {
-    backgroundColor: T.card,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
-  },
-  catFilterScroll: { paddingHorizontal: 16, gap: 8 },
+  catFilterScroll: { paddingHorizontal: 16, gap: 7 },
   catChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: T.bg,
+    paddingHorizontal: 13,
+    paddingVertical: 6.5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.13)',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
-  catChipActive: { backgroundColor: T.navy, borderColor: T.navy },
-  catChipText: { fontSize: 12, fontWeight: '700', color: T.text2 },
-  catChipTextActive: { color: '#fff' },
+  catChipActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  catChipText: { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.88)' },
+  catChipTextActive: { color: T.navy, fontWeight: '900' },
 
   countText: {
     paddingHorizontal: 16,
@@ -399,16 +425,26 @@ const styles = StyleSheet.create({
   timerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   timerLabel: { fontSize: 11, color: T.text3, fontWeight: '600' },
 
-  empty: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 24, gap: 8 },
+  empty: {
+    marginTop: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    paddingVertical: 40,
+    paddingHorizontal: 24,
+    gap: 8,
+  },
   emptyIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: `${T.amber}15`,
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: '#FFFBEB',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 4,
   },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: T.text1, textAlign: 'center' },
-  emptySub: { fontSize: 13, color: T.text3, textAlign: 'center', lineHeight: 19 },
+  emptyTitle: { fontSize: 16, fontWeight: '900', color: T.text1, textAlign: 'center' },
+  emptySub: { fontSize: 13, color: T.text2, textAlign: 'center', lineHeight: 19 },
 });

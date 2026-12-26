@@ -10,7 +10,9 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
@@ -20,6 +22,8 @@ import { Card } from '../../components/ui/Card';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
 import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
+import { getSpeciesPhoto, formatMarketExpiryLabel } from '../../components/ui/MarketCard';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
@@ -57,6 +61,7 @@ export const BuyerRequestDetailScreen: React.FC = () => {
   const [deliveryDays, setDeliveryDays] = useState<string>('3');
   const [note, setNote] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   const loadRequestAndProposal = useCallback(async () => {
     if (!requestIdParam) return;
@@ -191,6 +196,8 @@ export const BuyerRequestDetailScreen: React.FC = () => {
 
   const totalProposalVal =
     (parseFloat(pricePerUnit) || 0) * (parseFloat(quantityOffered) || 0);
+  const speciesPhoto = getSpeciesPhoto(categorySub || productTitle);
+  const expiryDateText = formatMarketExpiryLabel(req);
 
   return (
     <View style={styles.container}>
@@ -203,37 +210,56 @@ export const BuyerRequestDetailScreen: React.FC = () => {
       />
 
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 110 }}
+        contentContainerStyle={{ paddingBottom: 112 }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.hero}>
-          <Text style={styles.heroEmoji}>{productIcon(categorySub)}</Text>
+        {/* Editorial Hero Banner with Species Photo + Gradient Scrim */}
+        <View style={styles.heroWrap}>
+          {speciesPhoto ? (
+            <Image source={speciesPhoto} style={styles.heroImg} resizeMode="cover" />
+          ) : (
+            <LinearGradient
+              colors={['#0A3A82', '#104698', '#0A2758']}
+              style={StyleSheet.absoluteFill}
+            />
+          )}
+          <LinearGradient
+            colors={['rgba(10,29,55,0.28)', 'rgba(10,29,55,0.88)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={styles.heroOverlay}
+          >
+            <View style={styles.heroTopRow}>
+              <View style={styles.heroBuyerPill}>
+                <Icon name="user" size={11} color="#FEF3C7" />
+                <Text style={styles.heroBuyerPillText}>{buyerLabel}</Text>
+              </View>
+              <View style={styles.heroTimerChip}>
+                <CountdownTimer seedSeconds={expSecs} compact />
+              </View>
+            </View>
+
+            <View style={styles.heroBottomRow}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.heroEyebrow}>BUYING DEMAND · {categorySub.toUpperCase()}</Text>
+                <Text style={styles.heroProductTitle} numberOfLines={2}>
+                  {productTitle}
+                </Text>
+                {expiryDateText ? (
+                  <Text style={styles.heroExpirySub}>Closes: {expiryDateText}</Text>
+                ) : null}
+              </View>
+              <View style={styles.heroPricePill}>
+                <Text style={styles.heroPriceLabel}>TARGET</Text>
+                <Text style={styles.heroPriceVal}>{priceDisplay}</Text>
+              </View>
+            </View>
+          </LinearGradient>
         </View>
 
         <View style={styles.body}>
-          {/* Title + Target Price */}
-          <View style={styles.titleRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.product}>{productTitle}</Text>
-              <Text style={styles.sub}>{categorySub} · Buyer Requirement</Text>
-            </View>
-            <View style={styles.priceBlock}>
-              <Text style={styles.priceLabel}>TARGET PRICE</Text>
-              <Text style={styles.price}>{priceDisplay}</Text>
-            </View>
-          </View>
-
-          {/* Closes-in strip */}
-          <View style={styles.strip}>
-            <View style={styles.stripLeft}>
-              <Icon name="clock" size={14} color={T.amber} />
-              <Text style={styles.stripText}>Request closes in</Text>
-            </View>
-            <CountdownTimer seedSeconds={expSecs} compact />
-          </View>
-
-          {/* Specs grid */}
-          <Card style={styles.cardNoMargin}>
+          {/* Specs Matrix Card */}
+          <View style={styles.elevatedCard}>
             <View style={styles.grid}>
               {[
                 ['Quantity Needed', `${remQty} of ${totalQty} ${uom}`],
@@ -247,37 +273,41 @@ export const BuyerRequestDetailScreen: React.FC = () => {
                 </View>
               ))}
             </View>
-          </Card>
+          </View>
 
-          {/* Anonymized Buyer Card */}
-          <Card style={styles.cardNoMargin}>
+          {/* Anonymized Buyer Verification Card */}
+          <View style={styles.elevatedCard}>
             <View style={styles.buyerInner}>
               <View style={styles.buyerAvatar}>
-                <Icon name="user" size={20} color={T.amber} />
+                <Icon name="shield" size={18} color="#D97706" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.buyerName}>{buyerLabel}</Text>
-                <View style={styles.buyerMeta}>
-                  <Text style={styles.buyerVerified}>✓ Verified SarwaMart Buyer</Text>
-                </View>
+                <Text style={styles.buyerVerified}>✓ Verified SarwaMart Buying Desk</Text>
+              </View>
+              <View style={styles.locBadge}>
+                <Icon name="mapPin" size={11} color={T.navy} />
+                <Text style={styles.locBadgeText} numberOfLines={1}>
+                  {locDisplay}
+                </Text>
               </View>
             </View>
-          </Card>
+          </View>
 
           {/* Buyer's Requirements / Notes */}
           {req.note || req.description ? (
             <View style={styles.noteWrap}>
               <Text style={styles.sectionLabel}>Buyer’s Requirements & Notes</Text>
               <View style={styles.noteCard}>
-                <Icon name="info" size={16} color={T.amber} />
+                <Icon name="info" size={16} color="#D97706" />
                 <Text style={styles.noteText}>{req.note || req.description}</Text>
               </View>
             </View>
           ) : null}
 
-          {/* Existing Submitted Proposal Card (if already submitted) */}
+          {/* Existing Submitted Proposal Card */}
           {existingProposal ? (
-            <Card style={styles.submittedPropCard}>
+            <View style={styles.submittedPropCard}>
               <View style={styles.submittedPropHeader}>
                 <Text style={styles.submittedPropTitle}>YOUR SUBMITTED PROPOSAL</Text>
                 <StatusPill status={existingProposal.status || 'Pending'} role="seller" />
@@ -294,10 +324,9 @@ export const BuyerRequestDetailScreen: React.FC = () => {
                   <Text style={styles.submittedPropNote}>“{existingProposal.note}”</Text>
                 ) : null}
               </View>
-              <Button
-                label="Open Proposal Negotiation →"
-                fullWidth
-                size="sm"
+              <TouchableOpacity
+                activeOpacity={0.88}
+                style={styles.gradBtnWrap}
                 onPress={() =>
                   nav.navigate('Negotiation', {
                     sourceType: 2,
@@ -309,13 +338,24 @@ export const BuyerRequestDetailScreen: React.FC = () => {
                     initialQuantity: Number(existingProposal.quantityOffered || remQty),
                   })
                 }
-              />
-            </Card>
+              >
+                <LinearGradient
+                  colors={['#0A3A82', '#144FA4']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.gradBtn}
+                >
+                  <Icon name="msgCircle" size={14} color="#FFFFFF" />
+                  <Text style={styles.gradBtnText}>Open Proposal Negotiation →</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
           ) : (
             <View style={styles.hint}>
               <Icon name="send" size={14} color={T.navy} />
               <Text style={styles.hintText}>
-                Submit a proposal with your offered price, quantity, and delivery timeline. The buyer will review and may counter or accept.
+                Submit a proposal with your offered price, quantity, and delivery timeline. The
+                buyer will review and may counter or accept.
               </Text>
             </View>
           )}
@@ -325,32 +365,37 @@ export const BuyerRequestDetailScreen: React.FC = () => {
       {/* Sticky Bottom CTA */}
       <View style={styles.cta}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.ctaSub}>Remaining needed</Text>
-          <Text style={styles.ctaCat}>
-            {remQty} {uom} · Target {priceDisplay}
+          <Text style={styles.ctaSub}>REMAINING NEEDED</Text>
+          <Text style={styles.ctaCat} numberOfLines={1}>
+            {remQty} {uom} · {priceDisplay}
           </Text>
         </View>
-        {existingProposal ? (
-          <Button
-            label="View Negotiation"
-            onPress={() =>
-              nav.navigate('Negotiation', {
-                sourceType: 2,
-                sourceId: String(existingProposal.id),
-                counterpartyName: buyerLabel,
-                itemTitle: `${productTitle} · ${existingProposal.quantityOffered} ${uom}`,
-                unit: uom,
-              })
-            }
-            style={styles.ctaBtn}
-          />
-        ) : (
-          <Button
-            label="Submit Proposal"
-            onPress={() => setShowProposalSheet(true)}
-            style={styles.ctaBtn}
-          />
-        )}
+        <TouchableOpacity
+          activeOpacity={0.88}
+          style={styles.ctaBtnWrap}
+          onPress={() =>
+            existingProposal
+              ? nav.navigate('Negotiation', {
+                  sourceType: 2,
+                  sourceId: String(existingProposal.id),
+                  counterpartyName: buyerLabel,
+                  itemTitle: `${productTitle} · ${existingProposal.quantityOffered} ${uom}`,
+                  unit: uom,
+                })
+              : setShowProposalSheet(true)
+          }
+        >
+          <LinearGradient
+            colors={existingProposal ? ['#0A3A82', '#144FA4'] : ['#FFA000', '#E58E00']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.ctaBtnGrad}
+          >
+            <Text style={styles.ctaBtnText}>
+              {existingProposal ? 'Negotiate →' : 'Submit Proposal →'}
+            </Text>
+          </LinearGradient>
+        </TouchableOpacity>
       </View>
 
       {/* §9.3 Submit Proposal Bottom Sheet */}
@@ -362,86 +407,100 @@ export const BuyerRequestDetailScreen: React.FC = () => {
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.sheetOverlay}
+          style={[styles.sheetOverlay, { paddingBottom: effectiveBottomInset }]}
+          onLayout={onContainerLayout}
         >
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
             onPress={() => setShowProposalSheet(false)}
           />
           <View style={styles.sheetBox}>
+            <View style={styles.sheetHandle} />
             <View style={styles.sheetHeader}>
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.sheetTitle}>Submit Proposal</Text>
-                <Text style={styles.sheetSubtitle}>
+                <Text style={styles.sheetSubtitle} numberOfLines={1}>
                   {productTitle} · {buyerLabel}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setShowProposalSheet(false)}>
-                <Icon name="x" size={20} color={T.text2} />
+              <TouchableOpacity
+                onPress={() => setShowProposalSheet(false)}
+                style={styles.sheetCloseBtn}
+              >
+                <Icon name="x" size={16} color={T.text2} />
               </TouchableOpacity>
             </View>
 
-            <View style={{ gap: 12, marginVertical: 14 }}>
-              <View>
-                <Text style={styles.fieldLabel}>
-                  Your Price per {uom} (₹) * (Buyer Target: {priceDisplay})
-                </Text>
-                <TextInput
-                  value={pricePerUnit}
-                  onChangeText={setPricePerUnit}
-                  keyboardType="decimal-pad"
-                  placeholder="e.g. 280"
-                  style={styles.sheetInput}
-                />
-              </View>
-
-              <View>
-                <Text style={styles.fieldLabel}>
-                  Quantity Offered ({uom}) * (Max remaining: {remQty} {uom})
-                </Text>
-                <TextInput
-                  value={quantityOffered}
-                  onChangeText={setQuantityOffered}
-                  keyboardType="decimal-pad"
-                  placeholder={`Max ${remQty}`}
-                  style={styles.sheetInput}
-                />
-              </View>
-
-              <View>
-                <Text style={styles.fieldLabel}>Delivery Timeline (Days) * (1–90)</Text>
-                <TextInput
-                  value={deliveryDays}
-                  onChangeText={setDeliveryDays}
-                  keyboardType="number-pad"
-                  placeholder="e.g. 3"
-                  style={styles.sheetInput}
-                />
-              </View>
-
-              <View>
-                <Text style={styles.fieldLabel}>Note to Buyer (Optional, max 500 chars)</Text>
-                <TextInput
-                  value={note}
-                  onChangeText={setNote}
-                  placeholder="Add quality, grade, or cold-chain delivery details…"
-                  multiline
-                  maxLength={500}
-                  style={[styles.sheetInput, { height: 68, paddingTop: 10 }]}
-                />
-              </View>
-
-              {totalProposalVal > 0 && (
-                <View style={styles.proposalTotalStrip}>
-                  <Text style={styles.proposalTotalLabel}>Total Proposal Value:</Text>
-                  <Text style={styles.proposalTotalVal}>
-                    ₹{totalProposalVal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              style={{ maxHeight: 420 }}
+            >
+              <View style={{ gap: 12, paddingVertical: 14 }}>
+                <View>
+                  <Text style={styles.fieldLabel}>
+                    Your Price per {uom} (₹) * (Target: {priceDisplay})
                   </Text>
+                  <TextInput
+                    value={pricePerUnit}
+                    onChangeText={setPricePerUnit}
+                    keyboardType="decimal-pad"
+                    placeholder="e.g. 280"
+                    placeholderTextColor="#94A3B8"
+                    style={styles.sheetInput}
+                  />
                 </View>
-              )}
-            </View>
 
-            <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.fieldLabel}>Qty ({uom}) * (Max {remQty})</Text>
+                    <TextInput
+                      value={quantityOffered}
+                      onChangeText={setQuantityOffered}
+                      keyboardType="decimal-pad"
+                      placeholder={`Max ${remQty}`}
+                      placeholderTextColor="#94A3B8"
+                      style={styles.sheetInput}
+                    />
+                  </View>
+                  <View style={{ flex: 0.9 }}>
+                    <Text style={styles.fieldLabel}>Delivery (Days) *</Text>
+                    <TextInput
+                      value={deliveryDays}
+                      onChangeText={setDeliveryDays}
+                      keyboardType="number-pad"
+                      placeholder="e.g. 3"
+                      placeholderTextColor="#94A3B8"
+                      style={styles.sheetInput}
+                    />
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={styles.fieldLabel}>Note to Buyer (Optional)</Text>
+                  <TextInput
+                    value={note}
+                    onChangeText={setNote}
+                    placeholder="Quality, grade, or cold-chain delivery details…"
+                    placeholderTextColor="#94A3B8"
+                    multiline
+                    maxLength={500}
+                    style={[styles.sheetInput, { height: 68, paddingTop: 10 }]}
+                  />
+                </View>
+
+                {totalProposalVal > 0 && (
+                  <View style={styles.proposalTotalStrip}>
+                    <Text style={styles.proposalTotalLabel}>Total Proposal Value</Text>
+                    <Text style={styles.proposalTotalVal}>
+                      ₹{totalProposalVal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10, paddingTop: 8 }}>
               <Button
                 label="Cancel"
                 variant="secondary"
@@ -449,7 +508,7 @@ export const BuyerRequestDetailScreen: React.FC = () => {
                 style={{ flex: 1 }}
               />
               <Button
-                label={submitting ? 'Submitting…' : 'Send Proposal'}
+                label={submitting ? 'Submitting…' : 'Send Proposal →'}
                 disabled={submitting}
                 onPress={handleSubmitProposal}
                 style={{ flex: 1.4 }}
@@ -463,100 +522,167 @@ export const BuyerRequestDetailScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
   fallback: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   fallbackText: { fontSize: 14, color: T.text3 },
 
-  hero: {
-    height: 150,
-    backgroundColor: `${T.amber}12`,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
+  heroWrap: {
+    height: 186,
+    backgroundColor: '#0A3A82',
+    position: 'relative',
+    overflow: 'hidden',
   },
-  heroEmoji: { fontSize: 72 },
-
-  body: { padding: 16, gap: 14 },
-  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
-  product: { fontSize: 22, fontWeight: '900', color: T.text1 },
-  sub: { fontSize: 13, color: T.text2, marginTop: 2, fontWeight: '600' },
-  priceBlock: { alignItems: 'flex-end' },
-  priceLabel: { fontSize: 9, color: T.text3, fontWeight: '800', letterSpacing: 0.5 },
-  price: { fontSize: 20, fontWeight: '900', color: T.amber, fontVariant: ['tabular-nums'] },
-
-  strip: {
-    flexDirection: 'row',
+  heroImg: { width: '100%', height: '100%' },
+  heroOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 28,
     justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 12,
-    borderRadius: 10,
-    backgroundColor: `${T.amber}12`,
-    borderWidth: 1,
-    borderColor: `${T.amber}30`,
   },
-  stripLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  stripText: { fontSize: 13, color: T.text2, fontWeight: '600' },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heroBuyerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,160,0,0.28)',
+    borderWidth: 1,
+    borderColor: 'rgba(252,211,77,0.55)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  heroBuyerPillText: { fontSize: 11, fontWeight: '800', color: '#FEF3C7' },
+  heroTimerChip: {
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    borderRadius: 8,
+  },
+  heroBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  heroEyebrow: { fontSize: 10, fontWeight: '900', color: '#FCD34D', letterSpacing: 0.8 },
+  heroProductTitle: { fontSize: 21, fontWeight: '900', color: '#FFFFFF', lineHeight: 25 },
+  heroExpirySub: { fontSize: 11, fontWeight: '600', color: 'rgba(255,255,255,0.84)' },
+  heroPricePill: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    alignItems: 'flex-end',
+  },
+  heroPriceLabel: { fontSize: 9, fontWeight: '800', color: T.text3, letterSpacing: 0.5 },
+  heroPriceVal: { fontSize: 16, fontWeight: '900', color: '#D97706', fontVariant: ['tabular-nums'] },
 
-  cardNoMargin: { marginBottom: 0 },
+  body: { paddingHorizontal: 16, marginTop: -16, gap: 12 },
+  elevatedCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
+  },
   grid: { flexDirection: 'row', flexWrap: 'wrap', padding: 14, gap: 12 },
   gridCell: { width: '47%' },
-  gridKey: { fontSize: 10, color: T.text3, fontWeight: '700', letterSpacing: 0.3, textTransform: 'uppercase' },
+  gridKey: {
+    fontSize: 10,
+    color: T.text3,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
   gridVal: { fontSize: 14, fontWeight: '800', color: T.text1, marginTop: 2 },
 
-  buyerInner: { padding: 14, flexDirection: 'row', gap: 12, alignItems: 'center' },
+  buyerInner: { padding: 14, flexDirection: 'row', gap: 11, alignItems: 'center' },
   buyerAvatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: `${T.amber}20`,
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: '#FFFBEB',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buyerName: { fontSize: 15, fontWeight: '800', color: T.text1 },
-  buyerMeta: { flexDirection: 'row', gap: 8, marginTop: 2 },
-  buyerVerified: { fontSize: 12, color: T.green, fontWeight: '700' },
+  buyerName: { fontSize: 14.5, fontWeight: '800', color: T.text1 },
+  buyerVerified: { fontSize: 11.5, color: T.green, fontWeight: '700', marginTop: 1 },
+  locBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#EFF6FF',
+    maxWidth: 120,
+  },
+  locBadgeText: { fontSize: 11, fontWeight: '700', color: T.navy },
 
-  noteWrap: { gap: 8 },
-  sectionLabel: { fontSize: 12, fontWeight: '800', color: T.text3, textTransform: 'uppercase', letterSpacing: 0.4 },
+  noteWrap: { gap: 6 },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: T.text3,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
   noteCard: {
     flexDirection: 'row',
     gap: 10,
     padding: 14,
-    borderRadius: 12,
-    backgroundColor: T.card,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#FDE68A',
     borderLeftWidth: 4,
     borderLeftColor: T.amber,
   },
   noteText: { flex: 1, fontSize: 13, color: T.text1, lineHeight: 19 },
 
   submittedPropCard: {
-    padding: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 15,
     gap: 10,
     borderColor: T.navy,
     borderWidth: 1.5,
-    marginBottom: 0,
   },
   submittedPropHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  submittedPropTitle: { fontSize: 10, fontWeight: '900', color: T.navy, letterSpacing: 0.5 },
+  submittedPropTitle: { fontSize: 10.5, fontWeight: '900', color: T.navy, letterSpacing: 0.6 },
   submittedPropBody: { gap: 3 },
   submittedPropPrice: { fontSize: 20, fontWeight: '900', color: T.navy },
-  submittedPropSub: { fontSize: 12, fontWeight: '700', color: T.text2 },
+  submittedPropSub: { fontSize: 12.5, fontWeight: '700', color: T.text2 },
   submittedPropNote: { fontSize: 12, fontStyle: 'italic', color: T.text3, marginTop: 2 },
+  gradBtnWrap: { borderRadius: 12, overflow: 'hidden' },
+  gradBtn: {
+    height: 44,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  gradBtnText: { fontSize: 13.5, fontWeight: '900', color: '#FFFFFF' },
 
   hint: {
     flexDirection: 'row',
-    gap: 8,
-    padding: 12,
-    borderRadius: 10,
-    backgroundColor: `${T.navy}06`,
+    gap: 9,
+    padding: 13,
+    borderRadius: 14,
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: `${T.navy}15`,
+    borderColor: '#BFDBFE',
     alignItems: 'flex-start',
   },
-  hintText: { flex: 1, fontSize: 12, color: T.text2, lineHeight: 17 },
+  hintText: { flex: 1, fontSize: 12, color: T.text2, lineHeight: 17.5 },
 
   cta: {
     position: 'absolute',
@@ -566,56 +692,93 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 20,
-    backgroundColor: T.card,
+    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: T.hairline,
+    borderTopColor: '#E2E8F0',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 6,
   },
-  ctaSub: { fontSize: 11, color: T.text3, fontWeight: '600' },
-  ctaCat: { fontSize: 13, fontWeight: '800', color: T.text1 },
-  ctaBtn: { height: 46, borderRadius: 12, paddingHorizontal: 18 },
+  ctaSub: { fontSize: 10, color: T.text3, fontWeight: '800', letterSpacing: 0.5 },
+  ctaCat: { fontSize: 13.5, fontWeight: '900', color: T.text1, marginTop: 1 },
+  ctaBtnWrap: { borderRadius: 13, overflow: 'hidden' },
+  ctaBtnGrad: {
+    height: 48,
+    paddingHorizontal: 20,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaBtnText: { fontSize: 14, fontWeight: '900', color: '#FFFFFF' },
 
-  sheetOverlay: { flex: 1, backgroundColor: T.overlay, justifyContent: 'flex-end' },
+  sheetOverlay: { flex: 1, backgroundColor: 'rgba(10, 29, 55, 0.52)', justifyContent: 'flex-end' },
   sheetBox: {
-    backgroundColor: T.card,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 20,
-    paddingBottom: 28,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 24,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 10,
   },
   sheetHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingBottom: 10,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
+    borderBottomColor: '#EEF2F6',
+    gap: 10,
+  },
+  sheetCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sheetTitle: { fontSize: 17, fontWeight: '900', color: T.text1 },
   sheetSubtitle: { fontSize: 12, color: T.text2, marginTop: 2 },
-  fieldLabel: { fontSize: 12, fontWeight: '700', color: T.text2, marginBottom: 4 },
+  fieldLabel: { fontSize: 11.5, fontWeight: '800', color: T.text2, marginBottom: 5 },
   sheetInput: {
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: T.cardBorder,
-    backgroundColor: T.bg,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 12,
-    fontSize: 14,
+    fontSize: 14.5,
+    fontWeight: '700',
     color: T.text1,
   },
   proposalTotalStrip: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 12,
-    borderRadius: 10,
-    backgroundColor: `${T.green}12`,
+    padding: 13,
+    borderRadius: 13,
+    backgroundColor: '#ECFDF5',
     borderWidth: 1,
-    borderColor: `${T.green}30`,
+    borderColor: '#A7F3D0',
   },
-  proposalTotalLabel: { fontSize: 12, fontWeight: '700', color: T.green },
-  proposalTotalVal: { fontSize: 16, fontWeight: '900', color: T.green, fontVariant: ['tabular-nums'] },
+  proposalTotalLabel: { fontSize: 12.5, fontWeight: '800', color: T.green },
+  proposalTotalVal: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: T.green,
+    fontVariant: ['tabular-nums'],
+  },
 });

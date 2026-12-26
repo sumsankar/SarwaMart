@@ -13,6 +13,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
@@ -398,30 +399,54 @@ export const MyItemsScreen: React.FC = () => {
     <View style={styles.container}>
       <AppBar showCreateListing />
 
-      {/* Page Title + Search Bar */}
-      <View style={styles.topHeader}>
-        <Text style={styles.pageTitle}>My Listings</Text>
+      {/* Curved Royal Marine Navy Header Crest + Search + Status Tabs */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <View style={styles.heroTopRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroEyebrow}>MY STOCK INVENTORY</Text>
+            <Text style={styles.pageTitle}>My Listings</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.newPillWrap}
+            activeOpacity={0.88}
+            onPress={() => nav.navigate('CreateItem', { mode: 'create' })}
+          >
+            <LinearGradient
+              colors={['#FFA000', '#E58E00']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.newPillGrad}
+            >
+              <Icon name="plus" size={14} color="#FFFFFF" />
+              <Text style={styles.newPillText}>New Listing</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.searchBox}>
-          <Icon name="search" size={16} color={T.text3} />
+          <Icon name="search" size={15} color={T.navy} />
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search by product, item #, subcategory, port/farm…"
-            placeholderTextColor={T.text3}
+            placeholder="Search product, item #, port or farm…"
+            placeholderTextColor="#94A3B8"
             style={styles.searchInput}
             returnKeyType="search"
             autoCorrect={false}
           />
           {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch('')} hitSlop={8}>
-              <Text style={styles.clearText}>✕</Text>
+            <TouchableOpacity onPress={() => setSearch('')} hitSlop={8} style={styles.clearBtn}>
+              <Icon name="x" size={12} color={T.text3} />
             </TouchableOpacity>
           )}
         </View>
-      </View>
 
-      {/* §6.2 9 Status Filter Tabs with Count Badges */}
-      <View style={styles.tabsWrapper}>
+        {/* §6.2 9 Status Filter Tabs with Count Badges */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -435,7 +460,7 @@ export const MyItemsScreen: React.FC = () => {
                 key={t.key}
                 onPress={() => setSeg(t.key)}
                 style={[styles.statusTab, active && styles.statusTabActive]}
-                activeOpacity={0.8}
+                activeOpacity={0.82}
               >
                 <Text style={[styles.statusTabText, active && styles.statusTabTextActive]}>
                   {t.label}
@@ -449,7 +474,7 @@ export const MyItemsScreen: React.FC = () => {
             );
           })}
         </ScrollView>
-      </View>
+      </LinearGradient>
 
       <Text style={styles.countText}>
         Showing {filteredItems.length} {filteredItems.length === 1 ? 'listing' : 'listings'}
@@ -482,10 +507,19 @@ export const MyItemsScreen: React.FC = () => {
                 Create a listing to start receiving bids and direct purchases from verified buyers.
               </Text>
               <TouchableOpacity
-                style={styles.emptyBtn}
+                style={styles.emptyBtnWrap}
+                activeOpacity={0.88}
                 onPress={() => nav.navigate('CreateItem', { mode: 'create' })}
               >
-                <Text style={styles.emptyBtnText}>+ Create Listing</Text>
+                <LinearGradient
+                  colors={['#FFA000', '#E58E00']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.emptyBtn}
+                >
+                  <Icon name="plus" size={15} color="#FFFFFF" />
+                  <Text style={styles.emptyBtnText}>Create Listing</Text>
+                </LinearGradient>
               </TouchableOpacity>
             </View>
           }
@@ -496,59 +530,93 @@ export const MyItemsScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
-  topHeader: {
-    paddingHorizontal: 16,
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     paddingTop: 12,
-    paddingBottom: 10,
-    backgroundColor: T.card,
+    paddingBottom: 14,
+    gap: 11,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
     gap: 10,
   },
-  pageTitle: { fontSize: 20, fontWeight: '900', color: T.text1 },
+  heroEyebrow: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FCD34D',
+    letterSpacing: 1,
+  },
+  pageTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.3 },
+  newPillWrap: { borderRadius: 999, overflow: 'hidden' },
+  newPillGrad: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  newPillText: { fontSize: 12.5, fontWeight: '900', color: '#FFFFFF' },
+
   searchBox: {
-    height: 42,
+    height: 44,
+    marginHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: T.bg,
-    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 13,
     paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: T.cardBorder,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 2,
   },
-  searchInput: { flex: 1, fontSize: 13, color: T.text1, paddingVertical: 0 },
-  clearText: { color: T.text3, fontSize: 14, paddingHorizontal: 4 },
+  searchInput: { flex: 1, fontSize: 13.5, fontWeight: '600', color: T.text1, paddingVertical: 0 },
+  clearBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
-  tabsWrapper: {
-    backgroundColor: T.card,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
-    paddingVertical: 10,
-  },
-  tabsScroll: { paddingHorizontal: 16, gap: 8 },
+  tabsScroll: { paddingHorizontal: 16, gap: 7 },
   statusTab: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: T.bg,
+    paddingVertical: 6.5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.13)',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
-  statusTabActive: { backgroundColor: T.navy, borderColor: T.navy },
-  statusTabText: { fontSize: 12, fontWeight: '700', color: T.text2 },
-  statusTabTextActive: { color: '#fff', fontWeight: '800' },
+  statusTabActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  statusTabText: { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.88)' },
+  statusTabTextActive: { color: T.navy, fontWeight: '900' },
   tabCountBadge: {
     paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: 10,
-    backgroundColor: T.cardBorder,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.2)',
   },
-  tabCountBadgeActive: { backgroundColor: 'rgba(255,255,255,0.22)' },
-  tabCountText: { fontSize: 10, fontWeight: '800', color: T.text2 },
-  tabCountTextActive: { color: '#fff' },
+  tabCountBadgeActive: { backgroundColor: '#EFF6FF' },
+  tabCountText: { fontSize: 10, fontWeight: '800', color: '#FFFFFF' },
+  tabCountTextActive: { color: T.navy },
 
   countText: {
     paddingHorizontal: 16,
@@ -698,26 +766,37 @@ const styles = StyleSheet.create({
   },
   actionBtnDangerText: { fontSize: 12, fontWeight: '800', color: T.danger },
 
-  empty: { alignItems: 'center', paddingVertical: 56, paddingHorizontal: 24, gap: 8 },
-  emptyIconWrap: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: `${T.navy}10`,
+  empty: {
+    marginTop: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 6,
-  },
-  emptyTitle: { fontSize: 16, fontWeight: '800', color: T.text1, textAlign: 'center' },
-  emptySub: { fontSize: 13, color: T.text3, textAlign: 'center', lineHeight: 19 },
-  emptyBtn: {
-    marginTop: 10,
-    height: 44,
+    paddingVertical: 40,
     paddingHorizontal: 24,
-    backgroundColor: T.navy,
-    borderRadius: 10,
+    gap: 8,
+  },
+  emptyIconWrap: {
+    width: 60,
+    height: 60,
+    borderRadius: 18,
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
+    marginBottom: 4,
   },
-  emptyBtnText: { fontSize: 14, fontWeight: '800', color: '#fff' },
+  emptyTitle: { fontSize: 16, fontWeight: '900', color: T.text1, textAlign: 'center' },
+  emptySub: { fontSize: 13, color: T.text2, textAlign: 'center', lineHeight: 19 },
+  emptyBtnWrap: { marginTop: 10, borderRadius: 13, overflow: 'hidden' },
+  emptyBtn: {
+    height: 44,
+    paddingHorizontal: 22,
+    borderRadius: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  emptyBtnText: { fontSize: 14, fontWeight: '900', color: '#FFFFFF' },
 });

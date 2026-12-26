@@ -13,12 +13,14 @@ import {
   Alert,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
 import { Header } from '../../components/ui/Header';
 import { AppBar } from '../../components/ui/AppBar';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { NegotiationSkeleton } from '../../components/ui/Skeleton';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
@@ -429,62 +431,90 @@ export const NegotiationScreen: React.FC = () => {
   const isThreadAccepted = /accept/i.test(threadStatus);
   const sellerCounterBlocked =
     role === 'seller' && sourceType === 2 && openToCounter === false;
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onContainerLayout}>
       <AppBar />
-      <Header
-        noSafeArea
-        title={counterparty}
-        onBack={() => nav.goBack()}
-        right={<StatusPill status={threadStatus} role={role} />}
-      />
 
-      {/* Pinned Deal Context Card */}
-      <View style={styles.pinnedCard}>
-        <View style={styles.pinnedInfo}>
-          <Text style={styles.pinnedSourceBadge}>
-            {sourceType === 2 ? 'PROPOSAL NEGOTIATION' : 'BID NEGOTIATION'}
-          </Text>
-          <Text style={styles.pinnedTitle} numberOfLines={1}>
-            {itemTitle}
-          </Text>
-          <Text style={styles.pinnedSub}>
-            Latest: ₹{currentPriceVal.toLocaleString('en-IN')}/{uom} · {currentQtyVal} {uom} (
-            ₹{(currentPriceVal * currentQtyVal).toLocaleString('en-IN')})
-          </Text>
+      {/* Curved Royal Marine Navy Deal Header + Pinned Context */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.dealCrest}
+      >
+        <View style={styles.crestTopRow}>
+          <TouchableOpacity
+            onPress={() => nav.goBack()}
+            style={styles.backGlassBtn}
+            activeOpacity={0.8}
+          >
+            <Icon name="chevronL" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.crestEyebrow}>
+              {sourceType === 2 ? 'PROPOSAL NEGOTIATION' : 'BID NEGOTIATION'}
+            </Text>
+            <Text style={styles.crestTitle} numberOfLines={1}>
+              {counterparty}
+            </Text>
+          </View>
+          <StatusPill status={threadStatus} role={role} />
         </View>
-        {!isThreadAccepted ? (
-          sellerCounterBlocked ? (
-            <View style={[styles.newOfferBtn, { backgroundColor: T.text3 }]}>
-              <Icon name="lock" size={12} color="#fff" />
-              <Text style={styles.newOfferBtnText}>No counter offers</Text>
-            </View>
+
+        {/* Embedded Pinned Deal Context Card */}
+        <View style={styles.pinnedCard}>
+          <View style={styles.pinnedInfo}>
+            <Text style={styles.pinnedTitle} numberOfLines={1}>
+              {itemTitle}
+            </Text>
+            <Text style={styles.pinnedSub} numberOfLines={1}>
+              ₹{currentPriceVal.toLocaleString('en-IN')}/{uom} · {currentQtyVal} {uom} (₹
+              {(currentPriceVal * currentQtyVal).toLocaleString('en-IN')})
+            </Text>
+          </View>
+          {!isThreadAccepted ? (
+            sellerCounterBlocked ? (
+              <View style={[styles.newOfferBtn, { backgroundColor: 'rgba(255,255,255,0.22)' }]}>
+                <Icon name="lock" size={12} color="#FFFFFF" />
+                <Text style={styles.newOfferBtnText}>Locked</Text>
+              </View>
+            ) : (
+              <TouchableOpacity
+                activeOpacity={0.88}
+                style={styles.newOfferWrap}
+                onPress={() => {
+                  setTargetOfferMessageId(latestOfferId);
+                  setOfferModalMode('newOffer');
+                }}
+              >
+                <LinearGradient
+                  colors={['#FFA000', '#E58E00']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.newOfferBtn}
+                >
+                  <Icon name="repeat" size={13} color="#FFFFFF" />
+                  <Text style={styles.newOfferBtnText}>Send Offer</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            )
           ) : (
             <TouchableOpacity
-              style={styles.newOfferBtn}
-              onPress={() => {
-                setTargetOfferMessageId(latestOfferId);
-                setOfferModalMode('newOffer');
-              }}
+              style={[styles.newOfferBtn, { backgroundColor: T.green }]}
+              disabled={confirmingContract}
+              onPress={handleConfirmContract}
+              activeOpacity={0.85}
             >
-              <Icon name="repeat" size={13} color="#fff" />
-              <Text style={styles.newOfferBtnText}>Send Offer</Text>
+              <Icon name="checkCircle" size={13} color="#FFFFFF" />
+              <Text style={styles.newOfferBtnText}>
+                {confirmingContract ? 'Confirming…' : 'Confirm Contract'}
+              </Text>
             </TouchableOpacity>
-          )
-        ) : (
-          <TouchableOpacity
-            style={[styles.newOfferBtn, { backgroundColor: T.green }]}
-            disabled={confirmingContract}
-            onPress={handleConfirmContract}
-          >
-            <Icon name="checkCircle" size={13} color="#fff" />
-            <Text style={styles.newOfferBtnText}>
-              {confirmingContract ? 'Confirming…' : 'Confirm Contract'}
-            </Text>
-          </TouchableOpacity>
-        )}
-      </View>
+          )}
+        </View>
+      </LinearGradient>
 
       {/* 60-Minute Downpayment Timer Banner when Accepted (§8 / Q1) */}
       {(downpaymentTimeLeft !== null || isThreadAccepted) && (
@@ -502,7 +532,7 @@ export const NegotiationScreen: React.FC = () => {
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
+        style={{ flex: 1, paddingBottom: effectiveBottomInset }}
       >
         {loading && messages.length === 0 ? (
           <NegotiationSkeleton />
@@ -870,33 +900,60 @@ export const NegotiationScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  dealCrest: {
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 14,
+    gap: 10,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  crestTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  crestEyebrow: { fontSize: 9.5, fontWeight: '900', color: '#FCD34D', letterSpacing: 0.9 },
+  crestTitle: { fontSize: 17, fontWeight: '900', color: '#FFFFFF' },
   pinnedCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    margin: 10,
-    marginHorizontal: 16,
-    padding: 12,
-    backgroundColor: T.card,
-    borderRadius: 12,
+    gap: 10,
+    padding: 10,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: 'rgba(255,255,255,0.2)',
   },
   pinnedInfo: { flex: 1, gap: 2 },
-  pinnedSourceBadge: { fontSize: 9, fontWeight: '800', color: T.navy, letterSpacing: 0.5 },
-  pinnedTitle: { fontSize: 14, fontWeight: '800', color: T.text1 },
-  pinnedSub: { fontSize: 12, color: T.text2, fontWeight: '600' },
+  pinnedTitle: { fontSize: 13.5, fontWeight: '800', color: '#FFFFFF' },
+  pinnedSub: { fontSize: 11.5, color: 'rgba(255,255,255,0.86)', fontWeight: '600' },
+  newOfferWrap: { borderRadius: 10, overflow: 'hidden' },
   newOfferBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 9,
-    backgroundColor: T.navy,
+    paddingVertical: 8.5,
+    borderRadius: 10,
   },
-  newOfferBtnText: { fontSize: 11, fontWeight: '800', color: '#fff' },
+  newOfferBtnText: { fontSize: 11.5, fontWeight: '900', color: '#FFFFFF' },
 
   timerBanner: {
     backgroundColor: T.amber,
@@ -1017,20 +1074,20 @@ const styles = StyleSheet.create({
 
   modalOverlay: {
     flex: 1,
-    backgroundColor: T.overlay,
+    backgroundColor: 'rgba(10, 29, 55, 0.52)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   modalOverlayBottom: {
     flex: 1,
-    backgroundColor: T.overlay,
+    backgroundColor: 'rgba(10, 29, 55, 0.52)',
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: T.card,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     padding: 22,
     paddingBottom: 30,
     width: '100%',
