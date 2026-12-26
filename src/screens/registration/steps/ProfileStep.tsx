@@ -14,6 +14,7 @@ import { Icon } from '../../../components/ui/Icon';
 import { T } from '../../../constants/tokens';
 import { useI18n } from '../../../constants/i18n';
 import { StateMasterItem, sameGuid } from '../../../services/registrationService';
+import { useKeyboardInset } from '../../../hooks/useKeyboardInset';
 
 interface Props {
   accountType: 'Individual' | 'Business';
@@ -54,6 +55,7 @@ export const ProfileStep: React.FC<Props> = ({
   const { tr } = useI18n();
   const [stateModalOpen, setStateModalOpen] = useState(false);
   const [stateSearch, setStateSearch] = useState('');
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   const isBusiness = accountType === 'Business';
   const nameLabel = isBusiness ? tr('Business / contact name') : tr('Full name');
@@ -76,8 +78,18 @@ export const ProfileStep: React.FC<Props> = ({
 
   return (
     <View style={styles.container}>
-      {/* Contact Details Card */}
+      {/* Contact Identity Card */}
       <View style={styles.formCard}>
+        <View style={styles.cardSectionHeader}>
+          <View style={[styles.sectionIconCircle, { backgroundColor: '#EFF6FF' }]}>
+            <Icon name="user" size={15} color={T.navy} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sectionTitle}>Contact Identity</Text>
+            <Text style={styles.sectionSub}>Primary contact used for account verification</Text>
+          </View>
+        </View>
+
         <Input
           label={`${nameLabel} *`}
           value={name}
@@ -86,13 +98,14 @@ export const ProfileStep: React.FC<Props> = ({
           maxLength={150}
         />
 
-        {/* Mobile number read-only row */}
+        {/* Verified Mobile Number Capsule */}
         <View style={styles.mobileGroup}>
           <Text style={styles.fieldLabel}>{tr('Mobile number')}</Text>
           <View style={styles.readOnlyMobileRow}>
-            <Text style={styles.mobileValueText}>
-              +91 {mobileNumber || '—'}
-            </Text>
+            <View style={styles.mobileLeft}>
+              <Text style={styles.flagEmoji}>🇮🇳</Text>
+              <Text style={styles.mobileValueText}>+91 {mobileNumber || '—'}</Text>
+            </View>
             <View style={styles.verifiedBadge}>
               <Icon name="checkCircle" size={12} color={T.green} />
               <Text style={styles.verifiedBadgeText}>{tr('Verified')}</Text>
@@ -110,13 +123,16 @@ export const ProfileStep: React.FC<Props> = ({
         />
       </View>
 
-      {/* Address Section */}
+      {/* Address Card */}
       <View style={styles.formCard}>
-        <View style={styles.sectionSubHeader}>
-          <View style={styles.pinIconWrap}>
-            <Icon name="mapPin" size={15} color={T.navy} />
+        <View style={styles.cardSectionHeader}>
+          <View style={[styles.sectionIconCircle, { backgroundColor: '#FFFBEB' }]}>
+            <Icon name="mapPin" size={15} color="#D97706" />
           </View>
-          <Text style={styles.sectionSubTitle}>{tr('Address')}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sectionTitle}>{tr('Address')}</Text>
+            <Text style={styles.sectionSub}>Used to match your nearest SarwaMart branch</Text>
+          </View>
         </View>
 
         <Input
@@ -129,14 +145,6 @@ export const ProfileStep: React.FC<Props> = ({
           maxLength={500}
         />
 
-        <Input
-          label={`${tr('City')} *`}
-          value={city}
-          onChangeText={v => onChangeField('city', v)}
-          placeholder={tr('e.g. Hyderabad')}
-          maxLength={100}
-        />
-
         {/* State Picker */}
         <View style={styles.pickerGroup}>
           <Text style={styles.fieldLabel}>{`${tr('State')} *`}</Text>
@@ -146,23 +154,39 @@ export const ProfileStep: React.FC<Props> = ({
               setStateModalOpen(true);
             }}
             style={[styles.pickerBtn, Boolean(stateId) && styles.pickerBtnSelected]}
-            activeOpacity={0.8}
+            activeOpacity={0.82}
           >
             <Text style={[styles.pickerBtnValue, !resolvedStateName && styles.pickerBtnPlaceholder]}>
               {resolvedStateName || tr('Select state')}
             </Text>
-            <Icon name="chevronD" size={16} color={T.navy} />
+            <View style={styles.pickerChevronPill}>
+              <Icon name="chevronD" size={15} color={T.navy} />
+            </View>
           </TouchableOpacity>
         </View>
 
-        <Input
-          label={`${tr('Pincode')} *`}
-          value={pincode}
-          onChangeText={v => onChangeField('pincode', v.replace(/\D/g, '').slice(0, 6))}
-          placeholder={tr('6 digits')}
-          keyboardType="numeric"
-          maxLength={6}
-        />
+        {/* Compact 2-Column City + Pincode Row */}
+        <View style={styles.twoColRow}>
+          <View style={{ flex: 1.2 }}>
+            <Input
+              label={`${tr('City')} *`}
+              value={city}
+              onChangeText={v => onChangeField('city', v)}
+              placeholder={tr('e.g. Hyderabad')}
+              maxLength={100}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Input
+              label={`${tr('Pincode')} *`}
+              value={pincode}
+              onChangeText={v => onChangeField('pincode', v.replace(/\D/g, '').slice(0, 6))}
+              placeholder={tr('6 digits')}
+              keyboardType="numeric"
+              maxLength={6}
+            />
+          </View>
+        </View>
       </View>
 
       {/* State Picker Bottom Sheet with Search */}
@@ -172,20 +196,24 @@ export const ProfileStep: React.FC<Props> = ({
         transparent
         onRequestClose={() => setStateModalOpen(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View
+          style={[styles.modalOverlay, { paddingBottom: effectiveBottomInset }]}
+          onLayout={onContainerLayout}
+        >
           <View style={styles.modalSheet}>
+            <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>{tr('Select state')}</Text>
               <TouchableOpacity
                 onPress={() => setStateModalOpen(false)}
                 style={styles.closeBtn}
               >
-                <Icon name="x" size={18} color={T.text2} />
+                <Icon name="x" size={16} color={T.text2} />
               </TouchableOpacity>
             </View>
 
             <View style={styles.searchBox}>
-              <Icon name="search" size={15} color={T.text3} />
+              <Icon name="search" size={15} color={T.navy} />
               <TextInput
                 value={stateSearch}
                 onChangeText={setStateSearch}
@@ -240,7 +268,11 @@ export const ProfileStep: React.FC<Props> = ({
                       <Text style={[styles.stateItemText, selected && styles.stateItemTextSelected]}>
                         {item.name}
                       </Text>
-                      {selected && <Icon name="check" size={16} color={T.navy} />}
+                      {selected && (
+                        <View style={styles.checkDot}>
+                          <Icon name="check" size={12} color="#FFFFFF" />
+                        </View>
+                      )}
                     </TouchableOpacity>
                   );
                 }}
@@ -256,78 +288,97 @@ export const ProfileStep: React.FC<Props> = ({
 const styles = StyleSheet.create({
   container: { gap: 14 },
   formCard: {
-    backgroundColor: T.card,
-    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: T.cardBorder,
-    padding: 18,
-    gap: 14,
-    ...T.shadowSoft,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    gap: 13,
+    shadowColor: '#0A3A82',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
   },
+  cardSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  sectionIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionTitle: { fontSize: 15, fontWeight: '900', color: T.text1 },
+  sectionSub: { fontSize: 11.5, color: T.text3, fontWeight: '600', marginTop: 1 },
+
   fieldLabel: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 11.5,
+    fontWeight: '700',
     color: T.text2,
     letterSpacing: 0.4,
     textTransform: 'uppercase',
   },
   mobileGroup: { gap: 6 },
   readOnlyMobileRow: {
-    height: 52,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: T.hairline,
-    backgroundColor: T.bg,
-    paddingHorizontal: 14,
+    height: 50,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    backgroundColor: '#F0FDF4',
+    paddingHorizontal: 13,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  mobileValueText: { fontSize: 15, fontWeight: '700', color: T.text1 },
+  mobileLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flagEmoji: { fontSize: 16 },
+  mobileValueText: { fontSize: 15, fontWeight: '800', color: T.text1 },
   verifiedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: `${T.green}16`,
-    paddingHorizontal: 10,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
   },
   verifiedBadgeText: { fontSize: 11, fontWeight: '800', color: T.green },
 
-  sectionSubHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingBottom: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
-  },
-  pinIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 8,
-    backgroundColor: `${T.navy}12`,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sectionSubTitle: { fontSize: 15, fontWeight: '800', color: T.text1 },
-
   pickerGroup: { gap: 6 },
   pickerBtn: {
-    height: 52,
-    backgroundColor: T.card,
-    borderRadius: 10,
+    height: 50,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: T.hairline,
-    paddingHorizontal: 14,
+    borderColor: '#E2E8F0',
+    paddingLeft: 14,
+    paddingRight: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  pickerBtnSelected: { borderColor: T.navyAccent },
-  pickerBtnValue: { fontSize: 15, color: T.text1, fontWeight: '600' },
+  pickerBtnSelected: { borderColor: T.navy, backgroundColor: '#FFFFFF' },
+  pickerBtnValue: { fontSize: 15, color: T.text1, fontWeight: '700' },
   pickerBtnPlaceholder: { color: T.text3, fontWeight: '400' },
+  pickerChevronPill: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  twoColRow: { flexDirection: 'row', gap: 10 },
 
   modalOverlay: {
     flex: 1,
@@ -335,29 +386,41 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: T.card,
+    backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: '80%',
     padding: 20,
     gap: 12,
   },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+  },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
+    paddingBottom: 6,
   },
   modalTitle: { fontSize: 18, fontWeight: '900', color: T.text1 },
-  closeBtn: { padding: 4 },
+  closeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   searchBox: {
     height: 44,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1.5,
-    borderColor: T.cardBorder,
-    backgroundColor: T.bg,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -373,23 +436,30 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
+    borderRadius: 10,
+    borderWidth: 1.5,
     borderColor: T.navy,
   },
-  retryBtnText: { fontSize: 12, fontWeight: '700', color: T.navy },
+  retryBtnText: { fontSize: 12, fontWeight: '800', color: T.navy },
   stateItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 14,
-    paddingHorizontal: 10,
+    paddingVertical: 13,
+    paddingHorizontal: 12,
     borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
-    borderRadius: 8,
+    borderBottomColor: '#F1F5F9',
+    borderRadius: 10,
   },
-  stateItemSelected: { backgroundColor: `${T.navy}08` },
-  stateItemText: { fontSize: 15, color: T.text1, fontWeight: '500' },
+  stateItemSelected: { backgroundColor: '#EFF6FF' },
+  stateItemText: { fontSize: 15, color: T.text1, fontWeight: '600' },
   stateItemTextSelected: { color: T.navy, fontWeight: '800' },
+  checkDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: T.navy,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
-

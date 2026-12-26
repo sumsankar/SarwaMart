@@ -1,11 +1,22 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Switch, Platform, ActivityIndicator, TouchableOpacity } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Switch,
+  Platform,
+  ActivityIndicator,
+  TouchableOpacity,
+  StatusBar,
+  ScrollView,
+} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import LinearGradient from "react-native-linear-gradient";
+import LinearGradient from 'react-native-linear-gradient';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { Logo } from '../../components/ui/Logo';
+import { Icon } from '../../components/ui/Icon';
 import { PINDots } from '../../components/ui/PINDots';
 import { Keypad } from '../../components/ui/Keypad';
 import { T } from '../../constants/tokens';
@@ -40,7 +51,15 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const { role, token: storeToken, registeredPhone, apiBaseUrl, setToken, setLoggedIn, fetchUserProfile } = useAppStore();
+  const {
+    role,
+    token: storeToken,
+    registeredPhone,
+    apiBaseUrl,
+    setToken,
+    setLoggedIn,
+    fetchUserProfile,
+  } = useAppStore();
   const tokenFromParams = route.params?.token;
   const phoneFromParams = route.params?.phone || registeredPhone;
   const mode = route.params?.mode || 'register';
@@ -146,7 +165,9 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
 
         if (!sessionToken) {
           setLoading(false);
-          setError('PIN was saved, but your session could not be started. Please sign in with your PIN.');
+          setError(
+            'PIN was saved, but your session could not be started. Please sign in with your PIN.'
+          );
           setConfirmPin('');
           return;
         }
@@ -166,7 +187,10 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
           navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
         } else {
           fetchUserProfile(sessionToken);
-          navigation.replace('BusinessProfile', { token: sessionToken, phone: phoneFromParams });
+          navigation.replace('BusinessProfile', {
+            token: sessionToken,
+            phone: phoneFromParams,
+          });
         }
       } else {
         let apiErr = 'Unable to set up PIN. Please try again.';
@@ -222,69 +246,397 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   };
 
+  const handleHeaderBack = () => {
+    if (loading) return;
+    if (step === 'confirm') {
+      setStep('set');
+      setConfirmPin('');
+      setError('');
+    } else if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.reset({ index: 0, routes: [{ name: 'PublicLanding' }] });
+    }
+  };
+
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Top Hero Banner Header */}
-      <LinearGradient colors={['#F8FAFC', '#FFFFFF']} style={styles.topHeader}>
-        <View style={styles.headerRow}>
-          <Logo width={120} dark />
-          <View style={styles.securityBadge}>
-            <Text style={styles.securityBadgeText}>🔒 Security Setup</Text>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#0A3A82" />
+
+      {/* 1. Curved Royal Marine Navy Hero Crest */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <SafeAreaView edges={['top']} style={styles.heroSafe}>
+          <View style={styles.headerRow}>
+            <TouchableOpacity
+              onPress={handleHeaderBack}
+              disabled={loading}
+              style={styles.backGlassBtn}
+              activeOpacity={0.8}
+              accessibilityLabel="Back"
+            >
+              <Icon name="chevronL" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+
+            <View style={styles.logoCapsule}>
+              <Logo width={108} />
+            </View>
+
+            <View style={styles.stepPill}>
+              <Text style={styles.stepPillText}>Step 3 / 3</Text>
+            </View>
           </View>
-        </View>
+
+          <View style={styles.heroCopy}>
+            <Text style={styles.heroEyebrow}>ACCOUNT SECURITY</Text>
+            <Text style={styles.heroTitle}>
+              {step === 'set' ? 'Create 6-Digit PIN' : 'Confirm Your PIN'}
+            </Text>
+            <Text style={styles.heroSub}>
+              {step === 'set'
+                ? 'Use this PIN to sign in quickly and securely every time.'
+                : 'Re-enter the same 6 digits to lock in your security PIN.'}
+            </Text>
+          </View>
+
+          {/* 3-Step Onboarding Progress Bar */}
+          <View style={styles.journeyBar}>
+            <View style={styles.journeyStep}>
+              <View style={[styles.journeyCircle, styles.journeyCircleDone]}>
+                <Icon name="check" size={11} color="#FFFFFF" />
+              </View>
+              <Text style={styles.journeyLabelDone}>Mobile</Text>
+            </View>
+
+            <View style={[styles.journeyLine, styles.journeyLineDone]} />
+
+            <View style={styles.journeyStep}>
+              <View style={[styles.journeyCircle, styles.journeyCircleDone]}>
+                <Icon name="check" size={11} color="#FFFFFF" />
+              </View>
+              <Text style={styles.journeyLabelDone}>Verify OTP</Text>
+            </View>
+
+            <View style={[styles.journeyLine, styles.journeyLineDone]} />
+
+            <View style={styles.journeyStep}>
+              <View style={[styles.journeyCircle, styles.journeyCircleActive]}>
+                <Text style={styles.journeyNumActive}>3</Text>
+              </View>
+              <Text style={styles.journeyLabelActive}>Set PIN</Text>
+            </View>
+          </View>
+        </SafeAreaView>
       </LinearGradient>
 
-      <View style={styles.body}>
-        <Text style={styles.title}>
-          {step === 'set' ? 'Setup Secure PIN' : 'Confirm 6-Digit PIN'}
-        </Text>
-        <Text style={styles.sub}>
-          {step === 'set'
-            ? 'Configure a 6-digit PIN to access your account quickly on return.'
-            : 'Re-enter your 6-digit PIN to confirm secure access.'}
-        </Text>
+      {/* 2. Body + Tactile Keypad */}
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
+        <View style={styles.body}>
+          {/* PIN Display Card */}
+          <View style={styles.pinCard}>
+            {/* Create / Confirm Mini Pill Tabs */}
+            <View style={styles.subStepRow}>
+              <View
+                style={[
+                  styles.subStepPill,
+                  step === 'set' ? styles.subStepPillActive : styles.subStepPillDone,
+                ]}
+              >
+                {step === 'confirm' ? (
+                  <Icon name="check" size={11} color={T.green} />
+                ) : null}
+                <Text
+                  style={[
+                    styles.subStepText,
+                    step === 'set' ? styles.subStepTextActive : styles.subStepTextDone,
+                  ]}
+                >
+                  1. Create PIN
+                </Text>
+              </View>
 
-        <View style={styles.dotsWrap}>
-          <PINDots value={step === 'set' ? pin : confirmPin} length={6} />
-        </View>
+              <Icon name="chevronR" size={14} color="#CBD5E1" />
 
-        {loading ? (
-          <ActivityIndicator size="small" color={T.navy} style={{ marginVertical: 8 }} />
-        ) : error ? (
-          <Text style={styles.error}>{error}</Text>
-        ) : null}
-      </View>
+              <View
+                style={[
+                  styles.subStepPill,
+                  step === 'confirm' && styles.subStepPillActive,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.subStepText,
+                    step === 'confirm' && styles.subStepTextActive,
+                  ]}
+                >
+                  2. Confirm PIN
+                </Text>
+              </View>
+            </View>
 
-      <View style={styles.bottom}>
-        <View style={styles.biometricRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.bioLabel}>Enable biometric login</Text>
-            <Text style={styles.bioSub}>Face ID / Fingerprint fast entry</Text>
+            <View style={styles.dotsWrap}>
+              <PINDots value={current} length={6} error={Boolean(error)} />
+            </View>
+
+            {loading ? (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator size="small" color={T.navy} />
+                <Text style={styles.loadingText}>Securing your account…</Text>
+              </View>
+            ) : error ? (
+              <View style={styles.errorBanner} accessibilityRole="alert">
+                <Icon name="alert" size={15} color={T.danger} />
+                <Text style={styles.errorBannerText}>{error}</Text>
+              </View>
+            ) : (
+              <Text style={styles.hintText}>
+                {current.length} / 6 digits entered
+              </Text>
+            )}
           </View>
-          <Switch value={biometric} onValueChange={setBiometric} trackColor={{ true: T.green }} />
-        </View>
 
-        <Keypad onKey={handleKey} />
-      </View>
-    </SafeAreaView>
+          {/* Biometric Preference Card */}
+          <View style={styles.biometricRow}>
+            <View style={styles.bioIconWrap}>
+              <Icon name="shield" size={16} color={T.navy} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.bioLabel}>Quick biometric sign-in</Text>
+              <Text style={styles.bioSub}>Use Fingerprint or Face ID next time</Text>
+            </View>
+            <Switch
+              value={biometric}
+              onValueChange={setBiometric}
+              trackColor={{ false: '#CBD5E1', true: '#86EFAC' }}
+              thumbColor={biometric ? T.green : '#FFFFFF'}
+            />
+          </View>
+
+          {/* Numeric Keypad */}
+          <SafeAreaView edges={['bottom']} style={styles.keypadWrap}>
+            <Keypad onKey={handleKey} disabled={loading} />
+          </SafeAreaView>
+        </View>
+      </ScrollView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
-  topHeader: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: T.hairline },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  securityBadge: { backgroundColor: `${T.navy}12`, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
-  securityBadgeText: { color: T.navy, fontSize: 11, fontWeight: '800' },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  scrollContent: { flexGrow: 1, paddingBottom: 16 },
 
-  body: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 },
-  title: { fontSize: 24, fontWeight: '900', color: T.text1, textAlign: 'center' },
-  sub: { fontSize: 14, color: T.text2, textAlign: 'center', lineHeight: 20 },
-  dotsWrap: { marginVertical: 24 },
-  error: { color: T.danger, fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  heroCrest: {
+    borderBottomLeftRadius: 26,
+    borderBottomRightRadius: 26,
+    paddingBottom: 32,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  heroSafe: {
+    paddingHorizontal: 18,
+    paddingTop: 8,
+    gap: 12,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoCapsule: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 11,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.14,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  stepPill: {
+    backgroundColor: T.amber,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  stepPillText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
 
-  bottom: { paddingHorizontal: 24, paddingBottom: 30, gap: 16 },
-  biometricRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: T.card, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: T.hairline, ...T.shadowSoft },
-  bioLabel: { fontSize: 14, fontWeight: '700', color: T.text1 },
-  bioSub: { fontSize: 12, color: T.text3, marginTop: 2 },
+  heroCopy: { gap: 3 },
+  heroEyebrow: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FCD34D',
+    letterSpacing: 1,
+  },
+  heroTitle: {
+    fontSize: 23,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  heroSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.84)',
+    lineHeight: 17.5,
+  },
+
+  journeyBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 13,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  journeyStep: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  journeyCircle: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  journeyCircleDone: { backgroundColor: '#16A34A' },
+  journeyCircleActive: { backgroundColor: '#FFFFFF' },
+  journeyNumActive: { fontSize: 10.5, fontWeight: '900', color: T.navy },
+  journeyLabelDone: { fontSize: 11, fontWeight: '800', color: '#DCFCE7' },
+  journeyLabelActive: { fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
+  journeyLine: {
+    flex: 1,
+    height: 2,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    marginHorizontal: 6,
+    borderRadius: 1,
+  },
+  journeyLineDone: { backgroundColor: '#86EFAC' },
+
+  body: {
+    paddingHorizontal: 16,
+    marginTop: -18,
+    gap: 12,
+  },
+  pinCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
+    alignItems: 'center',
+    gap: 14,
+  },
+  subStepRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  subStepPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+  },
+  subStepPillActive: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  subStepPillDone: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  subStepText: { fontSize: 11.5, fontWeight: '700', color: T.text3 },
+  subStepTextActive: { color: T.navy, fontWeight: '800' },
+  subStepTextDone: { color: T.green, fontWeight: '800' },
+
+  dotsWrap: { paddingVertical: 4 },
+  hintText: { fontSize: 12, fontWeight: '700', color: T.text3 },
+
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  loadingText: { fontSize: 13, fontWeight: '700', color: T.navy },
+
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: 11,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    width: '100%',
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: T.danger,
+    lineHeight: 17,
+  },
+
+  biometricRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  bioIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bioLabel: { fontSize: 13.5, fontWeight: '800', color: T.text1 },
+  bioSub: { fontSize: 11.5, color: T.text3, marginTop: 1 },
+
+  keypadWrap: {
+    paddingTop: 2,
+  },
 });

@@ -8,6 +8,7 @@ import {
   TextInput,
   ScrollView,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { Icon } from '../../../components/ui/Icon';
 import { T } from '../../../constants/tokens';
 import { useI18n } from '../../../constants/i18n';
@@ -93,14 +94,12 @@ export const OperationsStep: React.FC<Props> = ({
     ? 'Inland Aqua Farms you trade from'
     : 'Coastal Ports you trade from';
 
-  // Filtered operating states
   const filteredStates = useMemo(() => {
     const q = stateQuery.trim().toLowerCase();
     if (!q) return states;
     return states.filter(s => s.name.toLowerCase().includes(q));
   }, [states, stateQuery]);
 
-  // Districts belonging to the selected operating states
   const districtsInSelectedStates = useMemo(() => {
     if (operatingStateIds.length === 0) return [];
     return districts
@@ -114,7 +113,6 @@ export const OperationsStep: React.FC<Props> = ({
       });
   }, [districts, operatingStateIds, states]);
 
-  // Districts filtered by search query
   const visibleDistricts = useMemo(() => {
     const q = districtQuery.trim().toLowerCase();
     if (!q) return districtsInSelectedStates;
@@ -125,7 +123,6 @@ export const OperationsStep: React.FC<Props> = ({
     );
   }, [districtsInSelectedStates, districtQuery]);
 
-  // Check if all visible districts are selected
   const allVisibleDistrictsSelected = useMemo(() => {
     if (visibleDistricts.length === 0) return false;
     return visibleDistricts.every(d =>
@@ -135,13 +132,11 @@ export const OperationsStep: React.FC<Props> = ({
 
   const handleToggleAllVisibleDistricts = () => {
     if (allVisibleDistrictsSelected) {
-      // Clear visible districts
       const next = operatingDistrictIds.filter(
         selId => !visibleDistricts.some(vd => sameGuid(vd.id, selId))
       );
       onSetDistricts(next);
     } else {
-      // Select all visible districts
       const next = [...operatingDistrictIds];
       visibleDistricts.forEach(vd => {
         if (!next.some(selId => sameGuid(selId, vd.id))) {
@@ -165,7 +160,6 @@ export const OperationsStep: React.FC<Props> = ({
     [districtsInSelectedStates, operatingDistrictIds]
   );
 
-  // Master ports or farms matching the selected operating states & districts
   const masterLocationsForSelection = useMemo(() => {
     if (!selectedProductTypeId || operatingDistrictIds.length === 0) return [];
     const sourceList = isAqua ? inlandAquaFarms : coastalPorts;
@@ -201,48 +195,78 @@ export const OperationsStep: React.FC<Props> = ({
 
   return (
     <View style={styles.container}>
-      {/* 5a. Product Type */}
+      {/* 5a. Product Type (Modern 2-Column Visual Tiles) */}
       <View style={styles.sectionCard}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>{`${tr('Product type')} *`}</Text>
-          <Text style={styles.sectionHint}>{tr('What do you primarily trade in?')}</Text>
+        <View style={styles.sectionHeaderRow}>
+          <View style={[styles.stepNumBadge, Boolean(selectedProductTypeId) && styles.stepNumBadgeDone]}>
+            <Text style={styles.stepNumText}>1</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sectionTitle}>{`${tr('Product type')} *`}</Text>
+            <Text style={styles.sectionHint}>{tr('What do you primarily trade in?')}</Text>
+          </View>
         </View>
 
         {loadingProductTypes ? (
           <ActivityIndicator size="small" color={T.navy} style={{ marginVertical: 16 }} />
         ) : (
-          <View style={styles.cardsGap}>
+          <View style={styles.productTypeGrid}>
             {productTypes.map(pt => {
               const active = sameGuid(selectedProductTypeId, pt.id);
               const ptIsAqua = isAquaProductType(pt.name);
+              const accent = ptIsAqua ? T.green : T.navy;
+              const activeGrad: [string, string] = ptIsAqua
+                ? ['#ECFDF5', '#FFFFFF']
+                : ['#EBF3FF', '#FFFFFF'];
               const fallbackDesc = ptIsAqua
-                ? tr('Sourced from inland aqua farms.')
-                : tr('Sourced from coastal ports.');
+                ? tr('Inland aqua farms')
+                : tr('Coastal ports');
+
               return (
                 <TouchableOpacity
                   key={pt.id}
                   onPress={() => onSelectProductType(pt.id, pt.name)}
-                  style={[styles.optionCard, active && styles.optionCardActive]}
+                  style={[
+                    styles.ptTileOuter,
+                    active && { borderColor: accent },
+                  ]}
                   activeOpacity={0.86}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: active }}
                 >
-                  <View style={[styles.iconBox, active && styles.iconBoxActive]}>
-                    <Icon
-                      name={ptIsAqua ? 'droplet' : 'anchor'}
-                      size={20}
-                      color={active ? T.navy : T.text2}
-                    />
-                  </View>
-                  <View style={styles.optionTextCol}>
-                    <Text style={[styles.optionTitle, active && styles.optionTitleActive]}>
-                      {pt.name}
+                  <LinearGradient
+                    colors={active ? activeGrad : ['#F8FAFC', '#FFFFFF']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.ptTileInner}
+                  >
+                    <View style={styles.ptTileTop}>
+                      <View
+                        style={[
+                          styles.ptIconBox,
+                          active && { backgroundColor: accent, borderColor: accent },
+                        ]}
+                      >
+                        <Icon
+                          name={ptIsAqua ? 'droplet' : 'anchor'}
+                          size={18}
+                          color={active ? '#FFFFFF' : accent}
+                        />
+                      </View>
+                      <View
+                        style={[
+                          styles.radioCircle,
+                          active && { backgroundColor: accent, borderColor: accent },
+                        ]}
+                      >
+                        {active && <Icon name="check" size={11} color="#FFFFFF" />}
+                      </View>
+                    </View>
+                    <Text style={[styles.ptTitle, active && { color: accent }]}>{pt.name}</Text>
+                    <Text style={styles.ptDesc} numberOfLines={2}>
+                      {pt.description || fallbackDesc}
                     </Text>
-                    <Text style={styles.optionDesc}>{pt.description || fallbackDesc}</Text>
-                  </View>
-                  <View style={[styles.radioCircle, active && styles.radioCircleActive]}>
-                    {active && <Icon name="check" size={13} color="#FFFFFF" />}
-                  </View>
+                  </LinearGradient>
                 </TouchableOpacity>
               );
             })}
@@ -253,6 +277,9 @@ export const OperationsStep: React.FC<Props> = ({
       {/* 5b. Operating States */}
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeaderRow}>
+          <View style={[styles.stepNumBadge, operatingStateIds.length > 0 && styles.stepNumBadgeDone]}>
+            <Text style={styles.stepNumText}>2</Text>
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionTitle}>{`${tr('Operating states')} *`}</Text>
             <Text style={styles.sectionHint}>{tr('States where you buy or sell.')}</Text>
@@ -266,7 +293,7 @@ export const OperationsStep: React.FC<Props> = ({
 
         {states.length > 8 && (
           <View style={styles.searchBox}>
-            <Icon name="search" size={15} color={T.text3} />
+            <Icon name="search" size={14} color={T.navy} />
             <TextInput
               value={stateQuery}
               onChangeText={setStateQuery}
@@ -299,7 +326,7 @@ export const OperationsStep: React.FC<Props> = ({
                   style={[styles.chip, selected && styles.chipSelected]}
                   activeOpacity={0.8}
                 >
-                  {selected && <Icon name="check" size={12} color={T.navy} />}
+                  {selected && <Icon name="check" size={12} color="#FFFFFF" />}
                   <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
                     {s.name}
                   </Text>
@@ -313,6 +340,9 @@ export const OperationsStep: React.FC<Props> = ({
       {/* 5c. Operating Districts */}
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeaderRow}>
+          <View style={[styles.stepNumBadge, operatingDistrictIds.length > 0 && styles.stepNumBadgeDone]}>
+            <Text style={styles.stepNumText}>3</Text>
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionTitle}>{`${tr('Operating districts')} *`}</Text>
             <Text style={styles.sectionHint}>
@@ -320,7 +350,7 @@ export const OperationsStep: React.FC<Props> = ({
             </Text>
           </View>
           {districtsInSelectedStates.length > 1 && (
-            <TouchableOpacity onPress={handleToggleAllVisibleDistricts} hitSlop={6}>
+            <TouchableOpacity onPress={handleToggleAllVisibleDistricts} style={styles.toggleAllPill} hitSlop={6}>
               <Text style={styles.toggleAllLink}>
                 {allVisibleDistrictsSelected ? tr('Clear all') : tr('Select all')}
               </Text>
@@ -348,9 +378,9 @@ export const OperationsStep: React.FC<Props> = ({
           </View>
         ) : (
           <>
-            {districtsInSelectedStates.length > 12 && (
+            {districtsInSelectedStates.length > 10 && (
               <View style={styles.searchBox}>
-                <Icon name="search" size={15} color={T.text3} />
+                <Icon name="search" size={14} color={T.navy} />
                 <TextInput
                   value={districtQuery}
                   onChangeText={setDistrictQuery}
@@ -385,7 +415,7 @@ export const OperationsStep: React.FC<Props> = ({
                       style={[styles.chip, selected && styles.chipSelected]}
                       activeOpacity={0.8}
                     >
-                      {selected && <Icon name="check" size={12} color={T.navy} />}
+                      {selected && <Icon name="check" size={12} color="#FFFFFF" />}
                       <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
                         {chipLabel}
                       </Text>
@@ -401,6 +431,9 @@ export const OperationsStep: React.FC<Props> = ({
       {/* 5d. Coastal Ports / Inland Aqua Farms */}
       <View style={styles.sectionCard}>
         <View style={styles.sectionHeaderRow}>
+          <View style={[styles.stepNumBadge, totalSelectedLocationCount > 0 && styles.stepNumBadgeDone]}>
+            <Text style={styles.stepNumText}>4</Text>
+          </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionTitle}>
               {`${
@@ -418,8 +451,8 @@ export const OperationsStep: React.FC<Props> = ({
             </Text>
           </View>
           {Boolean(selectedProductTypeId) && operatingDistrictIds.length > 0 && (
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>
+            <View style={[styles.countBadge, totalSelectedLocationCount > 0 && styles.countBadgeAmber]}>
+              <Text style={[styles.countBadgeText, totalSelectedLocationCount > 0 && { color: '#B45309' }]}>
                 {tr('{0} selected', totalSelectedLocationCount)}
               </Text>
             </View>
@@ -440,14 +473,13 @@ export const OperationsStep: React.FC<Props> = ({
           </View>
         ) : (
           <View style={styles.locationsWrap}>
-            {/* Available master ports/farms for the chosen state(s) & district(s) */}
             {loadingSupplyLocations ? (
               <ActivityIndicator size="small" color={T.navy} style={{ marginVertical: 12 }} />
             ) : masterLocationsForSelection.length > 0 ? (
               <>
                 {masterLocationsForSelection.length > 6 && (
                   <View style={styles.searchBox}>
-                    <Icon name="search" size={15} color={T.text3} />
+                    <Icon name="search" size={14} color={T.navy} />
                     <TextInput
                       value={locationQuery}
                       onChangeText={setLocationQuery}
@@ -476,13 +508,13 @@ export const OperationsStep: React.FC<Props> = ({
                             ? onToggleInlandAquaFarm(loc.id)
                             : onToggleCoastalPort(loc.id)
                         }
-                        style={[styles.chip, selected && styles.chipSelected]}
+                        style={[styles.chip, selected && styles.chipAmberSelected]}
                         activeOpacity={0.8}
                       >
                         <Icon
                           name={selected ? 'check' : isAqua ? 'droplet' : 'anchor'}
                           size={12}
-                          color={selected ? T.navy : T.text3}
+                          color={selected ? '#FFFFFF' : T.navy}
                         />
                         <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
                           {chipLabel}
@@ -504,7 +536,6 @@ export const OperationsStep: React.FC<Props> = ({
               </View>
             )}
 
-            {/* User-added custom ports/farms */}
             {supplyLocations.map((loc, idx) => {
               const isEditingThis = sheetOpen && editingIndex === idx;
               return (
@@ -518,7 +549,7 @@ export const OperationsStep: React.FC<Props> = ({
                   <View style={styles.locIconBox}>
                     <Icon
                       name={isAqua ? 'droplet' : 'anchor'}
-                      size={18}
+                      size={17}
                       color={T.navy}
                     />
                   </View>
@@ -544,14 +575,14 @@ export const OperationsStep: React.FC<Props> = ({
                       style={styles.locIconBtn}
                       hitSlop={6}
                     >
-                      <Icon name="pencil" size={15} color={T.navy} />
+                      <Icon name="pencil" size={14} color={T.navy} />
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={() => onRemoveLocation(idx)}
                       style={styles.locIconBtn}
                       hitSlop={6}
                     >
-                      <Icon name="x" size={16} color={T.danger} />
+                      <Icon name="x" size={15} color={T.danger} />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -598,113 +629,131 @@ export const OperationsStep: React.FC<Props> = ({
 const styles = StyleSheet.create({
   container: { gap: 14 },
   sectionCard: {
-    backgroundColor: T.card,
-    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#E2E8F0',
     padding: 16,
     gap: 12,
-    ...T.shadowSoft,
+    shadowColor: '#0A3A82',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
   },
-  sectionHeader: { gap: 3 },
   sectionHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
+    alignItems: 'flex-start',
+    gap: 10,
   },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: T.text1 },
-  sectionHint: { fontSize: 12, color: T.text2, lineHeight: 17 },
+  stepNumBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
+  },
+  stepNumBadgeDone: {
+    backgroundColor: T.navy,
+  },
+  stepNumText: { fontSize: 12, fontWeight: '900', color: '#FFFFFF' },
+  sectionTitle: { fontSize: 15.5, fontWeight: '900', color: T.text1 },
+  sectionHint: { fontSize: 12, color: T.text2, lineHeight: 16, marginTop: 1 },
   countBadge: {
-    backgroundColor: `${T.navy}12`,
-    paddingHorizontal: 10,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 10,
+    borderRadius: 999,
+  },
+  countBadgeAmber: {
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
   },
   countBadgeText: { fontSize: 11, fontWeight: '800', color: T.navy },
-  toggleAllLink: { fontSize: 12, fontWeight: '800', color: T.navy },
+  toggleAllPill: {
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  toggleAllLink: { fontSize: 11.5, fontWeight: '800', color: T.navy },
 
-  cardsGap: { gap: 10 },
-  optionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 14,
-    borderRadius: 14,
+  // 2-Column Product Type Grid
+  productTypeGrid: { flexDirection: 'row', gap: 10 },
+  ptTileOuter: {
+    flex: 1,
+    borderRadius: 16,
     borderWidth: 2,
-    borderColor: T.cardBorder,
-    backgroundColor: T.card,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
   },
-  optionCardActive: {
-    borderColor: T.navy,
-    backgroundColor: `${T.navy}08`,
-  },
-  iconBox: {
-    width: 42,
-    height: 42,
+  ptTileInner: { padding: 13, gap: 6 },
+  ptTileTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 2 },
+  ptIconBox: {
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    backgroundColor: T.bg,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconBoxActive: {
-    backgroundColor: `${T.navy}14`,
-    borderColor: T.navy,
-  },
-  optionTextCol: { flex: 1, gap: 2 },
-  optionTitle: { fontSize: 15, fontWeight: '800', color: T.text1 },
-  optionTitleActive: { color: T.navy },
-  optionDesc: { fontSize: 12, color: T.text2, lineHeight: 17 },
   radioCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     borderWidth: 2,
-    borderColor: T.cardBorder,
+    borderColor: '#CBD5E1',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: T.card,
+    backgroundColor: '#FFFFFF',
   },
-  radioCircleActive: { backgroundColor: T.navy, borderColor: T.navy },
+  ptTitle: { fontSize: 15, fontWeight: '900', color: T.text1 },
+  ptDesc: { fontSize: 11.5, color: T.text2, lineHeight: 15 },
 
   searchBox: {
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: T.cardBorder,
-    backgroundColor: T.bg,
-    paddingHorizontal: 12,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 11,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  searchInput: { flex: 1, fontSize: 13, color: T.text1 },
+  searchInput: { flex: 1, fontSize: 13, color: T.text1, paddingVertical: 0 },
 
   emptyHintBox: {
     padding: 14,
-    borderRadius: 12,
-    backgroundColor: T.bg,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: T.hairline,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     gap: 8,
   },
-  emptyHintText: { fontSize: 12, color: T.text2, textAlign: 'center' },
+  emptyHintText: { fontSize: 12, color: T.text2, textAlign: 'center', lineHeight: 17 },
   miniRetryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 9,
     borderWidth: 1,
     borderColor: T.navy,
+    backgroundColor: '#FFFFFF',
   },
-  miniRetryText: { fontSize: 11, fontWeight: '700', color: T.navy },
+  miniRetryText: { fontSize: 11.5, fontWeight: '800', color: T.navy },
 
-  districtsScrollCap: { maxHeight: 210 },
+  districtsScrollCap: { maxHeight: 220 },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row',
@@ -712,28 +761,32 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: T.bg,
-    borderWidth: 1.5,
-    borderColor: T.cardBorder,
+    borderRadius: 999,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
   },
   chipSelected: {
-    backgroundColor: `${T.navy}12`,
+    backgroundColor: T.navy,
     borderColor: T.navy,
   },
-  chipText: { fontSize: 12, fontWeight: '600', color: T.text2 },
-  chipTextSelected: { color: T.navy, fontWeight: '800' },
+  chipAmberSelected: {
+    backgroundColor: T.amber,
+    borderColor: T.amber,
+  },
+  chipText: { fontSize: 12, fontWeight: '700', color: T.text2 },
+  chipTextSelected: { color: '#FFFFFF', fontWeight: '800' },
 
   locationsWrap: { gap: 10 },
   locationCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 11,
     padding: 12,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: T.cardBorder,
-    backgroundColor: T.bg,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: '#F8FAFC',
   },
   locationCardEditing: {
     opacity: 0.55,
@@ -743,7 +796,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: `${T.navy}12`,
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -764,25 +817,24 @@ const styles = StyleSheet.create({
   locIconBtn: {
     width: 30,
     height: 30,
-    borderRadius: 8,
-    backgroundColor: T.card,
+    borderRadius: 9,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#E2E8F0',
     alignItems: 'center',
     justifyContent: 'center',
   },
   addLocationBtn: {
     height: 46,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: T.navy,
-    backgroundColor: `${T.navy}06`,
+    backgroundColor: '#EFF6FF',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 7,
   },
-  addLocationBtnText: { fontSize: 14, fontWeight: '800', color: T.navy },
+  addLocationBtnText: { fontSize: 13.5, fontWeight: '800', color: T.navy },
 });
-

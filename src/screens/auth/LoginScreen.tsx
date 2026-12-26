@@ -1,12 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+  StatusBar,
+  TextInput,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import LinearGradient from "react-native-linear-gradient";
+import LinearGradient from 'react-native-linear-gradient';
 import { RootStackParams } from '../../navigation/RootNavigator';
-import { Logo } from '../../components/ui/Logo';
-import { Input } from '../../components/ui/Input';
-import { Button } from '../../components/ui/Button';
+import { Icon } from '../../components/ui/Icon';
 import { PINDots } from '../../components/ui/PINDots';
 import { Keypad } from '../../components/ui/Keypad';
 import { Avatar } from '../../components/ui/Avatar';
@@ -19,13 +27,15 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [step, setStep] = useState<'phone' | 'pin'>('phone');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
+  const [focused, setFocused] = useState(false);
   const { role, setRole, setLoggedIn } = useAppStore();
 
   const isPhoneValid = /^[6-9]\d{9}$/.test(phone);
 
   const handleKey = (k: string) => {
-    if (k === '⌫') setPin(p => p.slice(0, -1));
-    else if (pin.length < 4) {
+    if (k === '⌫') {
+      setPin(p => p.slice(0, -1));
+    } else if (pin.length < 4) {
       const next = pin + k;
       setPin(next);
       if (next.length === 4) {
@@ -43,155 +53,538 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
   if (step === 'pin') {
     return (
-      <SafeAreaView style={styles.container}>
-        <TouchableOpacity onPress={() => { setStep('phone'); setPin(''); }} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
-        </TouchableOpacity>
-        <View style={styles.pinCenter}>
-          <Avatar name="User" size={72} bg={T.green} />
-          <Text style={styles.pinTitle}>Welcome Back!</Text>
-          <Text style={styles.pinSub}>+91 {phone.replace(/(\d{5})(\d{5})/, '$1 $2')}</Text>
-          <View style={[styles.roleChip, { backgroundColor: role === 'buyer' ? `${T.green}18` : `${T.amber}18` }]}>
-            <Text style={[styles.roleChipText, { color: role === 'buyer' ? T.green : T.amber }]}>
-              {role === 'buyer' ? '🛒 Buyer' : '🎣 Seller'}
-            </Text>
+      <View style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor="#0A3A82" />
+        <LinearGradient
+          colors={['#0A3A82', '#104698', '#0A2758']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCrest}
+        >
+          <SafeAreaView edges={['top']} style={styles.heroSafe}>
+            <View style={styles.headerRow}>
+              <TouchableOpacity
+                onPress={() => {
+                  setStep('phone');
+                  setPin('');
+                }}
+                style={styles.backGlassBtn}
+                activeOpacity={0.8}
+              >
+                <Icon name="chevronL" size={18} color="#FFFFFF" />
+              </TouchableOpacity>
+              <View style={{ width: 36 }} />
+            </View>
+
+            <View style={styles.pinHeroCenter}>
+              <Avatar name="User" size={64} bg={role === 'buyer' ? T.amber : T.green} />
+              <Text style={styles.heroTitle}>Welcome Back</Text>
+              <Text style={styles.heroSub}>
+                +91 {phone.replace(/(\d{5})(\d{5})/, '$1 $2')}
+              </Text>
+              <View style={styles.roleHeroPill}>
+                <Icon
+                  name={role === 'buyer' ? 'cart' : 'store'}
+                  size={12}
+                  color="#FEF3C7"
+                />
+                <Text style={styles.roleHeroPillText}>
+                  {role === 'buyer' ? 'Buyer Account' : 'Seller Account'}
+                </Text>
+              </View>
+            </View>
+          </SafeAreaView>
+        </LinearGradient>
+
+        <View style={styles.pinBody}>
+          <View style={styles.pinCard}>
+            <Text style={styles.pinPrompt}>ENTER SECURITY PIN</Text>
+            <PINDots value={pin} length={4} />
+            <Text style={styles.biometric}>Face ID / Fingerprint ready</Text>
           </View>
-          <View style={styles.pinDotsWrap}>
-            <PINDots value={pin} />
-          </View>
-          <Text style={styles.biometric}>Face ID / Fingerprint</Text>
+
+          <SafeAreaView edges={['bottom']} style={styles.keypadWrap}>
+            <Keypad onKey={handleKey} />
+            <TouchableOpacity
+              onPress={() => navigation.navigate('MobileEntry', { mode: 'login' })}
+              style={styles.forgotBtn}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.forgot}>Forgot PIN? Login with OTP</Text>
+            </TouchableOpacity>
+          </SafeAreaView>
         </View>
-        <View style={styles.keypadWrap}>
-          <Keypad onKey={handleKey} />
-          <TouchableOpacity onPress={() => navigation.navigate('MobileEntry', { mode: 'login' })}>
-            <Text style={styles.forgot}>Forgot PIN? Login with OTP</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <View style={styles.topBanner}>
-            <Logo width={160} dark />
-          </View>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#0A3A82" />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={{ flex: 1 }}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Curved Royal Marine Navy Hero Crest */}
+          <LinearGradient
+            colors={['#0A3A82', '#104698', '#0A2758']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroCrest}
+          >
+            <SafeAreaView edges={['top']} style={styles.heroSafe}>
+              <View style={styles.headerRow}>
+                <TouchableOpacity
+                  onPress={() => navigation.goBack()}
+                  style={styles.backGlassBtn}
+                  activeOpacity={0.8}
+                >
+                  <Icon name="chevronL" size={18} color="#FFFFFF" />
+                </TouchableOpacity>
+                <View style={{ width: 36 }} />
+              </View>
 
-          <View style={styles.form}>
-            <Text style={styles.title}>Welcome Back 👋</Text>
-            <Text style={styles.sub}>Login with your registered mobile number</Text>
+              <View style={styles.heroCopy}>
+                <Text style={styles.heroEyebrow}>SARWAMART TRADE DESK</Text>
+                <Text style={styles.heroTitle}>Welcome Back</Text>
+                <Text style={styles.heroSub}>
+                  Sign in with your registered mobile number to manage listings and orders.
+                </Text>
+              </View>
+            </SafeAreaView>
+          </LinearGradient>
 
-            <Text style={styles.roleLabel}>I am a</Text>
-            <View style={styles.roleRow}>
-              {([
-                { key: 'seller' as const, emoji: '🎣', label: 'Seller', desc: 'List & sell catch' },
-                { key: 'buyer'  as const, emoji: '🛒', label: 'Buyer',  desc: 'Bid & buy fresh' },
-              ]).map(opt => {
-                const selected = role === opt.key;
-                return (
-                  <TouchableOpacity
-                    key={opt.key}
-                    onPress={() => setRole(opt.key)}
-                    style={[styles.roleCard, selected && styles.roleCardSelected]}
-                    activeOpacity={0.85}
-                  >
-                    <Text style={styles.roleEmoji}>{opt.emoji}</Text>
-                    <Text style={[styles.roleCardLabel, selected && styles.roleCardLabelSelected]}>{opt.label}</Text>
-                    <Text style={styles.roleCardDesc}>{opt.desc}</Text>
-                    <View style={[styles.roleRadio, selected && styles.roleRadioSelected]}>
-                      {selected && <View style={styles.roleRadioDot} />}
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
+          {/* Floating Login Card */}
+          <View style={styles.body}>
+            <View style={styles.card}>
+              <Text style={styles.sectionLabel}>I AM SIGNING IN AS</Text>
+              <View style={styles.roleRow}>
+                {(
+                  [
+                    {
+                      key: 'seller' as const,
+                      icon: 'store',
+                      label: 'Seller',
+                      desc: 'List & sell catch',
+                      colors: ['#0A3A82', '#144FA4'] as [string, string],
+                    },
+                    {
+                      key: 'buyer' as const,
+                      icon: 'cart',
+                      label: 'Buyer',
+                      desc: 'Bid & buy fresh',
+                      colors: ['#FFA000', '#E58E00'] as [string, string],
+                    },
+                  ]
+                ).map(opt => {
+                  const selected = role === opt.key;
+                  return (
+                    <TouchableOpacity
+                      key={opt.key}
+                      onPress={() => setRole(opt.key)}
+                      activeOpacity={0.88}
+                      style={[
+                        styles.roleCardWrap,
+                        selected && styles.roleCardWrapSelected,
+                      ]}
+                    >
+                      {selected ? (
+                        <LinearGradient
+                          colors={opt.colors}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={styles.roleCardInner}
+                        >
+                          <View style={styles.roleCardTop}>
+                            <View style={styles.roleIconActive}>
+                              <Icon name={opt.icon} size={18} color="#FFFFFF" />
+                            </View>
+                            <View style={styles.radioCheckActive}>
+                              <Icon name="check" size={11} color={opt.colors[0]} />
+                            </View>
+                          </View>
+                          <Text style={styles.roleLabelActive}>{opt.label}</Text>
+                          <Text style={styles.roleDescActive}>{opt.desc}</Text>
+                        </LinearGradient>
+                      ) : (
+                        <View style={styles.roleCardInner}>
+                          <View style={styles.roleCardTop}>
+                            <View style={styles.roleIconIdle}>
+                              <Icon name={opt.icon} size={18} color={T.navy} />
+                            </View>
+                            <View style={styles.radioIdle} />
+                          </View>
+                          <Text style={styles.roleLabelIdle}>{opt.label}</Text>
+                          <Text style={styles.roleDescIdle}>{opt.desc}</Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Tactile +91 Phone Capsule */}
+              <View style={styles.phoneSection}>
+                <View style={styles.phoneHeaderRow}>
+                  <Text style={styles.sectionLabel}>MOBILE NUMBER</Text>
+                  {isPhoneValid ? (
+                    <Text style={styles.validBadge}>✓ Valid</Text>
+                  ) : null}
+                </View>
+
+                <View
+                  style={[
+                    styles.phoneCapsule,
+                    focused && styles.phoneCapsuleFocused,
+                    isPhoneValid && styles.phoneCapsuleValid,
+                  ]}
+                >
+                  <View style={styles.countryPill}>
+                    <Text style={styles.countryText}>🇮🇳 +91</Text>
+                  </View>
+                  <TextInput
+                    value={phone}
+                    onChangeText={v => setPhone(v.replace(/\D/g, '').slice(0, 10))}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    placeholder="Enter 10-digit mobile"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="number-pad"
+                    inputMode="numeric"
+                    showSoftInputOnFocus
+                    maxLength={10}
+                    style={styles.phoneInputField}
+                    selectionColor={T.navy}
+                  />
+                  {phone.length > 0 ? (
+                    <TouchableOpacity
+                      onPress={() => setPhone('')}
+                      style={styles.clearBtn}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Icon name="x" size={13} color={T.text3} />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              </View>
+
+              {/* Primary CTA */}
+              <TouchableOpacity
+                onPress={isPhoneValid ? () => setStep('pin') : undefined}
+                disabled={!isPhoneValid}
+                activeOpacity={0.88}
+                style={[styles.ctaWrap, !isPhoneValid && styles.ctaDisabled]}
+              >
+                <LinearGradient
+                  colors={
+                    isPhoneValid ? ['#FFA000', '#E58E00'] : ['#CBD5E1', '#94A3B8']
+                  }
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.ctaGradient}
+                >
+                  <Text style={styles.ctaText}>
+                    Continue as {role === 'buyer' ? 'Buyer' : 'Seller'} →
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={goToOtp}
+                style={styles.otpLinkBtn}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.otpLinkText}>Sign in with OTP instead</Text>
+              </TouchableOpacity>
             </View>
 
-            <View style={styles.phoneRow}>
-              <View style={styles.countryChip}>
-                <Text style={styles.countryText}>🇮🇳 +91</Text>
-              </View>
-              <View style={styles.phoneInput}>
-                <Input
-                  value={phone}
-                  onChangeText={setPhone}
-                  placeholder="10-digit mobile number"
-                  keyboardType="phone-pad"
-                  maxLength={10}
-                />
-              </View>
-            </View>
-
-            <Button
-              label={`Continue as ${role === 'buyer' ? 'Buyer' : 'Seller'} →`}
-              onPress={isPhoneValid ? () => setStep('pin') : undefined}
-              disabled={!isPhoneValid}
-              fullWidth
-              style={styles.continueBtn}
-            />
-
-            <TouchableOpacity onPress={goToOtp} style={styles.otpLink}>
-              <Text style={styles.otpLinkText}>Login with OTP instead</Text>
-            </TouchableOpacity>
-
-            <View style={styles.divider}><View style={styles.divLine} /><Text style={styles.divText}>OR</Text><View style={styles.divLine} /></View>
-
-            <TouchableOpacity onPress={() => navigation.navigate('MobileEntry', { mode: 'register' })} style={styles.registerLink}>
-              <Text style={styles.registerLinkText}>New to SarwaMart? <Text style={{ color: T.amber, fontWeight: '700' }}>Register free →</Text></Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.goBackLink}>
-              <Text style={styles.goBackText}>← Go back</Text>
+            {/* Register Link Footer */}
+            <TouchableOpacity
+              onPress={() => navigation.navigate('MobileEntry', { mode: 'register' })}
+              style={styles.registerFooter}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.registerFooterText}>
+                New to SarwaMart?{' '}
+                <Text style={styles.registerFooterLink}>Register Free →</Text>
+              </Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
-  scroll: { flexGrow: 1 },
-  topBanner: { height: 160, alignItems: 'center', justifyContent: 'center', backgroundColor: T.card, borderBottomWidth: 1, borderBottomColor: T.hairline },
-  form: { flex: 1, padding: 24, gap: 16 },
-  title: { fontSize: 24, fontWeight: '900', color: T.text1 },
-  sub: { fontSize: 14, color: T.text2 },
-  roleLabel: { fontSize: 12, fontWeight: '700', color: T.text3, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 4 },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  scroll: { flexGrow: 1, paddingBottom: 32 },
+
+  heroCrest: {
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    paddingBottom: 38,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  heroSafe: { paddingHorizontal: 18, paddingTop: 10, gap: 16 },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoCapsule: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  heroCopy: { gap: 4 },
+  heroEyebrow: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#FCD34D',
+    letterSpacing: 1,
+  },
+  heroTitle: {
+    fontSize: 25,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  heroSub: {
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.85)',
+    lineHeight: 19,
+  },
+
+  body: {
+    paddingHorizontal: 16,
+    marginTop: -22,
+    gap: 14,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 4,
+    gap: 14,
+  },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: T.text2,
+    letterSpacing: 0.7,
+  },
+
   roleRow: { flexDirection: 'row', gap: 10 },
-  roleCard: { flex: 1, padding: 14, borderRadius: 12, backgroundColor: T.card, borderWidth: 2, borderColor: T.hairline, gap: 4, position: 'relative' },
-  roleCardSelected: { borderColor: T.navy, backgroundColor: `${T.navy}08` },
-  roleEmoji: { fontSize: 28 },
-  roleCardLabel: { fontSize: 15, fontWeight: '800', color: T.text1, marginTop: 2 },
-  roleCardLabelSelected: { color: T.navy },
-  roleCardDesc: { fontSize: 11, color: T.text3 },
-  roleRadio: { position: 'absolute', top: 12, right: 12, width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: T.hairline, alignItems: 'center', justifyContent: 'center' },
-  roleRadioSelected: { borderColor: T.navy },
-  roleRadioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: T.navy },
-  roleChip: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8 },
-  roleChipText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.3 },
-  phoneRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end' },
-  countryChip: { height: 52, paddingHorizontal: 14, backgroundColor: T.card, borderRadius: 10, borderWidth: 1.5, borderColor: T.hairline, alignItems: 'center', justifyContent: 'center' },
-  countryText: { fontSize: 15, color: T.text1, fontWeight: '600' },
-  phoneInput: { flex: 1 },
-  continueBtn: { height: 52, borderRadius: 14, marginTop: 4 },
-  otpLink: { alignItems: 'center' },
-  otpLinkText: { color: T.navy, fontSize: 14, fontWeight: '600' },
-  divider: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  divLine: { flex: 1, height: 1, backgroundColor: T.hairline },
-  divText: { color: T.text3, fontSize: 12 },
-  registerLink: { alignItems: 'center' },
-  registerLinkText: { fontSize: 14, color: T.text2 },
-  goBackLink: { alignItems: 'center', marginTop: 4 },
-  goBackText: { color: T.navy, fontSize: 14, fontWeight: '600' },
-  backBtn: { padding: 16 },
-  backText: { color: T.navy, fontSize: 16, fontWeight: '600' },
-  pinCenter: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, paddingHorizontal: 24 },
-  pinTitle: { fontSize: 22, fontWeight: '800', color: T.text1, marginTop: 16 },
-  pinSub: { fontSize: 14, color: T.text2 },
-  pinDotsWrap: { marginVertical: 24 },
-  biometric: { fontSize: 13, color: T.text3 },
-  keypadWrap: { paddingHorizontal: 24, paddingBottom: 40, gap: 20, alignItems: 'center' },
-  forgot: { color: T.navy, fontSize: 14, fontWeight: '600' },
+  roleCardWrap: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    overflow: 'hidden',
+  },
+  roleCardWrapSelected: {
+    borderColor: 'transparent',
+    shadowColor: '#0A3A82',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  roleCardInner: { padding: 14, gap: 6 },
+  roleCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  roleIconIdle: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleIconActive: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioIdle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    borderColor: '#CBD5E1',
+  },
+  radioCheckActive: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  roleLabelIdle: { fontSize: 15, fontWeight: '800', color: T.text1 },
+  roleLabelActive: { fontSize: 15, fontWeight: '900', color: '#FFFFFF' },
+  roleDescIdle: { fontSize: 11.5, color: T.text3, fontWeight: '500' },
+  roleDescActive: { fontSize: 11.5, color: 'rgba(255,255,255,0.88)', fontWeight: '600' },
+
+  phoneSection: { gap: 8 },
+  phoneHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  validBadge: { fontSize: 11.5, fontWeight: '800', color: T.green },
+  phoneCapsule: {
+    height: 56,
+    borderRadius: 15,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    gap: 10,
+  },
+  phoneCapsuleFocused: {
+    borderColor: T.navy,
+    backgroundColor: '#FFFFFF',
+  },
+  phoneCapsuleValid: {
+    borderColor: T.green,
+    backgroundColor: '#FFFFFF',
+  },
+  countryPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  countryText: { fontSize: 14, fontWeight: '800', color: T.navy },
+  phoneInputField: {
+    flex: 1,
+    fontSize: 17,
+    fontWeight: '800',
+    color: T.text1,
+    letterSpacing: 0.5,
+    paddingVertical: 0,
+  },
+  clearBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  ctaWrap: {
+    borderRadius: 15,
+    overflow: 'hidden',
+    shadowColor: '#E58E00',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  ctaDisabled: { shadowOpacity: 0, elevation: 0 },
+  ctaGradient: {
+    height: 54,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaText: { fontSize: 15.5, fontWeight: '900', color: '#FFFFFF' },
+
+  otpLinkBtn: { alignItems: 'center', paddingVertical: 4 },
+  otpLinkText: { color: T.navy, fontSize: 14, fontWeight: '800' },
+
+  registerFooter: {
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  registerFooterText: { fontSize: 13.5, fontWeight: '600', color: T.text2 },
+  registerFooterLink: { color: '#D97706', fontWeight: '900' },
+
+  // PIN Step
+  pinHeroCenter: { alignItems: 'center', gap: 6, paddingBottom: 4 },
+  roleHeroPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,160,0,0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(252,211,77,0.5)',
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
+    marginTop: 2,
+  },
+  roleHeroPillText: { fontSize: 11.5, fontWeight: '800', color: '#FEF3C7' },
+  pinBody: {
+    flex: 1,
+    paddingHorizontal: 16,
+    marginTop: -20,
+    justifyContent: 'space-between',
+    paddingBottom: 20,
+  },
+  pinCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    gap: 16,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 14,
+    elevation: 3,
+  },
+  pinPrompt: { fontSize: 11, fontWeight: '800', color: T.text3, letterSpacing: 0.8 },
+  biometric: { fontSize: 12.5, fontWeight: '600', color: T.text3 },
+  keypadWrap: { gap: 14, alignItems: 'center' },
+  forgotBtn: { paddingVertical: 6 },
+  forgot: { color: T.navy, fontSize: 13.5, fontWeight: '800' },
 });

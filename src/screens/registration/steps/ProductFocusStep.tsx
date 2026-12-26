@@ -6,9 +6,11 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { Icon } from '../../../components/ui/Icon';
 import { T } from '../../../constants/tokens';
 import { useI18n } from '../../../constants/i18n';
+import { productIcon } from '../../../constants/mockData';
 import { CategoryMasterItem, sameGuid } from '../../../services/registrationService';
 
 interface Props {
@@ -45,6 +47,7 @@ export const ProductFocusStep: React.FC<Props> = ({
     return (
       <View style={styles.loaderBox}>
         <ActivityIndicator size="large" color={T.navy} />
+        <Text style={styles.loaderText}>Loading product catalogue…</Text>
       </View>
     );
   }
@@ -77,23 +80,27 @@ export const ProductFocusStep: React.FC<Props> = ({
 
   return (
     <View style={styles.container}>
-      {/* Summary Strip */}
-      <View style={styles.summaryStrip}>
-        <Text style={styles.summaryLeftText}>
-          {tr('{0} catalogue', productTypeName || 'Product')}
-        </Text>
-        <View style={styles.summaryRightPill}>
-          <Text style={styles.summaryRightText}>
-            {tr(
-              '{0} categories · {1} varieties selected',
-              selectedCategoryIds.length,
-              selectedSubcategoryIds.length
-            )}
+      {/* Navy Gradient Catalogue Summary Banner */}
+      <LinearGradient
+        colors={['#0A3A82', '#144FA4']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.summaryBanner}
+      >
+        <View style={{ flex: 1 }}>
+          <Text style={styles.summaryEyebrow}>CATALOGUE SELECTION</Text>
+          <Text style={styles.summaryTitle}>
+            {tr('{0} catalogue', productTypeName || 'Product')}
           </Text>
         </View>
-      </View>
+        <View style={styles.summaryCountPill}>
+          <Text style={styles.summaryCountText}>
+            {selectedCategoryIds.length} cat · {selectedSubcategoryIds.length} var
+          </Text>
+        </View>
+      </LinearGradient>
 
-      {/* Category Rows */}
+      {/* Expandable Category Accordion Cards */}
       <View style={styles.rowsGap}>
         {categories.map(cat => {
           const isCatSelected = selectedCategoryIds.some(id => sameGuid(id, cat.id));
@@ -117,7 +124,6 @@ export const ProductFocusStep: React.FC<Props> = ({
               style={[styles.categoryCard, isCatSelected && styles.categoryCardSelected]}
             >
               <View style={styles.categoryHeaderRow}>
-                {/* Checkbox + Category Name & Sub-line */}
                 <TouchableOpacity
                   style={styles.categoryCheckArea}
                   activeOpacity={0.82}
@@ -132,6 +138,9 @@ export const ProductFocusStep: React.FC<Props> = ({
                   <View style={[styles.checkbox, isCatSelected && styles.checkboxSelected]}>
                     {isCatSelected && <Icon name="check" size={13} color="#FFFFFF" />}
                   </View>
+                  <View style={[styles.catEmojiBadge, isCatSelected && styles.catEmojiBadgeSelected]}>
+                    <Text style={styles.catEmojiText}>{productIcon(cat.name)}</Text>
+                  </View>
                   <View style={styles.categoryTitleCol}>
                     <Text
                       style={[
@@ -145,23 +154,21 @@ export const ProductFocusStep: React.FC<Props> = ({
                   </View>
                 </TouchableOpacity>
 
-                {/* Chevron to expand/collapse varieties */}
                 {totalSubs > 0 && (
                   <TouchableOpacity
                     onPress={() => toggleExpand(cat.id)}
-                    style={styles.expandBtn}
+                    style={[styles.expandBtn, isExpanded && styles.expandBtnActive]}
                     hitSlop={8}
                   >
                     <Icon
                       name={isExpanded ? 'chevronU' : 'chevronD'}
-                      size={18}
-                      color={T.navy}
+                      size={16}
+                      color={isExpanded ? '#FFFFFF' : T.navy}
                     />
                   </TouchableOpacity>
                 )}
               </View>
 
-              {/* Expanded Varieties Chips */}
               {isExpanded && totalSubs > 0 && (
                 <View style={styles.varietiesBox}>
                   <View style={styles.varietiesWrap}>
@@ -213,12 +220,13 @@ export const ProductFocusStep: React.FC<Props> = ({
 
 const styles = StyleSheet.create({
   container: { gap: 14 },
-  loaderBox: { paddingVertical: 48, alignItems: 'center', justifyContent: 'center' },
+  loaderBox: { paddingVertical: 56, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  loaderText: { fontSize: 13, fontWeight: '600', color: T.text2 },
   stateCard: {
-    backgroundColor: T.card,
-    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#E2E8F0',
     padding: 24,
     alignItems: 'center',
     gap: 12,
@@ -231,48 +239,51 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1.5,
     borderColor: T.navy,
-    backgroundColor: `${T.navy}08`,
+    backgroundColor: '#EFF6FF',
   },
-  retryBtnText: { fontSize: 13, fontWeight: '700', color: T.navy },
+  retryBtnText: { fontSize: 13, fontWeight: '800', color: T.navy },
 
-  summaryStrip: {
+  summaryBanner: {
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: T.card,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    gap: 10,
+  },
+  summaryEyebrow: { fontSize: 9.5, fontWeight: '900', color: '#FCD34D', letterSpacing: 0.7 },
+  summaryTitle: { fontSize: 15.5, fontWeight: '900', color: '#FFFFFF', marginTop: 1 },
+  summaryCountPill: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
     borderWidth: 1,
-    borderColor: T.cardBorder,
-    flexWrap: 'wrap',
-    gap: 8,
-    ...T.shadowSoft,
-  },
-  summaryLeftText: { fontSize: 13, fontWeight: '800', color: T.text1 },
-  summaryRightPill: {
-    backgroundColor: `${T.navy}12`,
+    borderColor: 'rgba(255,255,255,0.32)',
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
-  summaryRightText: { fontSize: 11, fontWeight: '800', color: T.navy },
+  summaryCountText: { fontSize: 11.5, fontWeight: '800', color: '#FFFFFF' },
 
-  rowsGap: { gap: 12 },
+  rowsGap: { gap: 11 },
   categoryCard: {
-    backgroundColor: T.card,
-    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
     borderWidth: 2,
-    borderColor: T.cardBorder,
+    borderColor: '#E2E8F0',
     padding: 14,
     gap: 12,
-    ...T.shadowSoft,
+    shadowColor: '#0A3A82',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
   },
   categoryCardSelected: {
     borderColor: T.navy,
+    backgroundColor: '#FAFCFF',
   },
   categoryHeaderRow: {
     flexDirection: 'row',
@@ -284,15 +295,15 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   checkbox: {
     width: 24,
     height: 24,
-    borderRadius: 7,
+    borderRadius: 8,
     borderWidth: 2,
-    borderColor: T.cardBorder,
-    backgroundColor: T.card,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -300,53 +311,67 @@ const styles = StyleSheet.create({
     backgroundColor: T.navy,
     borderColor: T.navy,
   },
-  categoryTitleCol: { flex: 1, gap: 2 },
-  categoryTitle: { fontSize: 16, fontWeight: '800', color: T.text1 },
-  categoryTitleSelected: { color: T.navy },
-  categorySubLine: { fontSize: 12, color: T.text2, fontWeight: '500' },
-  expandBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: T.bg,
+  catEmojiBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  catEmojiBadgeSelected: {
+    backgroundColor: '#EFF6FF',
+  },
+  catEmojiText: { fontSize: 20 },
+  categoryTitleCol: { flex: 1, gap: 2 },
+  categoryTitle: { fontSize: 15.5, fontWeight: '900', color: T.text1 },
+  categoryTitleSelected: { color: T.navy },
+  categorySubLine: { fontSize: 12, color: T.text2, fontWeight: '600' },
+  expandBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  expandBtnActive: {
+    backgroundColor: T.navy,
+  },
 
   varietiesBox: {
-    backgroundColor: T.bg,
-    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: T.hairline,
+    borderColor: '#E2E8F0',
   },
   varietiesWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   varietyChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: T.card,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderColor: T.cardBorder,
+    borderColor: '#CBD5E1',
   },
   varietyChipSelected: {
-    backgroundColor: `${T.green}14`,
+    backgroundColor: T.green,
     borderColor: T.green,
   },
   miniCheck: {
-    width: 16,
-    height: 16,
-    borderRadius: 5,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
     borderWidth: 1.5,
-    borderColor: T.cardBorder,
+    borderColor: '#CBD5E1',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  miniCheckSelected: { backgroundColor: T.green, borderColor: T.green },
-  varietyChipText: { fontSize: 13, fontWeight: '600', color: T.text2 },
-  varietyChipTextSelected: { color: T.green, fontWeight: '800' },
+  miniCheckSelected: { backgroundColor: 'rgba(255,255,255,0.28)', borderColor: '#FFFFFF' },
+  varietyChipText: { fontSize: 12.5, fontWeight: '700', color: T.text2 },
+  varietyChipTextSelected: { color: '#FFFFFF', fontWeight: '800' },
 });
-

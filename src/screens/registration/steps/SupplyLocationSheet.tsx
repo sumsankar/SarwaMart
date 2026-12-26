@@ -19,6 +19,7 @@ import {
   sameGuid,
 } from '../../../services/registrationService';
 import { SupplyLocationEntry } from '../../../store/registrationStore';
+import { useKeyboardInset } from '../../../hooks/useKeyboardInset';
 
 interface Props {
   visible: boolean;
@@ -56,6 +57,7 @@ export const SupplyLocationSheet: React.FC<Props> = ({
 
   const [stateDropdownOpen, setStateDropdownOpen] = useState(false);
   const [districtDropdownOpen, setDistrictDropdownOpen] = useState(false);
+  const { keyboardHeight, effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   // Districts filtered to chosen state and chosen operatingDistrictIds
   const districtsForState = useMemo(() => {
@@ -188,30 +190,41 @@ export const SupplyLocationSheet: React.FC<Props> = ({
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
+      <View
+        style={[styles.overlay, { paddingBottom: effectiveBottomInset }]}
+        onLayout={onContainerLayout}
+      >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.keyboardWrap}
         >
           <View style={styles.sheet}>
+            <View style={styles.sheetHandle} />
             <View style={styles.header}>
               <View style={styles.headerTitleRow}>
-                <View style={styles.iconCircle}>
-                  <Icon name={isAqua ? 'droplet' : 'anchor'} size={18} color={T.navy} />
+                <View style={[styles.iconCircle, isAqua && styles.iconCircleAqua]}>
+                  <Icon
+                    name={isAqua ? 'droplet' : 'anchor'}
+                    size={18}
+                    color={isAqua ? T.green : T.navy}
+                  />
                 </View>
                 <Text style={styles.sheetTitle}>
                   {editingEntry ? `Edit ${unitWord}` : `Add a ${unitWord}`}
                 </Text>
               </View>
-              <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                <Icon name="x" size={18} color={T.text2} />
+              <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.75}>
+                <Icon name="x" size={16} color={T.text2} />
               </TouchableOpacity>
             </View>
 
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.body}
+              contentContainerStyle={[
+                styles.body,
+                keyboardHeight > 0 && { paddingBottom: 24 },
+              ]}
             >
               <Input
                 label="Name *"
@@ -447,31 +460,51 @@ const styles = StyleSheet.create({
   keyboardWrap: { width: '100%', maxHeight: '90%' },
   sheet: {
     backgroundColor: T.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 20,
     maxHeight: '100%',
     gap: 12,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 4,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 10,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
+    borderBottomColor: '#EEF2F6',
   },
   headerTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: `${T.navy}12`,
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sheetTitle: { fontSize: 18, fontWeight: '800', color: T.text1 },
-  closeBtn: { padding: 4 },
+  iconCircleAqua: {
+    backgroundColor: '#ECFDF5',
+  },
+  sheetTitle: { fontSize: 18, fontWeight: '800', color: T.text1, letterSpacing: -0.2 },
+  closeBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   body: { gap: 12, paddingVertical: 6 },
   pickerGroup: { gap: 6 },
   fieldLabel: {

@@ -153,14 +153,23 @@ const getApiUrl = (endpoint: string, base: string) => {
 const SixDigitPinInput: React.FC<{
   value: string;
   onChange: (val: string) => void;
-}> = ({ value, onChange }) => {
+  showDigits?: boolean;
+  hasError?: boolean;
+}> = ({ value, onChange, showDigits = false, hasError = false }) => {
   const inputRefs = useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
+  const [focusedIndex, setFocusedIndex] = useState<number>(-1);
   const digits = value.split('').concat(Array(6).fill('')).slice(0, 6);
 
   const handleChangeText = (text: string, index: number) => {
     const cleaned = text.replace(/\D/g, '');
-    const newArr = [...digits];
+    if (cleaned.length > 1) {
+      const pasted = cleaned.slice(0, 6);
+      onChange(pasted);
+      inputRefs.current[Math.min(pasted.length, 5)]?.focus();
+      return;
+    }
 
+    const newArr = [...digits];
     if (cleaned.length > 0) {
       newArr[index] = cleaned[cleaned.length - 1];
       const nextVal = newArr.join('').slice(0, 6);
@@ -177,27 +186,44 @@ const SixDigitPinInput: React.FC<{
 
   const handleKeyPress = (e: any, index: number) => {
     if (e.nativeEvent.key === 'Backspace' && !digits[index] && index > 0) {
+      const newArr = [...digits];
+      newArr[index - 1] = '';
+      onChange(newArr.join(''));
       inputRefs.current[index - 1]?.focus();
     }
   };
 
   return (
     <View style={styles.pinBoxesRow}>
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <TextInput
-          key={i}
-          ref={(el) => {
-            inputRefs.current[i] = el;
-          }}
-          value={digits[i]}
-          onChangeText={(t) => handleChangeText(t, i)}
-          onKeyPress={(e) => handleKeyPress(e, i)}
-          keyboardType="numeric"
-          maxLength={1}
-          secureTextEntry
-          style={[styles.pinSquareBox, digits[i] ? styles.pinSquareBoxFilled : null]}
-        />
-      ))}
+      {[0, 1, 2, 3, 4, 5].map((i) => {
+        const isFilled = Boolean(digits[i]);
+        const isFocused = focusedIndex === i;
+        return (
+          <TextInput
+            key={i}
+            ref={(el) => {
+              inputRefs.current[i] = el;
+            }}
+            value={digits[i]}
+            onChangeText={(t) => handleChangeText(t, i)}
+            onKeyPress={(e) => handleKeyPress(e, i)}
+            onFocus={() => setFocusedIndex(i)}
+            onBlur={() => setFocusedIndex(-1)}
+            keyboardType="number-pad"
+            inputMode="numeric"
+            showSoftInputOnFocus
+            maxLength={6}
+            secureTextEntry={!showDigits}
+            selectionColor={T.navy}
+            style={[
+              styles.pinSquareBox,
+              isFocused && styles.pinSquareBoxFocused,
+              isFilled && styles.pinSquareBoxFilled,
+              hasError && styles.pinSquareBoxError,
+            ]}
+          />
+        );
+      })}
     </View>
   );
 };
@@ -250,30 +276,32 @@ const RegisterPrompt: React.FC<{
   const copy = PROMPT_COPY[action];
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <TouchableOpacity style={styles.overlay} onPress={onClose} activeOpacity={1} />
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <View style={styles.promptIcon}>
-          <Text style={{ fontSize: 34 }}>{copy.emoji}</Text>
+      <View style={styles.modalBackdrop}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+          <View style={styles.promptIcon}>
+            <Text style={{ fontSize: 34 }}>{copy.emoji}</Text>
+          </View>
+          <Text style={styles.promptTitle}>{copy.title}</Text>
+          <Text style={styles.promptSub}>{copy.sub}</Text>
+          <View style={styles.benefits}>
+            {['✅ Verified sellers & buyers only', '🔒 Secure OTP + 6-Digit PIN login', '📦 Direct farm-to-buyer transactions', '💰 Best prices through competitive bidding'].map((b, i) => (
+              <Text key={i} style={styles.benefit}>{b}</Text>
+            ))}
+          </View>
+          <Button label={copy.primary} onPress={onRegister} fullWidth style={styles.registerBtn} />
+          <Button label="Already have an account? Log in" onPress={onLogin} variant="secondary" fullWidth style={styles.loginBtn} />
+          <TouchableOpacity onPress={onClose} style={styles.browseBtn}>
+            <Text style={styles.browseBtnText}>Continue browsing</Text>
+          </TouchableOpacity>
         </View>
-        <Text style={styles.promptTitle}>{copy.title}</Text>
-        <Text style={styles.promptSub}>{copy.sub}</Text>
-        <View style={styles.benefits}>
-          {['✅ Verified sellers & buyers only', '🔒 Secure OTP + 6-Digit PIN login', '📦 Direct farm-to-buyer transactions', '💰 Best prices through competitive bidding'].map((b, i) => (
-            <Text key={i} style={styles.benefit}>{b}</Text>
-          ))}
-        </View>
-        <Button label={copy.primary} onPress={onRegister} fullWidth style={styles.registerBtn} />
-        <Button label="Already have an account? Log in" onPress={onLogin} variant="secondary" fullWidth style={styles.loginBtn} />
-        <TouchableOpacity onPress={onClose} style={styles.browseBtn}>
-          <Text style={styles.browseBtnText}>Continue browsing</Text>
-        </TouchableOpacity>
       </View>
     </Modal>
   );
 };
 
-// PIN Login Bottom Sheet Modal Component with Field Validation & Enabled Login Button
+// PIN Login Bottom Sheet Modal Component — Redesigned Royal Marine Navy + Amber Theme
 const LoginBottomSheet: React.FC<{
   open: boolean;
   onClose: () => void;
@@ -282,12 +310,16 @@ const LoginBottomSheet: React.FC<{
 }> = ({ open, onClose, onPerformPINLogin, onRegister }) => {
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
+  const [phoneFocused, setPhoneFocused] = useState(false);
+  const [showPin, setShowPin] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const resetFields = () => {
     setPhone('');
     setPin('');
+    setPhoneFocused(false);
+    setShowPin(false);
     setErrorMsg('');
     setLoggingIn(false);
   };
@@ -312,113 +344,199 @@ const LoginBottomSheet: React.FC<{
     onPerformPINLogin(phone, pin, setLoggingIn, setErrorMsg);
   };
 
-  // Status helper message
   const getStatusHelperText = () => {
-    if (!phone) return '• Enter 10-digit mobile number';
-    if (!isValidPhone) return '• Mobile number must be 10 digits';
-    if (!pin) return '• Enter 6-digit security PIN below';
-    if (!isValidPin) return `• Enter ${6 - pin.length} more PIN digit(s)`;
-    return '✓ All required fields entered! Tap Login →';
+    if (!phone) return 'Enter your 10-digit registered mobile number';
+    if (!isValidPhone) return `${10 - phone.length} more mobile digit(s) needed`;
+    if (!pin) return 'Enter your 6-digit security PIN below';
+    if (!isValidPin) return `Enter ${6 - pin.length} more PIN digit(s)`;
+    return 'Ready to sign in! Tap Sign In below';
   };
 
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={handleClose}>
-      <TouchableOpacity style={styles.overlay} onPress={handleClose} activeOpacity={1} />
-      <View style={styles.loginSheetContainer}>
-        <View style={styles.handle} />
+      <View style={styles.modalBackdrop}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={handleClose} activeOpacity={1} />
+        <View style={styles.loginSheetOuter}>
+        {/* Curved Royal Marine Navy Header Banner */}
+        <LinearGradient
+          colors={['#0A3A82', '#104698', '#0A2758']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.loginNavyHeader}
+        >
+          <View style={styles.loginHandleLight} />
 
-        <View style={styles.loginSheetHeader}>
-          <View style={styles.loginIconCircle}>
-            <Text style={{ fontSize: 26 }}>🔑</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.loginSheetTitle}>Sign In with 6-Digit PIN</Text>
-            <Text style={styles.loginSheetSub}>Enter mobile number and 6-digit PIN to sign in.</Text>
-          </View>
-          <TouchableOpacity onPress={handleClose} style={styles.closeCircleBtn}>
-            <Text style={{ fontSize: 16, color: T.text3 }}>✕</Text>
-          </TouchableOpacity>
-        </View>
-
-        {errorMsg ? (
-          <View style={styles.errorBannerBox}>
-            <Text style={styles.errorBannerText}>⚠️ {errorMsg}</Text>
-          </View>
-        ) : null}
-
-        {/* 1. Mobile Number Input */}
-        <View style={styles.inputFieldGroup}>
-          <View style={styles.labelWithCheckRow}>
-            <Text style={styles.fieldLabelText}>Mobile Number</Text>
-            {isValidPhone && <Text style={styles.checkText}>✓ Valid 10 Digits</Text>}
-          </View>
-          <View style={[styles.phoneInputRow, isValidPhone ? styles.inputBorderValid : null]}>
-            <View style={styles.flagPill}>
-              <Text style={styles.flagText}>🇮🇳 +91</Text>
+          <View style={styles.loginTopRow}>
+            <View style={styles.loginTitleBlock}>
+              <Text style={styles.loginEyebrow}>WELCOME BACK</Text>
+              <Text style={styles.loginSheetTitle}>Sign In with 6-Digit PIN</Text>
+              <Text style={styles.loginSheetSub}>
+                Access your live listings, bids, orders & invoices
+              </Text>
             </View>
-            <TextInput
-              value={phone}
-              onChangeText={(txt) => {
-                setPhone(txt.replace(/\D/g, '').slice(0, 10));
+            <TouchableOpacity
+              onPress={handleClose}
+              style={styles.loginCloseGlassBtn}
+              activeOpacity={0.8}
+              accessibilityLabel="Close login"
+            >
+              <Icon name="x" size={16} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+
+        {/* Crisp White Form Body */}
+        <View style={styles.loginSheetBody}>
+          {errorMsg ? (
+            <View style={styles.errorBannerBox} accessibilityRole="alert">
+              <Icon name="alert" size={15} color="#DC2626" />
+              <Text style={styles.errorBannerText}>{errorMsg}</Text>
+            </View>
+          ) : null}
+
+          {/* 1. Unified Tactile +91 Mobile Capsule */}
+          <View style={styles.inputFieldGroup}>
+            <View style={styles.labelWithCheckRow}>
+              <Text style={styles.fieldLabelText}>MOBILE NUMBER</Text>
+              {isValidPhone ? (
+                <View style={styles.validMiniPill}>
+                  <Icon name="check" size={11} color={T.green} />
+                  <Text style={styles.checkText}>10 Digits</Text>
+                </View>
+              ) : (
+                <Text style={styles.digitCounterText}>{phone.length}/10</Text>
+              )}
+            </View>
+
+            <View
+              style={[
+                styles.loginPhoneCapsule,
+                phoneFocused && styles.loginPhoneCapsuleFocused,
+                isValidPhone && styles.loginPhoneCapsuleValid,
+              ]}
+            >
+              <View style={styles.flagPill}>
+                <Text style={styles.flagText}>🇮🇳 +91</Text>
+              </View>
+              <TextInput
+                value={phone}
+                onChangeText={(txt) => {
+                  setPhone(txt.replace(/\D/g, '').slice(0, 10));
+                  setErrorMsg('');
+                }}
+                onFocus={() => setPhoneFocused(true)}
+                onBlur={() => setPhoneFocused(false)}
+                placeholder="Enter 10-digit mobile"
+                placeholderTextColor="#94A3B8"
+                keyboardType="number-pad"
+                inputMode="numeric"
+                showSoftInputOnFocus
+                maxLength={10}
+                selectionColor={T.navy}
+                style={styles.loginPhoneInput}
+              />
+              {phone.length > 0 ? (
+                <TouchableOpacity
+                  onPress={() => {
+                    setPhone('');
+                    setErrorMsg('');
+                  }}
+                  style={styles.loginClearBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Icon name="x" size={12} color={T.text3} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+
+          {/* 2. 6-Digit PIN Input with Show/Hide Toggle */}
+          <View style={styles.inputFieldGroup}>
+            <View style={styles.pinLabelRow}>
+              <Text style={styles.fieldLabelText}>6-DIGIT SECURITY PIN</Text>
+              <View style={styles.pinRightControls}>
+                <TouchableOpacity
+                  onPress={() => setShowPin(v => !v)}
+                  style={styles.showPinPill}
+                  activeOpacity={0.75}
+                >
+                  <Text style={styles.showPinPillText}>{showPin ? 'Hide' : 'Show'}</Text>
+                </TouchableOpacity>
+                <Text style={[styles.pinCountText, isValidPin ? { color: T.green } : null]}>
+                  {isValidPin ? '✓ 6/6' : `${pin.length}/6`}
+                </Text>
+              </View>
+            </View>
+
+            <SixDigitPinInput
+              value={pin}
+              onChange={(val) => {
+                setPin(val);
                 setErrorMsg('');
               }}
-              placeholder="Enter 10-digit mobile number"
-              placeholderTextColor={T.text3}
-              keyboardType="phone-pad"
-              maxLength={10}
-              style={styles.loginPhoneInput}
+              showDigits={showPin}
+              hasError={Boolean(errorMsg)}
             />
           </View>
-        </View>
 
-        {/* 2. 6-Digit PIN Input with 6 Textboxes */}
-        <View style={styles.inputFieldGroup}>
-          <View style={styles.pinLabelRow}>
-            <Text style={styles.fieldLabelText}>Enter 6-Digit Security PIN</Text>
-            <Text style={[styles.pinCountText, isValidPin ? { color: T.green } : null]}>
-              {isValidPin ? '✓ 6/6 Digits' : `${pin.length}/6`}
+          {/* Compact Guidance Strip */}
+          <View style={[styles.statusGuidanceBox, canSubmit && styles.statusGuidanceBoxReady]}>
+            <Icon
+              name={canSubmit ? 'checkCircle' : 'info'}
+              size={14}
+              color={canSubmit ? T.green : T.text3}
+            />
+            <Text style={[styles.statusGuidanceText, canSubmit && styles.statusGuidanceTextReady]}>
+              {getStatusHelperText()}
             </Text>
           </View>
-          <SixDigitPinInput
-            value={pin}
-            onChange={(val) => {
-              setPin(val);
-              setErrorMsg('');
-            }}
-          />
-        </View>
 
-        {/* Field Status Guidance Box */}
-        <View style={[styles.statusGuidanceBox, canSubmit ? styles.statusGuidanceBoxReady : null]}>
-          <Text style={[styles.statusGuidanceText, canSubmit ? styles.statusGuidanceTextReady : null]}>
-            {getStatusHelperText()}
-          </Text>
-        </View>
+          {/* Gradient Sign In CTA */}
+          <TouchableOpacity
+            activeOpacity={canSubmit ? 0.88 : 1}
+            onPress={handleSubmit}
+            disabled={!canSubmit || loggingIn}
+            style={[
+              styles.loginActionBtnWrap,
+              !canSubmit && styles.loginActionBtnDisabledWrap,
+            ]}
+          >
+            <LinearGradient
+              colors={
+                canSubmit && !loggingIn
+                  ? ['#FFA000', '#E58E00']
+                  : ['#CBD5E1', '#94A3B8']
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.loginActionBtn}
+            >
+              {loggingIn ? (
+                <View style={styles.loginBtnInner}>
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                  <Text style={styles.loginActionBtnTextEnabled}>Signing in…</Text>
+                </View>
+              ) : (
+                <Text style={styles.loginActionBtnTextEnabled}>
+                  {canSubmit ? 'Sign In →' : 'Enter Mobile & 6-Digit PIN'}
+                </Text>
+              )}
+            </LinearGradient>
+          </TouchableOpacity>
 
-        {/* Login Button with Dynamic Enabled / Disabled States */}
-        <TouchableOpacity
-          activeOpacity={canSubmit ? 0.82 : 1}
-          onPress={handleSubmit}
-          disabled={!canSubmit || loggingIn}
-          style={[
-            styles.loginActionBtn,
-            canSubmit ? styles.loginActionBtnEnabled : styles.loginActionBtnDisabled,
-          ]}
-        >
-          {loggingIn ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Text style={[styles.loginActionBtnText, canSubmit ? styles.loginActionBtnTextEnabled : null]}>
-              {canSubmit ? "Login →" : "Login (Fill All Fields)"}
+          {/* Register Footer */}
+          <TouchableOpacity
+            onPress={onRegister}
+            style={styles.createAccountLinkBtn}
+            activeOpacity={0.75}
+          >
+            <Text style={styles.createAccountLinkText}>
+              New to SarwaMart?{' '}
+              <Text style={styles.createAccountAccent}>Register Free →</Text>
             </Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity onPress={onRegister} style={styles.createAccountLinkBtn}>
-          <Text style={styles.createAccountLinkText}>
-            Don't have an account? <Text style={{ fontWeight: '800', color: T.amber }}>Register Free</Text>
-          </Text>
-        </TouchableOpacity>
+          </TouchableOpacity>
+        </View>
+      </View>
       </View>
     </Modal>
   );
@@ -1430,12 +1548,13 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
         animationType="slide"
         onRequestClose={() => setFilterSheetOpen(false)}
       >
-        <TouchableOpacity
-          style={styles.overlay}
-          onPress={() => setFilterSheetOpen(false)}
-          activeOpacity={1}
-        />
-        <View style={styles.filterSheetPanel}>
+        <View style={styles.modalBackdrop}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            onPress={() => setFilterSheetOpen(false)}
+            activeOpacity={1}
+          />
+          <View style={styles.filterSheetPanel}>
           <View style={styles.handle} />
           <View style={styles.filterSheetHeader}>
             <Text style={styles.filterSheetTitle}>Filter Marketplace</Text>
@@ -1519,6 +1638,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
               Show {filteredItems.length + filteredRequests.length} Matching Deals
             </Text>
           </TouchableOpacity>
+        </View>
         </View>
       </Modal>
 
@@ -2026,6 +2146,11 @@ const styles = StyleSheet.create({
   applyFilterBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
 
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(10, 29, 55, 0.5)',
+    justifyContent: 'flex-end',
+  },
   sheet: { backgroundColor: T.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 14, alignItems: 'center' },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: T.hairline },
   promptIcon: { width: 64, height: 64, borderRadius: 20, backgroundColor: `${T.navy}10`, alignItems: 'center', justifyContent: 'center' },
@@ -2038,59 +2163,225 @@ const styles = StyleSheet.create({
   browseBtn: { paddingVertical: 4 },
   browseBtnText: { color: T.text3, fontSize: 13, fontWeight: '600' },
 
-  // PIN Login Bottom Sheet Styles with Field Validation & Dynamic Enable Button
-  loginSheetContainer: { backgroundColor: T.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 14, ...T.shadowSoft },
-  loginSheetHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  loginIconCircle: { width: 48, height: 48, borderRadius: 16, backgroundColor: `${T.navy}10`, alignItems: 'center', justifyContent: 'center' },
-  loginSheetTitle: { fontSize: 18, fontWeight: '900', color: T.text1 },
-  loginSheetSub: { fontSize: 12, color: T.text2, lineHeight: 17 },
-  closeCircleBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' },
+  // Redesigned PIN Login Bottom Sheet Styles
+  loginSheetOuter: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: 'hidden',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  loginNavyHeader: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 18,
+    gap: 12,
+  },
+  loginHandleLight: {
+    width: 40,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: 'rgba(255,255,255,0.38)',
+    alignSelf: 'center',
+  },
+  loginTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  loginCloseGlassBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loginTitleBlock: { flex: 1, gap: 3 },
+  loginEyebrow: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FCD34D',
+    letterSpacing: 1,
+  },
+  loginSheetTitle: {
+    fontSize: 21,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+  },
+  loginSheetSub: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.84)',
+    lineHeight: 17,
+  },
 
-  errorBannerBox: { backgroundColor: '#FEF2F2', borderRadius: 10, padding: 10, borderWidth: 1, borderColor: '#FCA5A5' },
-  errorBannerText: { color: '#DC2626', fontSize: 12, fontWeight: '700' },
-
-  inputFieldGroup: { gap: 6 },
-  labelWithCheckRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  fieldLabelText: { fontSize: 11, fontWeight: '800', color: T.text3, textTransform: 'uppercase', letterSpacing: 0.4 },
-  checkText: { fontSize: 11, fontWeight: '800', color: T.green },
-
-  phoneInputRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  inputBorderValid: { borderRadius: 12, borderColor: T.green },
-  flagPill: { height: 46, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#F8FAFC', borderWidth: 1.5, borderColor: '#CBD5E1', alignItems: 'center', justifyContent: 'center' },
-  flagText: { fontSize: 13, fontWeight: '800', color: T.text1 },
-  loginPhoneInput: { flex: 1, height: 46, borderRadius: 12, borderWidth: 1.5, borderColor: '#CBD5E1', paddingHorizontal: 14, fontSize: 15, fontWeight: '700', color: T.text1, backgroundColor: '#FFFFFF' },
-
-  pinLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  pinCountText: { fontSize: 11, fontWeight: '800', color: T.navy },
-  pinBoxesRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 6, marginVertical: 4 },
-  pinSquareBox: {
-    flex: 1,
-    height: 48,
+  loginSheetBody: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 24,
+    gap: 14,
+  },
+  errorBannerBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#FEF2F2',
     borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  errorBannerText: { flex: 1, color: '#DC2626', fontSize: 12.5, fontWeight: '700', lineHeight: 17 },
+
+  inputFieldGroup: { gap: 7 },
+  labelWithCheckRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  fieldLabelText: { fontSize: 11, fontWeight: '800', color: T.text2, letterSpacing: 0.7 },
+  validMiniPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+  },
+  checkText: { fontSize: 11, fontWeight: '800', color: T.green },
+  digitCounterText: { fontSize: 11, fontWeight: '700', color: T.text3 },
+
+  loginPhoneCapsule: {
+    height: 54,
+    borderRadius: 15,
     borderWidth: 1.5,
     borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    gap: 10,
+  },
+  loginPhoneCapsuleFocused: {
+    borderColor: T.navy,
     backgroundColor: '#FFFFFF',
-    textAlign: 'center',
-    fontSize: 20,
+  },
+  loginPhoneCapsuleValid: {
+    borderColor: T.green,
+    backgroundColor: '#FFFFFF',
+  },
+  flagPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flagText: { fontSize: 13.5, fontWeight: '800', color: T.navy },
+  loginPhoneInput: {
+    flex: 1,
+    fontSize: 16.5,
     fontWeight: '800',
+    color: T.text1,
+    letterSpacing: 0.4,
+    paddingVertical: 0,
+  },
+  loginClearBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  pinLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  pinRightControls: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  showPinPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  showPinPillText: { fontSize: 11, fontWeight: '800', color: T.navy },
+  pinCountText: { fontSize: 11.5, fontWeight: '800', color: T.navy },
+  pinBoxesRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 7, marginTop: 2 },
+  pinSquareBox: {
+    flex: 1,
+    height: 52,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    textAlign: 'center',
+    fontSize: 21,
+    fontWeight: '900',
     color: T.navy,
+    paddingVertical: 0,
+  },
+  pinSquareBoxFocused: {
+    borderColor: T.amber,
+    borderWidth: 2,
+    backgroundColor: '#FFFBEB',
   },
   pinSquareBoxFilled: {
     borderColor: T.navy,
-    backgroundColor: `${T.navy}08`,
+    backgroundColor: '#EFF6FF',
+  },
+  pinSquareBoxError: {
+    borderColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
   },
 
-  statusGuidanceBox: { backgroundColor: '#F8FAFC', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0' },
-  statusGuidanceBoxReady: { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' },
-  statusGuidanceText: { fontSize: 11, fontWeight: '700', color: T.text3 },
+  statusGuidanceBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  statusGuidanceBoxReady: { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' },
+  statusGuidanceText: { flex: 1, fontSize: 12, fontWeight: '700', color: T.text3 },
   statusGuidanceTextReady: { color: T.green },
 
-  loginActionBtn: { height: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  loginActionBtnDisabled: { backgroundColor: '#CBD5E1', opacity: 0.65 },
-  loginActionBtnEnabled: { backgroundColor: T.navy, opacity: 1, shadowColor: T.navy, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
-  loginActionBtnText: { fontSize: 15, fontWeight: '800', color: '#64748B' },
-  loginActionBtnTextEnabled: { color: '#FFFFFF' },
+  loginActionBtnWrap: {
+    borderRadius: 15,
+    overflow: 'hidden',
+    marginTop: 2,
+    shadowColor: '#E58E00',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  loginActionBtnDisabledWrap: { shadowOpacity: 0, elevation: 0 },
+  loginActionBtn: { height: 54, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  loginBtnInner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  loginActionBtnTextEnabled: { fontSize: 15.5, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.2 },
 
-  createAccountLinkBtn: { alignItems: 'center', paddingVertical: 6 },
-  createAccountLinkText: { fontSize: 13, color: T.text2 },
+  createAccountLinkBtn: {
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    marginTop: 2,
+  },
+  createAccountLinkText: { fontSize: 13.5, fontWeight: '600', color: T.text2 },
+  createAccountAccent: { fontWeight: '900', color: '#D97706' },
 });

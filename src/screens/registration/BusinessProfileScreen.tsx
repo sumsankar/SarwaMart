@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,8 @@ import {
   ActivityIndicator,
   Alert,
   BackHandler,
+  StatusBar,
+  Keyboard,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -32,6 +34,7 @@ import { BranchStep } from './steps/BranchStep';
 import { OperationsStep } from './steps/OperationsStep';
 import { ProductFocusStep } from './steps/ProductFocusStep';
 import { ReviewStep } from './steps/ReviewStep';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 
 const STEP_META = [
   {
@@ -709,10 +712,18 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
 
   const currentMeta = STEP_META[reg.currentStep - 1] || STEP_META[0];
   const progressPercent = `${Math.round((reg.currentStep / 7) * 100)}%`;
+  const stepperScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const { keyboardVisible, effectiveBottomInset, onContainerLayout } = useKeyboardInset();
+
+  useEffect(() => {
+    const x = Math.max(0, (reg.currentStep - 2) * 96);
+    stepperScrollRef.current?.scrollTo({ x, animated: true });
+  }, [reg.currentStep]);
 
   if (loadingInit) {
     return (
       <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="dark-content" backgroundColor="#F1F5F9" />
         <View style={styles.initLoader}>
           <ActivityIndicator size="large" color={T.navy} />
           <Text style={styles.initLoaderText}>Loading business profile…</Text>
@@ -722,111 +733,162 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* 1. Top Bar & 2. Progress Bar + 7 Step Dots */}
-      <LinearGradient colors={['#F8FAFC', '#FFFFFF']} style={styles.topHeader}>
-        <View style={styles.headerRow}>
-          <TouchableOpacity
-            onPress={handleBack}
-            disabled={saving}
-            style={styles.backCircleBtn}
-            accessibilityLabel="Back"
-          >
-            <Icon name="chevronL" size={16} color={T.navy} />
-          </TouchableOpacity>
-          <Logo width={115} dark />
-          <View style={styles.stepPill}>
-            <Text style={styles.stepPillText}>
-              {tr('Business profile · Step {0} of 7', reg.currentStep)}
-            </Text>
-          </View>
-        </View>
+    <View style={styles.container} onLayout={onContainerLayout}>
+      <StatusBar barStyle="light-content" backgroundColor="#0A3A82" />
 
-        {/* Thin progress bar */}
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: progressPercent as any }]} />
-        </View>
-
-        {/* 7 Step Dots */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.dotsRow}
+      {/* 1. Curved Royal Marine Navy Hero Crest + Interactive 7-Step Pill Stepper */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.topCrest}
+      >
+        <SafeAreaView
+          edges={['top']}
+          style={[styles.topCrestSafe, keyboardVisible && styles.topCrestSafeCompact]}
         >
-          {STEP_META.map(m => {
-            const isCurrent = m.step === reg.currentStep;
-            const isCompleted =
-              m.step < reg.currentStep || reg.completedSteps.includes(m.step);
-            const canTap = !saving && (m.step < reg.currentStep || isCompleted);
+          <View style={styles.headerRow}>
+            <TouchableOpacity
+              onPress={handleBack}
+              disabled={saving}
+              style={styles.backGlassBtn}
+              activeOpacity={0.8}
+              accessibilityLabel="Back"
+            >
+              <Icon name="chevronL" size={17} color="#FFFFFF" />
+            </TouchableOpacity>
 
-            return (
+            <View style={styles.logoCapsule}>
+              <Logo width={108} />
+            </View>
+
+            {keyboardVisible ? (
               <TouchableOpacity
-                key={m.step}
-                disabled={!canTap}
-                onPress={() => {
-                  if (canTap) {
-                    setStepError('');
-                    reg.setStep(m.step);
-                  }
-                }}
-                style={styles.dotItem}
-                activeOpacity={canTap ? 0.75 : 1}
+                onPress={() => Keyboard.dismiss()}
+                style={styles.doneKeyboardPill}
+                activeOpacity={0.85}
               >
-                <View
-                  style={[
-                    styles.dotCircle,
-                    isCompleted && styles.dotCircleCompleted,
-                    isCurrent && styles.dotCircleCurrent,
-                  ]}
-                >
-                  {isCompleted && !isCurrent ? (
-                    <Icon name="check" size={11} color="#FFFFFF" />
-                  ) : (
-                    <Text
+                <Text style={styles.doneKeyboardPillText}>Done ✓</Text>
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.stepPill}>
+                <Text style={styles.stepPillText}>Step {reg.currentStep} / 7</Text>
+              </View>
+            )}
+          </View>
+
+          {/* Step Headline directly inside the Navy Crest */}
+          <View style={styles.crestTitleBlock}>
+            {!keyboardVisible && (
+              <Text style={styles.crestEyebrow}>{tr(currentMeta.label).toUpperCase()}</Text>
+            )}
+            <Text
+              style={[styles.crestTitle, keyboardVisible && styles.crestTitleCompact]}
+              numberOfLines={keyboardVisible ? 1 : 2}
+            >
+              {tr(currentMeta.title)}
+            </Text>
+            {!keyboardVisible && (
+              <Text style={styles.crestSubtitle} numberOfLines={2}>
+                {tr(currentMeta.subtitle)}
+              </Text>
+            )}
+          </View>
+
+          {/* Progress Bar */}
+          <View style={styles.progressTrack}>
+            <LinearGradient
+              colors={['#FCD34D', '#FFA000']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={[styles.progressFill, { width: progressPercent as any }]}
+            />
+          </View>
+
+          {/* Interactive 7-Step Horizontal Pills (collapsed while typing so inputs stay visible) */}
+          {!keyboardVisible && (
+            <ScrollView
+              ref={stepperScrollRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.stepperRow}
+            >
+              {STEP_META.map(m => {
+                const isCurrent = m.step === reg.currentStep;
+                const isCompleted =
+                  m.step < reg.currentStep || reg.completedSteps.includes(m.step);
+                const canTap = !saving && (m.step < reg.currentStep || isCompleted);
+
+                return (
+                  <TouchableOpacity
+                    key={m.step}
+                    disabled={!canTap}
+                    onPress={() => {
+                      if (canTap) {
+                        setStepError('');
+                        reg.setStep(m.step);
+                      }
+                    }}
+                    style={[
+                      styles.stepChip,
+                      isCompleted && !isCurrent && styles.stepChipCompleted,
+                      isCurrent && styles.stepChipCurrent,
+                    ]}
+                    activeOpacity={canTap ? 0.8 : 1}
+                  >
+                    <View
                       style={[
-                        styles.dotNumText,
-                        (isCurrent || isCompleted) && styles.dotNumTextActive,
+                        styles.stepChipNum,
+                        isCompleted && !isCurrent && styles.stepChipNumCompleted,
+                        isCurrent && styles.stepChipNumCurrent,
                       ]}
                     >
-                      {m.step}
+                      {isCompleted && !isCurrent ? (
+                        <Icon name="check" size={10} color="#FFFFFF" />
+                      ) : (
+                        <Text
+                          style={[
+                            styles.stepChipNumText,
+                            isCurrent && styles.stepChipNumTextCurrent,
+                          ]}
+                        >
+                          {m.step}
+                        </Text>
+                      )}
+                    </View>
+                    <Text
+                      style={[
+                        styles.stepChipLabel,
+                        isCurrent && styles.stepChipLabelCurrent,
+                        isCompleted && !isCurrent && styles.stepChipLabelCompleted,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {tr(m.label)}
                     </Text>
-                  )}
-                </View>
-                <Text
-                  style={[
-                    styles.dotLabel,
-                    isCurrent && styles.dotLabelCurrent,
-                    isCompleted && !isCurrent && styles.dotLabelCompleted,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tr(m.label)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+        </SafeAreaView>
       </LinearGradient>
 
-      {/* 3. Step Header & 4. Step Body inside KeyboardAvoidingView */}
+      {/* 2. Step Body inside KeyboardAvoidingView + Dynamic Android 15 Keyboard Inset */}
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1, paddingBottom: effectiveBottomInset }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            keyboardVisible && styles.scrollContentKeyboardOpen,
+          ]}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.body}>
-            {/* Step Header */}
-            <View style={styles.stepHeaderBlock}>
-              <Text style={styles.eyebrowText}>{tr(currentMeta.label).toUpperCase()}</Text>
-              <Text style={styles.stepTitleText}>{tr(currentMeta.title)}</Text>
-              <Text style={styles.stepSubText}>{tr(currentMeta.subtitle)}</Text>
-            </View>
-
             {/* Step Body */}
             {reg.currentStep === 1 && (
               <RoleStep
@@ -1032,8 +1094,9 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
           </View>
         </ScrollView>
 
-        {/* 6. Sticky Footer */}
-        <View style={styles.footer}>
+        {/* 6. Modern Gradient Sticky Footer (hidden while keyboard is open to maximize form space) */}
+        {!keyboardVisible && (
+        <SafeAreaView edges={['bottom']} style={styles.footer}>
           <View style={styles.footerButtonsRow}>
             {reg.currentStep >= 2 && (
               <TouchableOpacity
@@ -1050,52 +1113,87 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
             <TouchableOpacity
               onPress={handleContinueOrSubmit}
               disabled={saving}
-              style={[
-                styles.primaryBtn,
-                reg.currentStep === 7 && styles.submitPrimaryBtn,
-                saving && styles.btnDisabled,
-              ]}
-              activeOpacity={0.85}
+              style={[styles.primaryBtnWrap, saving && styles.btnDisabled]}
+              activeOpacity={0.88}
             >
-              {saving ? (
-                <View style={styles.primaryBtnInner}>
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                  <Text style={styles.primaryBtnText}>
-                    {reg.currentStep === 7 ? tr('Submitting…') : tr('Saving…')}
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.primaryBtnInner}>
-                  {reg.currentStep === 7 && (
-                    <Icon name="shield" size={16} color="#FFFFFF" />
-                  )}
-                  <Text style={styles.primaryBtnText}>
-                    {reg.currentStep === 7
-                      ? tr('Submit application')
-                      : tr('Continue →')}
-                  </Text>
-                </View>
-              )}
+              <LinearGradient
+                colors={
+                  reg.currentStep === 7
+                    ? ['#0A3A82', '#144FA4']
+                    : ['#FFA000', '#E58E00']
+                }
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.primaryBtn}
+              >
+                {saving ? (
+                  <View style={styles.primaryBtnInner}>
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                    <Text style={styles.primaryBtnText}>
+                      {reg.currentStep === 7 ? tr('Submitting…') : tr('Saving…')}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.primaryBtnInner}>
+                    {reg.currentStep === 7 && (
+                      <Icon name="shield" size={16} color="#FFFFFF" />
+                    )}
+                    <Text style={styles.primaryBtnText}>
+                      {reg.currentStep === 7
+                        ? tr('Submit application')
+                        : tr('Continue →')}
+                    </Text>
+                  </View>
+                )}
+              </LinearGradient>
             </TouchableOpacity>
           </View>
-        </View>
+        </SafeAreaView>
+        )}
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
   initLoader: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   initLoaderText: { fontSize: 14, color: T.text2, fontWeight: '600' },
 
-  topHeader: {
+  // Curved Royal Marine Navy Hero Crest
+  topCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  topCrestSafe: {
     paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
+    paddingTop: 8,
+    paddingBottom: 14,
     gap: 10,
+  },
+  topCrestSafeCompact: {
+    paddingBottom: 10,
+    gap: 6,
+  },
+  doneKeyboardPill: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  doneKeyboardPillText: {
+    color: T.navy,
+    fontSize: 11.5,
+    fontWeight: '900',
+  },
+  crestTitleCompact: {
+    fontSize: 18,
+    lineHeight: 22,
   },
   headerRow: {
     flexDirection: 'row',
@@ -1103,84 +1201,115 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  backCircleBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: `${T.navy}10`,
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  logoCapsule: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 11,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.14,
+    shadowRadius: 4,
+    elevation: 2,
   },
   stepPill: {
     backgroundColor: T.amber,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
-  stepPillText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  stepPillText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', letterSpacing: 0.2 },
+
+  crestTitleBlock: { gap: 3, marginTop: 2 },
+  crestEyebrow: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FCD34D',
+    letterSpacing: 0.9,
+  },
+  crestTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+    lineHeight: 26,
+  },
+  crestSubtitle: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: 'rgba(255,255,255,0.84)',
+    lineHeight: 17,
+  },
+
   progressTrack: {
     height: 4,
-    backgroundColor: T.cardBorder,
+    backgroundColor: 'rgba(255,255,255,0.2)',
     borderRadius: 2,
     overflow: 'hidden',
   },
-  progressFill: { height: 4, backgroundColor: T.amber, borderRadius: 2 },
+  progressFill: { height: 4, borderRadius: 2 },
 
-  dotsRow: {
+  stepperRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 7,
     paddingTop: 2,
   },
-  dotItem: { alignItems: 'center', width: 70, gap: 4 },
-  dotCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: T.hairline,
-    borderWidth: 1.5,
-    borderColor: T.cardBorder,
+  stepChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  stepChipCompleted: {
+    backgroundColor: 'rgba(34,197,94,0.2)',
+    borderColor: 'rgba(134,239,172,0.45)',
+  },
+  stepChipCurrent: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FFFFFF',
+  },
+  stepChipNum: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dotCircleCompleted: {
-    backgroundColor: T.green,
-    borderColor: T.green,
-  },
-  dotCircleCurrent: {
-    backgroundColor: T.navy,
-    borderColor: T.navy,
-  },
-  dotNumText: { fontSize: 11, fontWeight: '800', color: T.text3 },
-  dotNumTextActive: { color: '#FFFFFF' },
-  dotLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: T.text3,
-    textAlign: 'center',
-  },
-  dotLabelCurrent: { color: T.navy, fontWeight: '800' },
-  dotLabelCompleted: { color: T.green, fontWeight: '700' },
+  stepChipNumCompleted: { backgroundColor: '#16A34A' },
+  stepChipNumCurrent: { backgroundColor: T.navy },
+  stepChipNumText: { fontSize: 10, fontWeight: '900', color: 'rgba(255,255,255,0.88)' },
+  stepChipNumTextCurrent: { color: '#FFFFFF' },
+  stepChipLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.78)' },
+  stepChipLabelCurrent: { color: T.navy, fontWeight: '900' },
+  stepChipLabelCompleted: { color: '#DCFCE7', fontWeight: '800' },
 
-  scrollContent: { paddingBottom: 32 },
-  body: { padding: 20, gap: 16 },
-  stepHeaderBlock: { gap: 4 },
-  eyebrowText: {
-    fontSize: 11,
-    fontWeight: '900',
-    color: T.amber,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  stepTitleText: { fontSize: 24, fontWeight: '900', color: T.text1 },
-  stepSubText: { fontSize: 13, color: T.text2, lineHeight: 19 },
+  scrollContent: { paddingBottom: 28 },
+  scrollContentKeyboardOpen: { paddingBottom: 48 },
+  body: { padding: 16, gap: 14 },
 
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 14,
-    borderRadius: 12,
+    padding: 13,
+    borderRadius: 14,
     backgroundColor: '#FEF2F2',
     borderWidth: 1,
     borderColor: '#FECACA',
@@ -1194,12 +1323,17 @@ const styles = StyleSheet.create({
   },
 
   footer: {
-    backgroundColor: T.card,
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
-    paddingVertical: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
     borderTopWidth: 1,
-    borderTopColor: T.hairline,
-    ...T.shadowSoft,
+    borderTopColor: '#E2E8F0',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 6,
   },
   footerButtonsRow: {
     flexDirection: 'row',
@@ -1207,29 +1341,34 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   backBtn: {
-    height: 50,
+    height: 52,
     paddingHorizontal: 16,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: T.navy,
-    backgroundColor: T.card,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
   },
   backBtnText: { fontSize: 14, fontWeight: '800', color: T.navy },
-  primaryBtn: {
+  primaryBtnWrap: {
     flex: 1,
-    height: 50,
-    borderRadius: 12,
-    backgroundColor: T.amber,
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: '#0A3A82',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  primaryBtn: {
+    height: 52,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
-  },
-  submitPrimaryBtn: {
-    backgroundColor: T.navy,
   },
   primaryBtnInner: {
     flexDirection: 'row',
@@ -1237,7 +1376,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
-  primaryBtnText: { fontSize: 15, fontWeight: '800', color: '#FFFFFF' },
+  primaryBtnText: { fontSize: 15, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.2 },
   btnDisabled: { opacity: 0.6 },
 });
 
