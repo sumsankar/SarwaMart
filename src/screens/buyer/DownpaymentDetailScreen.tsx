@@ -26,6 +26,7 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Icon } from '../../components/ui/Icon';
+import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
@@ -364,10 +365,9 @@ export const DownpaymentDetailScreen: React.FC = () => {
       <Header noSafeArea title="Downpayment Detail" onBack={() => nav.goBack()} />
 
       {loading && !deal ? (
-        <View style={styles.centerWrap}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.subText}>Loading downpayment details…</Text>
-        </View>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <DetailScreenSkeleton withHeroImage={false} />
+        </ScrollView>
       ) : !deal ? (
         <View style={styles.centerWrap}>
           <Icon name="alert" size={28} color={T.text3} />

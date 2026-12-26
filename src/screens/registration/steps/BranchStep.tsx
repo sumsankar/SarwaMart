@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { Icon } from '../../../components/ui/Icon';
+import { BranchListSkeleton } from '../../../components/ui/Skeleton';
 import { T } from '../../../constants/tokens';
 import { useI18n } from '../../../constants/i18n';
 import { BranchMasterItem, sameGuid } from '../../../services/registrationService';
@@ -46,12 +47,7 @@ export const BranchStep: React.FC<Props> = ({
   }, [branches, searchQuery]);
 
   if (loading) {
-    return (
-      <View style={styles.loaderBox}>
-        <ActivityIndicator size="large" color={T.navy} />
-        <Text style={styles.loaderText}>Finding SarwaMart branches…</Text>
-      </View>
-    );
+    return <BranchListSkeleton count={4} />;
   }
 
   if (loadError) {

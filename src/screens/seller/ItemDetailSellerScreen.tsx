@@ -20,6 +20,7 @@ import { AppBar } from '../../components/ui/AppBar';
 import { Card } from '../../components/ui/Card';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
+import { DetailScreenSkeleton, ListCardSkeleton } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { purchaseDownpaymentState, purchasePillStatus } from '../../utils/directPurchase';
@@ -413,10 +414,9 @@ export const ItemDetailSellerScreen: React.FC = () => {
       <View style={styles.container}>
         <AppBar />
         <Header noSafeArea title="Listing Details" onBack={() => nav.goBack()} />
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.mutedText}>Loading listing details…</Text>
-        </View>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <DetailScreenSkeleton withHeroImage />
+        </ScrollView>
       </View>
     );
   }
@@ -1167,9 +1167,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
             </View>
 
             {loadingHistory ? (
-              <View style={{ padding: 28, alignItems: 'center' }}>
-                <ActivityIndicator color={T.navy} />
-              </View>
+              <ListCardSkeleton count={3} compact style={{ paddingHorizontal: 0 }} />
             ) : (
               <ScrollView style={{ marginVertical: 12 }}>
                 {historyEntries.map((ev: any, idx: number) => (

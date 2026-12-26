@@ -27,6 +27,7 @@ import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Icon } from '../../components/ui/Icon';
+import { ChipRowSkeleton, PickerListSkeleton } from '../../components/ui/Skeleton';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
 import { useOfflineStore } from '../../store/offlineStore';
@@ -1312,10 +1313,7 @@ export const CreateItemScreen: React.FC = () => {
 
                 {/* Dynamic Subcategory Specifications */}
                 {loadingDimensions ? (
-                  <View style={styles.dimLoadingRow}>
-                    <ActivityIndicator size="small" color={T.navy} />
-                    <Text style={styles.charCount}>Loading subcategory specifications…</Text>
-                  </View>
+                  <ChipRowSkeleton count={4} height={36} />
                 ) : dimensions.length > 0 ? (
                   <View style={styles.dynamicDimsSection}>
                     <Text style={styles.dynamicDimsHeader}>
@@ -1592,10 +1590,7 @@ export const CreateItemScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
             {loadingCategories && categories.length === 0 ? (
-              <View style={{ padding: 24, alignItems: 'center', gap: 8 }}>
-                <ActivityIndicator size="small" color={T.navy} />
-                <Text style={styles.charCount}>Loading categories…</Text>
-              </View>
+              <PickerListSkeleton count={6} />
             ) : categories.length === 0 ? (
               <View style={{ padding: 24, alignItems: 'center', gap: 10 }}>
                 <Text style={styles.charCount}>No categories found.</Text>
@@ -1652,10 +1647,7 @@ export const CreateItemScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
             {loadingSubcategories ? (
-              <View style={{ padding: 24, alignItems: 'center', gap: 8 }}>
-                <ActivityIndicator size="small" color={T.navy} />
-                <Text style={styles.charCount}>Loading subcategories…</Text>
-              </View>
+              <PickerListSkeleton count={5} />
             ) : subcategories.length === 0 ? (
               <View style={{ padding: 24, alignItems: 'center', gap: 10 }}>
                 <Text style={styles.charCount}>

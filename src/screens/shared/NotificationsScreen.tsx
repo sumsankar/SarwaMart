@@ -14,6 +14,7 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { Header } from '../../components/ui/Header';
 import { AppBar } from '../../components/ui/AppBar';
 import { Icon } from '../../components/ui/Icon';
+import { NotificationListSkeleton } from '../../components/ui/Skeleton';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
 import {
@@ -288,10 +289,7 @@ export const NotificationsScreen: React.FC = () => {
       </View>
 
       {loading && items.length === 0 ? (
-        <View style={styles.empty}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.emptySub}>Loading notifications…</Text>
-        </View>
+        <NotificationListSkeleton count={6} />
       ) : (
         <ScrollView
           refreshControl={

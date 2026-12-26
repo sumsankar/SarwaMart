@@ -18,6 +18,7 @@ import { AppBar } from '../../components/ui/AppBar';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { NegotiationSkeleton } from '../../components/ui/Skeleton';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
@@ -504,10 +505,7 @@ export const NegotiationScreen: React.FC = () => {
         style={{ flex: 1 }}
       >
         {loading && messages.length === 0 ? (
-          <View style={styles.loadingWrap}>
-            <ActivityIndicator size="large" color={T.navy} />
-            <Text style={styles.systemText}>Loading negotiation messages…</Text>
-          </View>
+          <NegotiationSkeleton />
         ) : (
           <ScrollView
             ref={scrollRef}

@@ -18,6 +18,7 @@ import { AppBar } from '../../components/ui/AppBar';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { ListCardSkeleton } from '../../components/ui/Skeleton';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
@@ -464,10 +465,7 @@ export const MyRequestsScreen: React.FC = () => {
       </View>
 
       {loading && requests.length === 0 ? (
-        <View style={styles.centerWrap}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.subText}>Loading your requirements…</Text>
-        </View>
+        <ListCardSkeleton count={4} />
       ) : (
         <FlatList
           data={filteredRequests}

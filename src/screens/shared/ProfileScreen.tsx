@@ -17,6 +17,7 @@ import { Header } from '../../components/ui/Header';
 import { AppBar } from '../../components/ui/AppBar';
 import { Avatar } from '../../components/ui/Avatar';
 import { Icon } from '../../components/ui/Icon';
+import { PickerListSkeleton } from '../../components/ui/Skeleton';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { StatusPill } from '../../components/ui/StatusPill';
@@ -1060,9 +1061,7 @@ export const ProfileScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
             {loadingStates ? (
-              <View style={{ padding: 20, alignItems: 'center' }}>
-                <ActivityIndicator color={T.navy} />
-              </View>
+              <PickerListSkeleton count={7} />
             ) : (
               <FlatList
                 data={statesList}

@@ -18,6 +18,7 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
+import { ListCardSkeleton } from '../../components/ui/Skeleton';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
@@ -509,10 +510,7 @@ export const MyItemsScreen: React.FC = () => {
       </Text>
 
       {loading && allListings.length === 0 ? (
-        <View style={styles.empty}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.emptySub}>Loading your listings…</Text>
-        </View>
+        <ListCardSkeleton count={4} withThumb />
       ) : (
         <FlatList
           data={filteredItems}

@@ -27,6 +27,7 @@ import { Card } from '../../components/ui/Card';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { FormScreenSkeleton } from '../../components/ui/Skeleton';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
 import {
@@ -711,10 +712,9 @@ export const CreateRequestScreen: React.FC = () => {
       </View>
 
       {loadingInit ? (
-        <View style={styles.centerWrap}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.subText}>Loading your categories & operating footprint…</Text>
-        </View>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <FormScreenSkeleton sections={2} />
+        </ScrollView>
       ) : noCategoriesMapped || noStatesMapped ? (
         <View style={styles.blockingWrap}>
           <Card style={styles.blockingCard}>

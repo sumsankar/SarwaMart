@@ -15,6 +15,7 @@ import { AppBar } from '../../components/ui/AppBar';
 import { Card } from '../../components/ui/Card';
 import { Avatar } from '../../components/ui/Avatar';
 import { Icon } from '../../components/ui/Icon';
+import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
@@ -260,10 +261,7 @@ export const InvoiceDetailScreen: React.FC = () => {
         }
       >
         {loading && !detail ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color={T.navy} />
-            <Text style={styles.loadingText}>Fetching Invoice Details…</Text>
-          </View>
+          <DetailScreenSkeleton withHeroImage={false} />
         ) : (
           <>
             {/* Status Banner with UTR & SettledAt */}

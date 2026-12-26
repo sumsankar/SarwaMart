@@ -22,6 +22,7 @@ import { Header } from '../../components/ui/Header';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
@@ -428,10 +429,9 @@ export const MyRequestDetailScreen: React.FC = () => {
       />
 
       {loading && !req ? (
-        <View style={styles.centerWrap}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.subText}>Loading requirement details…</Text>
-        </View>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <DetailScreenSkeleton withHeroImage={false} />
+        </ScrollView>
       ) : !req ? (
         <View style={styles.centerWrap}>
           <Text style={styles.emptyTitle}>Requirement not found</Text>

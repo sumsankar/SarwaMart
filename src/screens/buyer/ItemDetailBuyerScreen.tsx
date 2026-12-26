@@ -22,6 +22,7 @@ import { Header } from '../../components/ui/Header';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { PlaceBidModal } from '../../components/ui/PlaceBidModal';
@@ -380,10 +381,9 @@ export const ItemDetailBuyerScreen: React.FC = () => {
       />
 
       {loading && !listing ? (
-        <View style={styles.centerWrap}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.subText}>Loading listing details…</Text>
-        </View>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <DetailScreenSkeleton withHeroImage />
+        </ScrollView>
       ) : !listing ? (
         <View style={styles.centerWrap}>
           <Text style={styles.emptyTitle}>Listing not found</Text>

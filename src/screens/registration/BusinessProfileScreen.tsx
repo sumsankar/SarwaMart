@@ -35,6 +35,7 @@ import { OperationsStep } from './steps/OperationsStep';
 import { ProductFocusStep } from './steps/ProductFocusStep';
 import { ReviewStep } from './steps/ReviewStep';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
+import { FormScreenSkeleton, SkeletonBox } from '../../components/ui/Skeleton';
 
 const STEP_META = [
   {
@@ -722,13 +723,31 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
 
   if (loadingInit) {
     return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" backgroundColor="#F1F5F9" />
-        <View style={styles.initLoader}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.initLoaderText}>Loading business profile…</Text>
-        </View>
-      </SafeAreaView>
+      <View style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor="#0A3A82" />
+        <LinearGradient
+          colors={['#0A3A82', '#104698', '#0A2758']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.topCrest}
+        >
+          <SafeAreaView edges={['top']} style={styles.topCrestSafe}>
+            <View style={styles.headerRow}>
+              <SkeletonBox width={36} height={36} radius={11} tone="navy" />
+              <View style={styles.logoCapsule}>
+                <Logo width={108} />
+              </View>
+              <SkeletonBox width={76} height={26} radius={999} tone="amber" />
+            </View>
+            <View style={{ gap: 8, marginTop: 4 }}>
+              <SkeletonBox width="36%" height={11} radius={5} tone="amber" />
+              <SkeletonBox width="72%" height={22} radius={7} tone="navy" />
+              <SkeletonBox width="88%" height={12} radius={5} tone="navy" />
+            </View>
+          </SafeAreaView>
+        </LinearGradient>
+        <FormScreenSkeleton sections={2} />
+      </View>
     );
   }
 

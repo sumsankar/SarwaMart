@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { Icon } from '../../../components/ui/Icon';
+import { RoleCardsSkeleton } from '../../../components/ui/Skeleton';
 import { T } from '../../../constants/tokens';
 import { useI18n } from '../../../constants/i18n';
 import { ProductTypeMasterItem, RoleMasterItem } from '../../../services/registrationService';
@@ -40,12 +41,7 @@ export const RoleStep: React.FC<Props> = ({
       : 'products';
 
   if (loading) {
-    return (
-      <View style={styles.loaderBox}>
-        <ActivityIndicator size="large" color={T.navy} />
-        <Text style={styles.loaderText}>Loading trading roles…</Text>
-      </View>
-    );
+    return <RoleCardsSkeleton />;
   }
 
   if (loadError) {

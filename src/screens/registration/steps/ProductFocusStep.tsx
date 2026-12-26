@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { Icon } from '../../../components/ui/Icon';
+import { CategoryAccordionSkeleton } from '../../../components/ui/Skeleton';
 import { T } from '../../../constants/tokens';
 import { useI18n } from '../../../constants/i18n';
 import { productIcon } from '../../../constants/mockData';
@@ -44,12 +45,7 @@ export const ProductFocusStep: React.FC<Props> = ({
   };
 
   if (loading) {
-    return (
-      <View style={styles.loaderBox}>
-        <ActivityIndicator size="large" color={T.navy} />
-        <Text style={styles.loaderText}>Loading product catalogue…</Text>
-      </View>
-    );
+    return <CategoryAccordionSkeleton count={4} />;
   }
 
   if (loadError) {

@@ -17,6 +17,7 @@ import { SegTabs } from '../../components/ui/SegTabs';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { ListCardSkeleton } from '../../components/ui/Skeleton';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { purchaseDownpaymentState, purchasePillStatus, secondsUntil } from '../../utils/directPurchase';
 import { PlaceBidModal } from '../../components/ui/PlaceBidModal';
@@ -530,10 +531,7 @@ export const MyBidsScreen: React.FC = () => {
       />
 
       {loading && bids.length === 0 ? (
-        <View style={styles.centerWrap}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.subText}>Loading your bids & purchases…</Text>
-        </View>
+        <ListCardSkeleton count={4} />
       ) : (
         <FlatList
           data={tabItems}

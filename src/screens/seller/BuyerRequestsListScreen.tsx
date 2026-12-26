@@ -15,6 +15,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
 import { Icon } from '../../components/ui/Icon';
+import { ListCardSkeleton } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
@@ -286,10 +287,7 @@ export const BuyerRequestsListScreen: React.FC = () => {
       </Text>
 
       {loading && items.length === 0 ? (
-        <View style={styles.empty}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.emptySub}>Loading open buyer requests…</Text>
-        </View>
+        <ListCardSkeleton count={4} />
       ) : (
         <FlatList
           data={filteredItems}

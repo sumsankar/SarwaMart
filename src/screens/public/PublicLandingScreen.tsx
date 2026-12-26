@@ -20,6 +20,7 @@ import LinearGradient from "react-native-linear-gradient";
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { Logo } from '../../components/ui/Logo';
 import { CountdownTimer, parseDurationStringToSeconds } from '../../components/ui/CountdownTimer';
+import { CarouselCardsSkeleton } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
@@ -236,32 +237,33 @@ const SectionPlaceholder: React.FC<{
   themeColor: string;
   onRefresh: () => void;
 }> = ({ loading, title, sub, emoji, themeColor, onRefresh }) => {
+  if (loading) {
+    return (
+      <CarouselCardsSkeleton
+        count={2}
+        tone={themeColor === T.amber ? 'amber' : 'navy'}
+      />
+    );
+  }
   return (
     <View style={styles.placeholderCard}>
-      {loading ? (
-        <View style={styles.loaderContainer}>
-          <ActivityIndicator size="small" color={themeColor} />
-          <Text style={styles.loaderText}>Loading live market data...</Text>
+      <View style={styles.emptyRow}>
+        <View style={[styles.emptyIconCircle, { backgroundColor: `${themeColor}12` }]}>
+          <Text style={[styles.emptyIconText, { color: themeColor }]}>{emoji}</Text>
         </View>
-      ) : (
-        <View style={styles.emptyRow}>
-          <View style={[styles.emptyIconCircle, { backgroundColor: `${themeColor}12` }]}>
-            <Text style={[styles.emptyIconText, { color: themeColor }]}>{emoji}</Text>
-          </View>
-          <View style={styles.emptyTextCol}>
-            <Text style={styles.emptyTitle}>{title}</Text>
-            <Text style={styles.emptySub} numberOfLines={2}>{sub}</Text>
-          </View>
-          <TouchableOpacity
-            onPress={onRefresh}
-            activeOpacity={0.7}
-            style={[styles.refreshBtn, { borderColor: themeColor }]}
-          >
-            <Icon name="refresh" size={12} color={themeColor} />
-            <Text style={[styles.refreshBtnText, { color: themeColor }]}>Reload</Text>
-          </TouchableOpacity>
+        <View style={styles.emptyTextCol}>
+          <Text style={styles.emptyTitle}>{title}</Text>
+          <Text style={styles.emptySub} numberOfLines={2}>{sub}</Text>
         </View>
-      )}
+        <TouchableOpacity
+          onPress={onRefresh}
+          activeOpacity={0.7}
+          style={[styles.refreshBtn, { borderColor: themeColor }]}
+        >
+          <Icon name="refresh" size={12} color={themeColor} />
+          <Text style={[styles.refreshBtnText, { color: themeColor }]}>Reload</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 };

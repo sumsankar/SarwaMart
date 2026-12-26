@@ -15,6 +15,7 @@ import { T } from '../../../constants/tokens';
 import { useI18n } from '../../../constants/i18n';
 import { StateMasterItem, sameGuid } from '../../../services/registrationService';
 import { useKeyboardInset } from '../../../hooks/useKeyboardInset';
+import { PickerListSkeleton } from '../../../components/ui/Skeleton';
 
 interface Props {
   accountType: 'Individual' | 'Business';
@@ -229,9 +230,7 @@ export const ProfileStep: React.FC<Props> = ({
             </View>
 
             {loadingStates ? (
-              <View style={styles.modalCenter}>
-                <ActivityIndicator size="large" color={T.navy} />
-              </View>
+              <PickerListSkeleton count={7} />
             ) : statesError ? (
               <View style={styles.modalCenter}>
                 <Text style={styles.errorText}>{statesError}</Text>

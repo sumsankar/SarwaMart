@@ -17,6 +17,7 @@ import { SegTabs } from '../../components/ui/SegTabs';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { Icon } from '../../components/ui/Icon';
+import { ListCardSkeleton } from '../../components/ui/Skeleton';
 import { T } from '../../constants/tokens';
 import { Invoice } from '../../constants/mockData';
 import { useAppStore } from '../../store/appStore';
@@ -716,10 +717,7 @@ export const InvoiceListScreen: React.FC = () => {
           </Text>
 
           {loadingDp && downpayments.length === 0 ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={T.navy} />
-              <Text style={styles.loadingText}>Loading downpayments…</Text>
-            </View>
+            <ListCardSkeleton count={4} />
           ) : (
             <FlatList
               data={filteredDownpayments}
@@ -879,10 +877,7 @@ export const InvoiceListScreen: React.FC = () => {
           </Text>
 
           {loading && items.length === 0 ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={accentColor} />
-              <Text style={styles.loadingText}>Loading invoices…</Text>
-            </View>
+            <ListCardSkeleton count={4} />
           ) : (
             <FlatList
               data={filteredItems}

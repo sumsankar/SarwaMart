@@ -19,6 +19,7 @@ import { AppBar } from '../../components/ui/AppBar';
 import { Card } from '../../components/ui/Card';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
+import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
@@ -109,13 +110,15 @@ export const BuyerRequestDetailScreen: React.FC = () => {
       <View style={styles.container}>
         <AppBar />
         <Header noSafeArea title="Buyer Request" onBack={() => nav.goBack()} />
-        <View style={styles.fallback}>
-          {loading ? (
-            <ActivityIndicator size="large" color={T.navy} />
-          ) : (
+        {loading ? (
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <DetailScreenSkeleton withHeroImage={false} />
+          </ScrollView>
+        ) : (
+          <View style={styles.fallback}>
             <Text style={styles.fallbackText}>This buyer request is no longer available.</Text>
-          )}
-        </View>
+          </View>
+        )}
       </View>
     );
   }

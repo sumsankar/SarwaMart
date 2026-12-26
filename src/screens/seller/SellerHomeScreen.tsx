@@ -19,6 +19,7 @@ import { AppBar } from '../../components/ui/AppBar';
 import { Card } from '../../components/ui/Card';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
+import { KpiGridSkeleton, ListCardSkeleton } from '../../components/ui/Skeleton';
 import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
@@ -566,6 +567,9 @@ export const SellerHomeScreen: React.FC = () => {
         </View>
 
         {/* §4.3 Summary Tiles (2x2 Grid) */}
+        {loadingDashboard ? (
+          <KpiGridSkeleton />
+        ) : (
         <View style={styles.kpiGrid}>
           {[
             {
@@ -625,6 +629,7 @@ export const SellerHomeScreen: React.FC = () => {
             </TouchableOpacity>
           ))}
         </View>
+        )}
 
         {/* §4.4 "Needs Attention" Block */}
         <View style={styles.sectionBlock}>
@@ -1092,10 +1097,7 @@ export const SellerHomeScreen: React.FC = () => {
             </View>
 
             {loadingDrilldown ? (
-              <View style={{ padding: 32, alignItems: 'center', gap: 8 }}>
-                <ActivityIndicator color={T.navy} />
-                <Text style={styles.customDateHint}>Loading records…</Text>
-              </View>
+              <ListCardSkeleton count={3} compact style={{ paddingHorizontal: 0 }} />
             ) : (
               <FlatList
                 data={drilldownItems}

@@ -18,6 +18,7 @@ import { AppBar } from '../../components/ui/AppBar';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { ListCardSkeleton, KpiGridSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
@@ -593,6 +594,9 @@ export const BuyerHomeScreen: React.FC = () => {
         </View>
 
         {/* 4. Summary KPI Tiles (§4) */}
+        {loading ? (
+          <KpiGridSkeleton />
+        ) : (
         <View style={styles.kpiGrid}>
           <TouchableOpacity
             style={styles.kpiTile}
@@ -654,6 +658,7 @@ export const BuyerHomeScreen: React.FC = () => {
             </Text>
           </TouchableOpacity>
         </View>
+        )}
 
         {/* Empty State (§4: no bids and no requests) */}
         {isEmptyBuyer && (
@@ -807,9 +812,7 @@ export const BuyerHomeScreen: React.FC = () => {
           </View>
 
           {loading && freshListings.length === 0 ? (
-            <View style={styles.loaderBox}>
-              <ActivityIndicator size="small" color={T.navy} />
-            </View>
+            <ListCardSkeleton count={3} withThumb style={{ paddingHorizontal: 0, paddingVertical: 4 }} />
           ) : freshListings.length === 0 ? (
             <Card style={styles.emptyCard}>
               <Text style={styles.emptyCardText}>
@@ -991,9 +994,7 @@ export const BuyerHomeScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
             {loadingDrilldown ? (
-              <View style={styles.loaderBox}>
-                <ActivityIndicator size="small" color={T.navy} />
-              </View>
+              <ListCardSkeleton count={3} compact style={{ paddingHorizontal: 0 }} />
             ) : drilldownItems.length === 0 ? (
               <View style={styles.loaderBox}>
                 <Text style={styles.emptyCardText}>No records for this period.</Text>

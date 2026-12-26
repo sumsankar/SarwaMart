@@ -16,6 +16,7 @@ import { AppBar } from '../../components/ui/AppBar';
 import { SegTabs } from '../../components/ui/SegTabs';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
+import { ListCardSkeleton } from '../../components/ui/Skeleton';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
 import { useAppStore } from '../../store/appStore';
@@ -317,10 +318,7 @@ export const MyProposalsScreen: React.FC = () => {
       </Text>
 
       {loading && proposals.length === 0 ? (
-        <View style={styles.empty}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.emptySub}>Loading your proposals…</Text>
-        </View>
+        <ListCardSkeleton count={4} />
       ) : (
         <FlatList
           data={filtered}

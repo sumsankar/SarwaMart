@@ -20,6 +20,7 @@ import { AppBar } from '../../components/ui/AppBar';
 import { Header } from '../../components/ui/Header';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { ListCardSkeleton } from '../../components/ui/Skeleton';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
@@ -534,10 +535,7 @@ export const ItemsForBidListScreen: React.FC = () => {
       </View>
 
       {loading && items.length === 0 ? (
-        <View style={styles.empty}>
-          <ActivityIndicator size="large" color={T.navy} />
-          <Text style={styles.emptySub}>Loading live market listings…</Text>
-        </View>
+        <ListCardSkeleton count={4} withThumb />
       ) : (
         <FlatList
           data={visibleItems}
@@ -555,9 +553,7 @@ export const ItemsForBidListScreen: React.FC = () => {
           }
           ListFooterComponent={
             loadingMore ? (
-              <View style={{ paddingVertical: 16, alignItems: 'center' }}>
-                <ActivityIndicator size="small" color={T.navy} />
-              </View>
+              <ListCardSkeleton count={1} withThumb compact style={{ paddingHorizontal: 0 }} />
             ) : undefined
           }
           ListEmptyComponent={

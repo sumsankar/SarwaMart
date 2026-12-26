@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { Icon } from '../../../components/ui/Icon';
+import { ChipRowSkeleton, SkeletonBox } from '../../../components/ui/Skeleton';
 import { T } from '../../../constants/tokens';
 import { useI18n } from '../../../constants/i18n';
 import {
@@ -208,7 +209,10 @@ export const OperationsStep: React.FC<Props> = ({
         </View>
 
         {loadingProductTypes ? (
-          <ActivityIndicator size="small" color={T.navy} style={{ marginVertical: 16 }} />
+          <View style={styles.productTypeGrid}>
+            <SkeletonBox width="48%" height={106} radius={16} />
+            <SkeletonBox width="48%" height={106} radius={16} />
+          </View>
         ) : (
           <View style={styles.productTypeGrid}>
             {productTypes.map(pt => {
@@ -365,7 +369,7 @@ export const OperationsStep: React.FC<Props> = ({
             </Text>
           </View>
         ) : loadingDistricts ? (
-          <ActivityIndicator size="small" color={T.navy} style={{ marginVertical: 16 }} />
+          <ChipRowSkeleton count={6} height={36} />
         ) : districtsInSelectedStates.length === 0 ? (
           <View style={styles.emptyHintBox}>
             <Text style={styles.emptyHintText}>
@@ -474,7 +478,7 @@ export const OperationsStep: React.FC<Props> = ({
         ) : (
           <View style={styles.locationsWrap}>
             {loadingSupplyLocations ? (
-              <ActivityIndicator size="small" color={T.navy} style={{ marginVertical: 12 }} />
+              <ChipRowSkeleton count={5} height={38} />
             ) : masterLocationsForSelection.length > 0 ? (
               <>
                 {masterLocationsForSelection.length > 6 && (
