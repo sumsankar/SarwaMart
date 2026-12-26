@@ -31,6 +31,7 @@ interface Props {
   states: StateMasterItem[];
   districts: DistrictMasterItem[];
   supplyLocations: SupplyLocationEntry[];
+  selectedMasterLocationNames?: string[];
   categoryCount: number;
   varietyCount: number;
   onGoToStep: (step: number) => void;
@@ -56,6 +57,7 @@ export const ReviewStep: React.FC<Props> = ({
   states,
   districts,
   supplyLocations,
+  selectedMasterLocationNames = [],
   categoryCount,
   varietyCount,
   onGoToStep,
@@ -85,8 +87,12 @@ export const ReviewStep: React.FC<Props> = ({
     .filter(Boolean)
     .join(', ') || '—';
 
+  const combinedLocationNames = [
+    ...selectedMasterLocationNames,
+    ...supplyLocations.map(l => l.name),
+  ].filter(Boolean);
   const locationNamesList =
-    supplyLocations.length > 0 ? supplyLocations.map(l => l.name).join(', ') : '—';
+    combinedLocationNames.length > 0 ? combinedLocationNames.join(', ') : '—';
 
   return (
     <View style={styles.container}>

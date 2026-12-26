@@ -20,6 +20,20 @@ export interface DistrictMasterItem {
   stateName?: string;
 }
 
+export interface SupplyLocationMasterItem {
+  id: string;
+  name: string;
+  stateId: string;
+  stateName?: string;
+  districtId: string;
+  districtName?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  pincode?: string;
+  comments?: string | null;
+}
+
 export interface BranchMasterItem {
   id: string;
   name: string;
@@ -282,6 +296,60 @@ export const registrationService = {
         stateName: d.stateName || d.state || '',
       }))
       .filter((d: DistrictMasterItem) => d.id && d.name);
+  },
+
+  async fetchCoastalPorts(
+    baseUrl: string,
+    token?: string | null
+  ): Promise<SupplyLocationMasterItem[]> {
+    const url = getApiUrl('/api/v1/coastal-ports', baseUrl);
+    const res = await fetch(url, { method: 'GET', headers: buildHeaders(token) });
+    if (!res.ok) {
+      throw new Error(await parseApiError(res, 'Unable to load coastal ports.'));
+    }
+    const raw = extractArray(await res.json());
+    return raw
+      .filter((p: any) => p?.isActive !== false)
+      .map((p: any) => ({
+        id: String(p.id || p.coastalPortId || p.portId || ''),
+        name: String(p.name || p.portName || '').trim(),
+        stateId: String(p.stateId || ''),
+        stateName: p.stateName || p.state || '',
+        districtId: String(p.districtId || ''),
+        districtName: p.districtName || p.district || '',
+        city: p.city || '',
+        pincode: p.pincode || '',
+        comments: p.comments ?? null,
+      }))
+      .filter((p: SupplyLocationMasterItem) => p.id && p.name);
+  },
+
+  async fetchInlandAquaFarms(
+    baseUrl: string,
+    token?: string | null
+  ): Promise<SupplyLocationMasterItem[]> {
+    const url = getApiUrl('/api/v1/inland-aqua-farms', baseUrl);
+    const res = await fetch(url, { method: 'GET', headers: buildHeaders(token) });
+    if (!res.ok) {
+      throw new Error(await parseApiError(res, 'Unable to load inland aqua farms.'));
+    }
+    const raw = extractArray(await res.json());
+    return raw
+      .filter((f: any) => f?.isActive !== false)
+      .map((f: any) => ({
+        id: String(f.id || f.inlandAquaFarmId || f.farmId || ''),
+        name: String(f.name || f.farmName || '').trim(),
+        stateId: String(f.stateId || ''),
+        stateName: f.stateName || f.state || '',
+        districtId: String(f.districtId || ''),
+        districtName: f.districtName || f.district || '',
+        addressLine1: f.addressLine1 || '',
+        addressLine2: f.addressLine2 || '',
+        city: f.city || '',
+        pincode: f.pincode || '',
+        comments: f.comments ?? null,
+      }))
+      .filter((f: SupplyLocationMasterItem) => f.id && f.name);
   },
 
   async fetchCategories(

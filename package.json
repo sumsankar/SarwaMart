@@ -1,7 +1,7 @@
 {
   "name": "sarwamart",
-  "version": "2.3.0",
-  "buildNumber": 5,
+  "version": "2.3.1",
+  "buildNumber": 6,
   "private": true,
   "scripts": {
     "start": "react-native start",

@@ -131,6 +131,7 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
   const [branchesError, setBranchesError] = useState('');
   const [loadingProductTypes, setLoadingProductTypes] = useState(false);
   const [loadingDistricts, setLoadingDistricts] = useState(false);
+  const [loadingSupplyLocations, setLoadingSupplyLocations] = useState(false);
   const [loadingCategories, setLoadingCategories] = useState(false);
   const [categoriesError, setCategoriesError] = useState('');
 
@@ -216,6 +217,25 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
         console.warn('Error loading districts:', err);
       } finally {
         setLoadingDistricts(false);
+      }
+    },
+    [apiBaseUrl]
+  );
+
+  const loadSupplyLocations = useCallback(
+    async (tok?: string | null) => {
+      setLoadingSupplyLocations(true);
+      try {
+        const [portsList, farmsList] = await Promise.all([
+          registrationService.fetchCoastalPorts(apiBaseUrl, tok).catch(() => []),
+          registrationService.fetchInlandAquaFarms(apiBaseUrl, tok).catch(() => []),
+        ]);
+        reg.setMasterCoastalPorts(portsList);
+        reg.setMasterInlandAquaFarms(farmsList);
+      } catch (err) {
+        console.warn('Error loading coastal ports / aqua farms:', err);
+      } finally {
+        setLoadingSupplyLocations(false);
       }
     },
     [apiBaseUrl]
@@ -335,19 +355,24 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
   // Load step-specific master data when entering steps 4, 5, 6 (§3.3)
   useEffect(() => {
     setStepError('');
-    if (reg.currentStep === 4) {
-      loadBranches(activeToken);
-    } else if (reg.currentStep === 5) {
-      if (reg.productTypes.length === 0) {
-        loadRolesAndProductTypes(activeToken);
+    const syncStepData = async () => {
+      const tok = activeToken || (await resolveToken());
+      if (reg.currentStep === 4) {
+        loadBranches(tok);
+      } else if (reg.currentStep === 5) {
+        if (reg.productTypes.length === 0) {
+          loadRolesAndProductTypes(tok);
+        }
+        if (reg.states.length === 0) {
+          loadStates(tok);
+        }
+        loadDistricts(tok);
+        loadSupplyLocations(tok);
+      } else if (reg.currentStep === 6) {
+        loadCategoriesForProductType(reg.productTypeId, tok);
       }
-      if (reg.states.length === 0) {
-        loadStates(activeToken);
-      }
-      loadDistricts(activeToken);
-    } else if (reg.currentStep === 6) {
-      loadCategoriesForProductType(reg.productTypeId, activeToken);
-    }
+    };
+    syncStepData();
   }, [reg.currentStep, reg.productTypeId]);
 
   // Prompt before leaving on step 1 (§3.1)
@@ -554,7 +579,12 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
         setStepError(tr('Please select at least one operating district'));
         return;
       }
-      if (isSeller && reg.supplyLocations.length === 0) {
+      const selectedMasterIds = isAqua
+        ? reg.selectedInlandAquaFarmIds
+        : reg.selectedCoastalPortIds;
+      const totalSelectedLocations = selectedMasterIds.length + reg.supplyLocations.length;
+
+      if (isSeller && totalSelectedLocations === 0) {
         setStepError(
           isAqua
             ? tr('Please select at least one of the inland aqua farms you trade from')
@@ -567,8 +597,8 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
         productTypeId: reg.productTypeId,
         operatingStateIds: reg.operatingStateIds,
         operatingDistrictIds: reg.operatingDistrictIds,
-        coastalPortIds: [],
-        inlandAquaFarmIds: [],
+        coastalPortIds: isAqua ? [] : reg.selectedCoastalPortIds,
+        inlandAquaFarmIds: isAqua ? reg.selectedInlandAquaFarmIds : [],
         newCoastalPorts: isAqua
           ? []
           : reg.supplyLocations.map(loc => ({
@@ -872,12 +902,17 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
                 productTypes={reg.productTypes}
                 states={reg.states}
                 districts={reg.districts}
+                coastalPorts={reg.coastalPorts}
+                inlandAquaFarms={reg.inlandAquaFarms}
                 loadingProductTypes={loadingProductTypes}
                 loadingDistricts={loadingDistricts}
+                loadingSupplyLocations={loadingSupplyLocations}
                 selectedProductTypeId={reg.productTypeId}
                 selectedProductTypeName={reg.productTypeName}
                 operatingStateIds={reg.operatingStateIds}
                 operatingDistrictIds={reg.operatingDistrictIds}
+                selectedCoastalPortIds={reg.selectedCoastalPortIds}
+                selectedInlandAquaFarmIds={reg.selectedInlandAquaFarmIds}
                 supplyLocations={reg.supplyLocations}
                 onSelectProductType={(id, name) => {
                   setStepError('');
@@ -895,6 +930,14 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
                   setStepError('');
                   reg.setOperatingDistricts(dIds);
                 }}
+                onToggleCoastalPort={portId => {
+                  setStepError('');
+                  reg.toggleCoastalPort(portId);
+                }}
+                onToggleInlandAquaFarm={farmId => {
+                  setStepError('');
+                  reg.toggleInlandAquaFarm(farmId);
+                }}
                 onSaveLocation={(entry, editIdx) => {
                   setStepError('');
                   reg.saveSupplyLocation(entry, editIdx);
@@ -903,7 +946,14 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
                   setStepError('');
                   reg.removeSupplyLocation(idx);
                 }}
-                onRetryDistricts={() => loadDistricts(activeToken)}
+                onRetryDistricts={async () => {
+                  const tok = activeToken || (await resolveToken());
+                  loadDistricts(tok);
+                }}
+                onRetrySupplyLocations={async () => {
+                  const tok = activeToken || (await resolveToken());
+                  loadSupplyLocations(tok);
+                }}
               />
             )}
 
@@ -954,6 +1004,15 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
                 states={reg.states}
                 districts={reg.districts}
                 supplyLocations={reg.supplyLocations}
+                selectedMasterLocationNames={
+                  isAquaProductType(reg.productTypeName)
+                    ? reg.selectedInlandAquaFarmIds
+                        .map(id => reg.inlandAquaFarms.find(f => sameGuid(f.id, id))?.name)
+                        .filter((n): n is string => Boolean(n))
+                    : reg.selectedCoastalPortIds
+                        .map(id => reg.coastalPorts.find(p => sameGuid(p.id, id))?.name)
+                        .filter((n): n is string => Boolean(n))
+                }
                 categoryCount={reg.categoryIds.length}
                 varietyCount={reg.subcategoryIds.length}
                 onGoToStep={step => {

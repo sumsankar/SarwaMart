@@ -8,6 +8,7 @@ import {
   RegistrationStatusResponse,
   RoleMasterItem,
   StateMasterItem,
+  SupplyLocationMasterItem,
   sameGuid,
 } from '../services/registrationService';
 
@@ -47,6 +48,8 @@ export interface RegistrationWizardDraft {
   productTypeName: string;
   operatingStateIds: string[];
   operatingDistrictIds: string[];
+  selectedCoastalPortIds: string[];
+  selectedInlandAquaFarmIds: string[];
   supplyLocations: SupplyLocationEntry[];
   categoryIds: string[];
   subcategoryIds: string[];
@@ -63,6 +66,8 @@ interface RegistrationStoreState extends RegistrationWizardDraft {
   branches: BranchMasterItem[];
   productTypes: ProductTypeMasterItem[];
   districts: DistrictMasterItem[];
+  coastalPorts: SupplyLocationMasterItem[];
+  inlandAquaFarms: SupplyLocationMasterItem[];
   categories: CategoryMasterItem[];
 
   setStep: (step: number) => void;
@@ -72,6 +77,8 @@ interface RegistrationStoreState extends RegistrationWizardDraft {
   setMasterBranches: (branches: BranchMasterItem[]) => void;
   setMasterProductTypes: (types: ProductTypeMasterItem[]) => void;
   setMasterDistricts: (districts: DistrictMasterItem[]) => void;
+  setMasterCoastalPorts: (ports: SupplyLocationMasterItem[]) => void;
+  setMasterInlandAquaFarms: (farms: SupplyLocationMasterItem[]) => void;
   setMasterCategories: (categories: CategoryMasterItem[]) => void;
 
   setWizardRole: (role: 'Seller' | 'Buyer') => void;
@@ -85,6 +92,8 @@ interface RegistrationStoreState extends RegistrationWizardDraft {
   toggleOperatingState: (stateId: string) => void;
   toggleOperatingDistrict: (districtId: string) => void;
   setOperatingDistricts: (districtIds: string[]) => void;
+  toggleCoastalPort: (portId: string) => void;
+  toggleInlandAquaFarm: (farmId: string) => void;
   saveSupplyLocation: (entry: SupplyLocationEntry, editIndex?: number | null) => void;
   removeSupplyLocation: (index: number) => void;
   toggleCategory: (cat: CategoryMasterItem) => void;
@@ -121,6 +130,8 @@ const INITIAL_DRAFT: RegistrationWizardDraft = {
   productTypeName: '',
   operatingStateIds: [],
   operatingDistrictIds: [],
+  selectedCoastalPortIds: [],
+  selectedInlandAquaFarmIds: [],
   supplyLocations: [],
   categoryIds: [],
   subcategoryIds: [],
@@ -148,6 +159,8 @@ const pickDraftFields = (s: RegistrationWizardDraft): RegistrationWizardDraft =>
   productTypeName: s.productTypeName,
   operatingStateIds: s.operatingStateIds,
   operatingDistrictIds: s.operatingDistrictIds,
+  selectedCoastalPortIds: s.selectedCoastalPortIds,
+  selectedInlandAquaFarmIds: s.selectedInlandAquaFarmIds,
   supplyLocations: s.supplyLocations,
   categoryIds: s.categoryIds,
   subcategoryIds: s.subcategoryIds,
@@ -164,6 +177,8 @@ export const useRegistrationStore = create<RegistrationStoreState>((set, get) =>
   branches: [],
   productTypes: [],
   districts: [],
+  coastalPorts: [],
+  inlandAquaFarms: [],
   categories: [],
 
   setStep: (step) => {
@@ -220,6 +235,8 @@ export const useRegistrationStore = create<RegistrationStoreState>((set, get) =>
       return { productTypes, productTypeName };
     }),
   setMasterDistricts: (districts) => set({ districts }),
+  setMasterCoastalPorts: (coastalPorts) => set({ coastalPorts }),
+  setMasterInlandAquaFarms: (inlandAquaFarms) => set({ inlandAquaFarms }),
   setMasterCategories: (categories) => set({ categories }),
 
   setWizardRole: (role) => set({ role }),
@@ -247,6 +264,8 @@ export const useRegistrationStore = create<RegistrationStoreState>((set, get) =>
       return {
         productTypeId: id,
         productTypeName: name,
+        selectedCoastalPortIds: [],
+        selectedInlandAquaFarmIds: [],
         supplyLocations: [],
         categoryIds: [],
         subcategoryIds: [],
@@ -269,9 +288,27 @@ export const useRegistrationStore = create<RegistrationStoreState>((set, get) =>
             !sameGuid(loc.stateId, stateId) &&
             !removedStateDistricts.some(remId => sameGuid(remId, loc.districtId))
         );
+        const nextPortIds = s.selectedCoastalPortIds.filter(pId => {
+          const port = s.coastalPorts.find(p => sameGuid(p.id, pId));
+          if (!port) return true;
+          return (
+            !sameGuid(port.stateId, stateId) &&
+            !removedStateDistricts.some(remId => sameGuid(remId, port.districtId))
+          );
+        });
+        const nextFarmIds = s.selectedInlandAquaFarmIds.filter(fId => {
+          const farm = s.inlandAquaFarms.find(f => sameGuid(f.id, fId));
+          if (!farm) return true;
+          return (
+            !sameGuid(farm.stateId, stateId) &&
+            !removedStateDistricts.some(remId => sameGuid(remId, farm.districtId))
+          );
+        });
         return {
           operatingStateIds: nextStates,
           operatingDistrictIds: nextDistricts,
+          selectedCoastalPortIds: nextPortIds,
+          selectedInlandAquaFarmIds: nextFarmIds,
           supplyLocations: nextLocations,
         };
       } else {
@@ -287,8 +324,18 @@ export const useRegistrationStore = create<RegistrationStoreState>((set, get) =>
       if (exists) {
         const nextDistricts = s.operatingDistrictIds.filter(id => !sameGuid(id, districtId));
         const nextLocations = s.supplyLocations.filter(loc => !sameGuid(loc.districtId, districtId));
+        const nextPortIds = s.selectedCoastalPortIds.filter(pId => {
+          const port = s.coastalPorts.find(p => sameGuid(p.id, pId));
+          return !port || !sameGuid(port.districtId, districtId);
+        });
+        const nextFarmIds = s.selectedInlandAquaFarmIds.filter(fId => {
+          const farm = s.inlandAquaFarms.find(f => sameGuid(f.id, fId));
+          return !farm || !sameGuid(farm.districtId, districtId);
+        });
         return {
           operatingDistrictIds: nextDistricts,
+          selectedCoastalPortIds: nextPortIds,
+          selectedInlandAquaFarmIds: nextFarmIds,
           supplyLocations: nextLocations,
         };
       } else {
@@ -303,9 +350,39 @@ export const useRegistrationStore = create<RegistrationStoreState>((set, get) =>
       const nextLocations = s.supplyLocations.filter(loc =>
         districtIds.some(dId => sameGuid(dId, loc.districtId))
       );
+      const nextPortIds = s.selectedCoastalPortIds.filter(pId => {
+        const port = s.coastalPorts.find(p => sameGuid(p.id, pId));
+        return !port || districtIds.some(dId => sameGuid(dId, port.districtId));
+      });
+      const nextFarmIds = s.selectedInlandAquaFarmIds.filter(fId => {
+        const farm = s.inlandAquaFarms.find(f => sameGuid(f.id, fId));
+        return !farm || districtIds.some(dId => sameGuid(dId, farm.districtId));
+      });
       return {
         operatingDistrictIds: districtIds,
+        selectedCoastalPortIds: nextPortIds,
+        selectedInlandAquaFarmIds: nextFarmIds,
         supplyLocations: nextLocations,
+      };
+    }),
+
+  toggleCoastalPort: (portId) =>
+    set(s => {
+      const exists = s.selectedCoastalPortIds.some(id => sameGuid(id, portId));
+      return {
+        selectedCoastalPortIds: exists
+          ? s.selectedCoastalPortIds.filter(id => !sameGuid(id, portId))
+          : [...s.selectedCoastalPortIds, portId],
+      };
+    }),
+
+  toggleInlandAquaFarm: (farmId) =>
+    set(s => {
+      const exists = s.selectedInlandAquaFarmIds.some(id => sameGuid(id, farmId));
+      return {
+        selectedInlandAquaFarmIds: exists
+          ? s.selectedInlandAquaFarmIds.filter(id => !sameGuid(id, farmId))
+          : [...s.selectedInlandAquaFarmIds, farmId],
       };
     }),
 

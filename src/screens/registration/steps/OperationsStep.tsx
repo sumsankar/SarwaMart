@@ -15,6 +15,7 @@ import {
   DistrictMasterItem,
   ProductTypeMasterItem,
   StateMasterItem,
+  SupplyLocationMasterItem,
   isAquaProductType,
   sameGuid,
 } from '../../../services/registrationService';
@@ -26,20 +27,28 @@ interface Props {
   productTypes: ProductTypeMasterItem[];
   states: StateMasterItem[];
   districts: DistrictMasterItem[];
+  coastalPorts: SupplyLocationMasterItem[];
+  inlandAquaFarms: SupplyLocationMasterItem[];
   loadingProductTypes: boolean;
   loadingDistricts: boolean;
+  loadingSupplyLocations: boolean;
   selectedProductTypeId: string;
   selectedProductTypeName: string;
   operatingStateIds: string[];
   operatingDistrictIds: string[];
+  selectedCoastalPortIds: string[];
+  selectedInlandAquaFarmIds: string[];
   supplyLocations: SupplyLocationEntry[];
   onSelectProductType: (id: string, name: string) => void;
   onToggleState: (stateId: string) => void;
   onToggleDistrict: (districtId: string) => void;
   onSetDistricts: (districtIds: string[]) => void;
+  onToggleCoastalPort: (portId: string) => void;
+  onToggleInlandAquaFarm: (farmId: string) => void;
   onSaveLocation: (entry: SupplyLocationEntry, editIndex?: number | null) => void;
   onRemoveLocation: (index: number) => void;
   onRetryDistricts: () => void;
+  onRetrySupplyLocations: () => void;
 }
 
 export const OperationsStep: React.FC<Props> = ({
@@ -47,24 +56,33 @@ export const OperationsStep: React.FC<Props> = ({
   productTypes,
   states,
   districts,
+  coastalPorts,
+  inlandAquaFarms,
   loadingProductTypes,
   loadingDistricts,
+  loadingSupplyLocations,
   selectedProductTypeId,
   selectedProductTypeName,
   operatingStateIds,
   operatingDistrictIds,
+  selectedCoastalPortIds,
+  selectedInlandAquaFarmIds,
   supplyLocations,
   onSelectProductType,
   onToggleState,
   onToggleDistrict,
   onSetDistricts,
+  onToggleCoastalPort,
+  onToggleInlandAquaFarm,
   onSaveLocation,
   onRemoveLocation,
   onRetryDistricts,
+  onRetrySupplyLocations,
 }) => {
   const { tr } = useI18n();
   const [stateQuery, setStateQuery] = useState('');
   const [districtQuery, setDistrictQuery] = useState('');
+  const [locationQuery, setLocationQuery] = useState('');
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
@@ -146,6 +164,40 @@ export const OperationsStep: React.FC<Props> = ({
       ),
     [districtsInSelectedStates, operatingDistrictIds]
   );
+
+  // Master ports or farms matching the selected operating states & districts
+  const masterLocationsForSelection = useMemo(() => {
+    if (!selectedProductTypeId || operatingDistrictIds.length === 0) return [];
+    const sourceList = isAqua ? inlandAquaFarms : coastalPorts;
+    return sourceList.filter(loc => {
+      const matchesDistrict =
+        loc.districtId && operatingDistrictIds.some(dId => sameGuid(dId, loc.districtId));
+      const matchesState =
+        !loc.stateId || operatingStateIds.some(sId => sameGuid(sId, loc.stateId));
+      return matchesDistrict && matchesState;
+    });
+  }, [
+    selectedProductTypeId,
+    isAqua,
+    inlandAquaFarms,
+    coastalPorts,
+    operatingDistrictIds,
+    operatingStateIds,
+  ]);
+
+  const visibleMasterLocations = useMemo(() => {
+    const q = locationQuery.trim().toLowerCase();
+    if (!q) return masterLocationsForSelection;
+    return masterLocationsForSelection.filter(
+      loc =>
+        loc.name.toLowerCase().includes(q) ||
+        (loc.districtName && loc.districtName.toLowerCase().includes(q)) ||
+        (loc.city && loc.city.toLowerCase().includes(q))
+    );
+  }, [masterLocationsForSelection, locationQuery]);
+
+  const selectedMasterIds = isAqua ? selectedInlandAquaFarmIds : selectedCoastalPortIds;
+  const totalSelectedLocationCount = selectedMasterIds.length + supplyLocations.length;
 
   return (
     <View style={styles.container}>
@@ -347,99 +399,183 @@ export const OperationsStep: React.FC<Props> = ({
       </View>
 
       {/* 5d. Coastal Ports / Inland Aqua Farms */}
-      {Boolean(selectedProductTypeId) && (
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeader}>
+      <View style={styles.sectionCard}>
+        <View style={styles.sectionHeaderRow}>
+          <View style={{ flex: 1 }}>
             <Text style={styles.sectionTitle}>
-              {`${sectionTitle5d}${isSeller ? ' *' : ''}`}
+              {`${
+                selectedProductTypeId
+                  ? sectionTitle5d
+                  : 'Coastal Ports / Inland Aqua Farms'
+              }${isSeller ? ' *' : ''}`}
             </Text>
             <Text style={styles.sectionHint}>
-              {isSeller
-                ? `Add each ${unitSingular} your stock comes from.`
-                : `Optional for buyers: add the ${unitSingular}s you usually source from.`}
+              {!selectedProductTypeId
+                ? 'Choose your product type, operating states, and districts to enable available ports or farms.'
+                : isSeller
+                ? `Select existing ${unitSingular}s in your chosen districts or add a new ${unitSingular}.`
+                : `Optional for buyers: select or add the ${unitSingular}s you usually source from.`}
             </Text>
           </View>
-
-          {operatingDistrictIds.length === 0 ? (
-            <View style={styles.emptyHintBox}>
-              <Text style={styles.emptyHintText}>
-                {tr('Select your operating districts first.')}
+          {Boolean(selectedProductTypeId) && operatingDistrictIds.length > 0 && (
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>
+                {tr('{0} selected', totalSelectedLocationCount)}
               </Text>
-            </View>
-          ) : (
-            <View style={styles.locationsWrap}>
-              {supplyLocations.map((loc, idx) => {
-                const isEditingThis = sheetOpen && editingIndex === idx;
-                return (
-                  <View
-                    key={loc.id || idx}
-                    style={[
-                      styles.locationCard,
-                      isEditingThis && styles.locationCardEditing,
-                    ]}
-                  >
-                    <View style={styles.locIconBox}>
-                      <Icon
-                        name={isAqua ? 'droplet' : 'anchor'}
-                        size={18}
-                        color={T.navy}
-                      />
-                    </View>
-                    <View style={styles.locTextCol}>
-                      <View style={styles.locTitleRow}>
-                        <Text style={styles.locName}>{loc.name}</Text>
-                        {isEditingThis && (
-                          <Text style={styles.editingBadge}>Editing…</Text>
-                        )}
-                      </View>
-                      <Text style={styles.locMeta}>
-                        {[loc.city, loc.districtName, loc.pincode]
-                          .filter(Boolean)
-                          .join(', ')}
-                      </Text>
-                    </View>
-                    <View style={styles.locActions}>
-                      <TouchableOpacity
-                        onPress={() => {
-                          setEditingIndex(idx);
-                          setSheetOpen(true);
-                        }}
-                        style={styles.locIconBtn}
-                        hitSlop={6}
-                      >
-                        <Icon name="pencil" size={15} color={T.navy} />
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        onPress={() => onRemoveLocation(idx)}
-                        style={styles.locIconBtn}
-                        hitSlop={6}
-                      >
-                        <Icon name="x" size={16} color={T.danger} />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                );
-              })}
-
-              <TouchableOpacity
-                onPress={() => {
-                  setEditingIndex(null);
-                  setSheetOpen(true);
-                }}
-                style={styles.addLocationBtn}
-                activeOpacity={0.82}
-              >
-                <Icon name="plus" size={16} color={T.navy} />
-                <Text style={styles.addLocationBtnText}>
-                  {supplyLocations.length > 0
-                    ? `Add another ${unitSingular}`
-                    : `Add a ${unitSingular}`}
-                </Text>
-              </TouchableOpacity>
             </View>
           )}
         </View>
-      )}
+
+        {!selectedProductTypeId ? (
+          <View style={styles.emptyHintBox}>
+            <Text style={styles.emptyHintText}>
+              {tr('Select a product type above first.')}
+            </Text>
+          </View>
+        ) : operatingDistrictIds.length === 0 ? (
+          <View style={styles.emptyHintBox}>
+            <Text style={styles.emptyHintText}>
+              {tr('Select your operating districts first.')}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.locationsWrap}>
+            {/* Available master ports/farms for the chosen state(s) & district(s) */}
+            {loadingSupplyLocations ? (
+              <ActivityIndicator size="small" color={T.navy} style={{ marginVertical: 12 }} />
+            ) : masterLocationsForSelection.length > 0 ? (
+              <>
+                {masterLocationsForSelection.length > 6 && (
+                  <View style={styles.searchBox}>
+                    <Icon name="search" size={15} color={T.text3} />
+                    <TextInput
+                      value={locationQuery}
+                      onChangeText={setLocationQuery}
+                      placeholder={`Search ${unitSingular}s...`}
+                      placeholderTextColor={T.text3}
+                      style={styles.searchInput}
+                    />
+                    {locationQuery.length > 0 && (
+                      <TouchableOpacity onPress={() => setLocationQuery('')}>
+                        <Icon name="x" size={14} color={T.text3} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+
+                <View style={styles.chipsWrap}>
+                  {visibleMasterLocations.map(loc => {
+                    const selected = selectedMasterIds.some(id => sameGuid(id, loc.id));
+                    const subMeta = loc.districtName || loc.city || '';
+                    const chipLabel = subMeta ? `${loc.name} · ${subMeta}` : loc.name;
+                    return (
+                      <TouchableOpacity
+                        key={loc.id}
+                        onPress={() =>
+                          isAqua
+                            ? onToggleInlandAquaFarm(loc.id)
+                            : onToggleCoastalPort(loc.id)
+                        }
+                        style={[styles.chip, selected && styles.chipSelected]}
+                        activeOpacity={0.8}
+                      >
+                        <Icon
+                          name={selected ? 'check' : isAqua ? 'droplet' : 'anchor'}
+                          size={12}
+                          color={selected ? T.navy : T.text3}
+                        />
+                        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                          {chipLabel}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            ) : (
+              <View style={styles.emptyHintBox}>
+                <Text style={styles.emptyHintText}>
+                  {`No existing ${unitSingular}s are listed for the selected district(s) yet. Add your ${unitSingular} below.`}
+                </Text>
+                <TouchableOpacity onPress={onRetrySupplyLocations} style={styles.miniRetryBtn}>
+                  <Icon name="refresh" size={12} color={T.navy} />
+                  <Text style={styles.miniRetryText}>{tr('Reload')}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* User-added custom ports/farms */}
+            {supplyLocations.map((loc, idx) => {
+              const isEditingThis = sheetOpen && editingIndex === idx;
+              return (
+                <View
+                  key={loc.id || idx}
+                  style={[
+                    styles.locationCard,
+                    isEditingThis && styles.locationCardEditing,
+                  ]}
+                >
+                  <View style={styles.locIconBox}>
+                    <Icon
+                      name={isAqua ? 'droplet' : 'anchor'}
+                      size={18}
+                      color={T.navy}
+                    />
+                  </View>
+                  <View style={styles.locTextCol}>
+                    <View style={styles.locTitleRow}>
+                      <Text style={styles.locName}>{loc.name}</Text>
+                      {isEditingThis && (
+                        <Text style={styles.editingBadge}>Editing…</Text>
+                      )}
+                    </View>
+                    <Text style={styles.locMeta}>
+                      {[loc.city, loc.districtName, loc.pincode]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </Text>
+                  </View>
+                  <View style={styles.locActions}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setEditingIndex(idx);
+                        setSheetOpen(true);
+                      }}
+                      style={styles.locIconBtn}
+                      hitSlop={6}
+                    >
+                      <Icon name="pencil" size={15} color={T.navy} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => onRemoveLocation(idx)}
+                      style={styles.locIconBtn}
+                      hitSlop={6}
+                    >
+                      <Icon name="x" size={16} color={T.danger} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+
+            <TouchableOpacity
+              onPress={() => {
+                setEditingIndex(null);
+                setSheetOpen(true);
+              }}
+              style={styles.addLocationBtn}
+              activeOpacity={0.82}
+            >
+              <Icon name="plus" size={16} color={T.navy} />
+              <Text style={styles.addLocationBtnText}>
+                {totalSelectedLocationCount > 0
+                  ? `Add another ${unitSingular}`
+                  : `Add a new ${unitSingular}`}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
 
       <SupplyLocationSheet
         visible={sheetOpen}
