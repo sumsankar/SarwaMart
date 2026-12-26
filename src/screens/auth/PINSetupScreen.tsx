@@ -40,7 +40,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const { role, token: storeToken, registeredPhone, apiBaseUrl, setLoggedIn, fetchUserProfile } = useAppStore();
+  const { role, token: storeToken, registeredPhone, apiBaseUrl, setToken, setLoggedIn, fetchUserProfile } = useAppStore();
   const tokenFromParams = route.params?.token;
   const phoneFromParams = route.params?.phone || registeredPhone;
   const mode = route.params?.mode || 'register';
@@ -48,26 +48,71 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const current = step === 'set' ? pin : confirmPin;
   const setter = step === 'set' ? setPin : setConfirmPin;
 
+  const extractSessionTokens = (json: any) => {
+    const accessToken: string =
+      json?.accessToken ||
+      json?.access_token ||
+      json?.token ||
+      json?.jwt ||
+      json?.jwtToken ||
+      json?.data?.accessToken ||
+      json?.data?.access_token ||
+      json?.data?.token ||
+      json?.result?.accessToken ||
+      '';
+    const refreshToken: string =
+      json?.refreshToken ||
+      json?.refresh_token ||
+      json?.data?.refreshToken ||
+      json?.result?.refreshToken ||
+      '';
+    return { accessToken, refreshToken };
+  };
+
+  const exchangePinForSessionToken = async (
+    phone: string | undefined,
+    finalPin: string
+  ): Promise<{ accessToken: string; refreshToken: string }> => {
+    if (!phone) return { accessToken: '', refreshToken: '' };
+    try {
+      const loginUrl = getApiUrl('/api/v1/auth/pin/login', apiBaseUrl);
+      const loginRes = await fetch(loginUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, pin: finalPin }),
+      });
+      if (!loginRes.ok) return { accessToken: '', refreshToken: '' };
+      const loginJson = await loginRes.json().catch(() => null);
+      return extractSessionTokens(loginJson);
+    } catch {
+      return { accessToken: '', refreshToken: '' };
+    }
+  };
+
   const submitPinSetup = async (finalPin: string) => {
     setLoading(true);
     setError('');
 
     const targetUrl = getApiUrl('/api/v1/auth/pin/setup', apiBaseUrl);
-    const activeToken = tokenFromParams || storeToken || (await AsyncStorage.getItem('sm_auth_token')) || undefined;
+    const otpOrAuthToken =
+      tokenFromParams ||
+      storeToken ||
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token')) ||
+      undefined;
 
     const payload = {
       pin: finalPin,
-      Pin: finalPin,
     };
-
-    console.log(`Setting up 6-digit PIN at ${targetUrl} with token:`, activeToken, payload);
 
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
       };
-      if (activeToken) {
-        headers['Authorization'] = activeToken.startsWith('Bearer ') ? activeToken : `Bearer ${activeToken}`;
+      if (otpOrAuthToken) {
+        headers['Authorization'] = otpOrAuthToken.startsWith('Bearer ')
+          ? otpOrAuthToken
+          : `Bearer ${otpOrAuthToken}`;
       }
 
       const response = await fetch(targetUrl, {
@@ -76,35 +121,77 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
         body: JSON.stringify(payload),
       });
 
-      setLoading(false);
-
       if (response.ok || response.status === 200 || response.status === 204) {
-        console.log('✅ 6-Digit PIN configured successfully via API');
+        let sessionToken = '';
+        let refreshToken = '';
+
+        try {
+          const text = await response.text();
+          if (text) {
+            const parsed = JSON.parse(text);
+            const extracted = extractSessionTokens(parsed);
+            sessionToken = extracted.accessToken;
+            refreshToken = extracted.refreshToken;
+          }
+        } catch {
+          // 204 or non-JSON body — fall through to PIN login exchange below
+        }
+
+        // If /auth/pin/setup did not return a session accessToken directly, sign in with the new PIN
+        if (!sessionToken) {
+          const exchanged = await exchangePinForSessionToken(phoneFromParams, finalPin);
+          sessionToken = exchanged.accessToken;
+          refreshToken = exchanged.refreshToken || refreshToken;
+        }
+
+        if (!sessionToken) {
+          setLoading(false);
+          setError('PIN was saved, but your session could not be started. Please sign in with your PIN.');
+          setConfirmPin('');
+          return;
+        }
+
+        await AsyncStorage.setItem('sm_access_token', sessionToken);
+        await AsyncStorage.setItem('sm_auth_token', sessionToken);
+        if (refreshToken) {
+          await AsyncStorage.setItem('sm_refresh_token', refreshToken);
+        }
+        setToken(sessionToken);
+
+        setLoading(false);
+
         if (mode === 'login') {
-          fetchUserProfile(activeToken);
+          fetchUserProfile(sessionToken);
           setLoggedIn(true);
           navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
         } else {
-          navigation.replace('BusinessProfile', { token: activeToken, phone: phoneFromParams });
+          fetchUserProfile(sessionToken);
+          navigation.replace('BusinessProfile', { token: sessionToken, phone: phoneFromParams });
         }
       } else {
-        console.warn('PIN setup API status:', response.status);
-        if (mode === 'login') {
-          setLoggedIn(true);
-          navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
-        } else {
-          navigation.replace('BusinessProfile', { token: activeToken, phone: phoneFromParams });
+        let apiErr = 'Unable to set up PIN. Please try again.';
+        try {
+          const text = await response.text();
+          if (text) {
+            const json = JSON.parse(text);
+            apiErr = json.detail || json.message || json.title || apiErr;
+          }
+        } catch {
+          // ignore parse error
+        }
+        setLoading(false);
+        setError(apiErr);
+        setConfirmPin('');
+        if (response.status === 401) {
+          setStep('set');
+          setPin('');
         }
       }
     } catch (err) {
       console.warn('Error calling auth/pin/setup POST API:', err);
       setLoading(false);
-      if (mode === 'login') {
-        setLoggedIn(true);
-        navigation.replace(role === 'buyer' ? 'BuyerTabs' : 'SellerTabs');
-      } else {
-        navigation.replace('BusinessProfile', { token: activeToken, phone: phoneFromParams });
-      }
+      setError('Unable to reach the server. Please check your connection and try again.');
+      setConfirmPin('');
     }
   };
 

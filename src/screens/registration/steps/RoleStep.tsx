@@ -19,6 +19,7 @@ interface Props {
   loading: boolean;
   loadError?: string;
   onRetry: () => void;
+  onSignInAgain?: () => void;
 }
 
 export const RoleStep: React.FC<Props> = ({
@@ -28,6 +29,7 @@ export const RoleStep: React.FC<Props> = ({
   loading,
   loadError,
   onRetry,
+  onSignInAgain,
 }) => {
   const { tr } = useI18n();
 
@@ -45,14 +47,26 @@ export const RoleStep: React.FC<Props> = ({
   }
 
   if (loadError) {
+    const isSessionError = /session|sign in|unauthorized|expired/i.test(loadError);
     return (
       <View style={styles.errorStateCard}>
         <Icon name="alert" size={24} color={T.danger} />
         <Text style={styles.errorStateText}>{loadError}</Text>
-        <TouchableOpacity onPress={onRetry} style={styles.retryBtn} activeOpacity={0.8}>
-          <Icon name="refresh" size={14} color={T.navy} />
-          <Text style={styles.retryBtnText}>{tr('Retry')}</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <TouchableOpacity onPress={onRetry} style={styles.retryBtn} activeOpacity={0.8}>
+            <Icon name="refresh" size={14} color={T.navy} />
+            <Text style={styles.retryBtnText}>{tr('Retry')}</Text>
+          </TouchableOpacity>
+          {isSessionError && onSignInAgain ? (
+            <TouchableOpacity
+              onPress={onSignInAgain}
+              style={[styles.retryBtn, { backgroundColor: T.navy }]}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.retryBtnText, { color: '#FFFFFF' }]}>{tr('Sign In Again')}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
     );
   }

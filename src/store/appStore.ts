@@ -184,8 +184,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ token });
     if (token) {
       AsyncStorage.setItem('sm_auth_token', token);
+      AsyncStorage.setItem('sm_access_token', token);
     } else {
       AsyncStorage.removeItem('sm_auth_token');
+      AsyncStorage.removeItem('sm_access_token');
     }
   },
 
@@ -348,7 +350,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   loadToken: async () => {
-    const savedToken = await AsyncStorage.getItem('sm_auth_token');
+    const savedToken =
+      (await AsyncStorage.getItem('sm_access_token')) ||
+      (await AsyncStorage.getItem('sm_auth_token'));
     const savedProfile = await AsyncStorage.getItem('sm_user_profile');
     const savedPhone = await AsyncStorage.getItem('sm_registered_phone');
     let userObj: UserProfile | null = null;

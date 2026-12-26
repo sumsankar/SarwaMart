@@ -100,6 +100,7 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
     setUser: setAppUser,
     setRegisteredPhone,
     setRegistrationStatus,
+    logout,
   } = useAppStore();
 
   const reg = useRegistrationStore();
@@ -808,7 +809,14 @@ export const BusinessProfileScreen: React.FC<BusinessProfileScreenProps> = ({
                 productTypes={reg.productTypes}
                 loading={loadingRoles}
                 loadError={rolesError}
-                onRetry={() => loadRolesAndProductTypes(activeToken)}
+                onRetry={async () => {
+                  const tok = await resolveToken();
+                  loadRolesAndProductTypes(tok);
+                }}
+                onSignInAgain={async () => {
+                  await logout();
+                  navigation.reset({ index: 0, routes: [{ name: 'PublicLanding' }] });
+                }}
               />
             )}
 
