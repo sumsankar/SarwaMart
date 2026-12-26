@@ -99,21 +99,56 @@ export const CarouselCardsSkeleton: React.FC<{
 /**
  * 2x2 Dashboard KPI Grid Skeleton (SellerHome / BuyerHome).
  */
-export const KpiGridSkeleton: React.FC = () => (
-  <View style={styles.kpiGrid}>
-    {[0, 1, 2, 3].map(i => (
-      <View key={i} style={styles.kpiCard}>
-        <View style={styles.rowBetween}>
-          <SkeletonBox width={36} height={36} radius={11} />
-          <SkeletonBox width={16} height={16} radius={8} />
-        </View>
-        <SkeletonBox width="45%" height={24} radius={7} style={{ marginTop: 10 }} />
-        <SkeletonBox width="75%" height={12} radius={5} style={{ marginTop: 6 }} />
-        <SkeletonBox width="55%" height={10} radius={4} style={{ marginTop: 4 }} />
+export const KpiGridSkeleton: React.FC<{ variant?: 'cards' | 'matrix' }> = ({
+  variant = 'cards',
+}) => {
+  if (variant === 'matrix') {
+    return (
+      <View style={styles.kpiMatrixSkeleton}>
+        {[0, 1].map(row => (
+          <View
+            key={row}
+            style={[
+              styles.kpiMatrixRow,
+              row === 0 && { borderBottomWidth: 1, borderBottomColor: '#EEF2F6' },
+            ]}
+          >
+            {[0, 1].map(col => (
+              <View
+                key={col}
+                style={[
+                  styles.kpiMatrixCell,
+                  col === 0 && { borderRightWidth: 1, borderRightColor: '#EEF2F6' },
+                ]}
+              >
+                <SkeletonBox width={34} height={34} radius={11} />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <SkeletonBox width="45%" height={18} radius={6} />
+                  <SkeletonBox width="80%" height={11} radius={4} />
+                </View>
+              </View>
+            ))}
+          </View>
+        ))}
       </View>
-    ))}
-  </View>
-);
+    );
+  }
+  return (
+    <View style={styles.kpiGrid}>
+      {[0, 1, 2, 3].map(i => (
+        <View key={i} style={styles.kpiCard}>
+          <View style={styles.rowBetween}>
+            <SkeletonBox width={36} height={36} radius={11} />
+            <SkeletonBox width={16} height={16} radius={8} />
+          </View>
+          <SkeletonBox width="45%" height={24} radius={7} style={{ marginTop: 10 }} />
+          <SkeletonBox width="75%" height={12} radius={5} style={{ marginTop: 6 }} />
+          <SkeletonBox width="55%" height={10} radius={4} style={{ marginTop: 4 }} />
+        </View>
+      ))}
+    </View>
+  );
+};
 
 /**
  * Vertical Trading / Deal / Invoice / Request List Cards Skeleton.
@@ -402,6 +437,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
+  },
+  kpiMatrixSkeleton: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  kpiMatrixRow: {
+    flexDirection: 'row',
+  },
+  kpiMatrixCell: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
   },
   kpiCard: {
     width: '48%',

@@ -21,6 +21,12 @@ import { Header } from '../../components/ui/Header';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { ListCardSkeleton } from '../../components/ui/Skeleton';
+import {
+  MarketCard,
+  MarketCardTag,
+  formatMarketExpiryLabel,
+  resolveMarketExpiryProps,
+} from '../../components/ui/MarketCard';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
@@ -299,168 +305,62 @@ export const ItemsForBidListScreen: React.FC = () => {
         });
       };
 
+      const expiryProps = resolveMarketExpiryProps(item);
+      const expiryDateText = formatMarketExpiryLabel(item);
+      const specTags: MarketCardTag[] = [
+        ...(item.isDirectSale ? [{ label: 'Direct sale', tone: 'green' as const }] : []),
+        {
+          label: item.allowPartialBids
+            ? item.minBidQuantity > 0
+              ? `Partial OK · min ${item.minBidQuantity} ${item.uom}`
+              : 'Partial OK'
+            : 'Full lot only',
+        },
+        { label: item.freshness },
+        { label: `Grade ${item.grade}` },
+        ...(blocked ? [{ label: 'Outside your region', tone: 'danger' as const }] : []),
+      ];
+
       return (
-        <TouchableOpacity
+        <MarketCard
+          variant="listing"
+          layout="list"
+          title={item.name}
+          meta={`${aqua ? '💧' : '⚓'} ${item.region} · ${[item.categoryName, item.subcategoryName].filter(Boolean).join(' • ') || productTypeLabel}`}
+          secondaryMeta={`${item.sellerLabel} ★ ${item.sellerRating.toFixed(1)}${item.sellerVerified ? ' · ✓ Verified' : ''}`}
+          speciesHint={item.subcategoryName || item.categoryName || item.name}
+          imageUrl={item.coverImg}
+          topLeftBadge={item.itemNo}
+          topRightBadge={`✓ Gr. ${item.grade || 'A'}`}
+          countBadge={
+            item.bidsCount > 0
+              ? `${item.bidsCount} ${item.bidsCount === 1 ? 'bid' : 'bids'}`
+              : undefined
+          }
+          expiresAt={expiryProps.expiresAt}
+          seedSeconds={expiryProps.seedSeconds}
+          expiryLabel={expiryDateText}
+          progressRatio={ratio}
+          progressLabel={`${item.remQty} of ${item.totalQty} ${item.uom} available`}
+          tags={specTags}
+          priceLabel={`₹${item.pricePerUnit.toLocaleString('en-IN')} / ${item.uom}`}
+          priceSubLabel={item.isDirectSale ? 'Fixed price' : 'Asking price'}
+          ctaLabel={
+            isReadOnly
+              ? 'View Details →'
+              : blocked
+              ? 'View'
+              : item.isDirectSale
+              ? 'Buy now →'
+              : 'Place bid →'
+          }
+          ctaTone={
+            isReadOnly || blocked ? 'muted' : item.isDirectSale ? 'green' : 'amber'
+          }
+          disabled={blocked}
+          onCtaPress={() => openDetail(!isReadOnly && !blocked)}
           onPress={() => openDetail(false)}
-          style={[styles.card, blocked && styles.cardGreyed]}
-          activeOpacity={0.86}
-        >
-          <View
-            style={[
-              styles.accent,
-              item.isDirectSale && { backgroundColor: T.green },
-              blocked && { backgroundColor: T.text3 },
-            ]}
-          />
-          <View style={styles.cardBody}>
-            {/* Top Row: Cover Photo + Name + Item Number */}
-            <View style={styles.topRow}>
-              <View style={styles.imgBox}>
-                {item.coverImg && String(item.coverImg).startsWith('http') ? (
-                  <Image source={{ uri: item.coverImg }} style={styles.coverImg} />
-                ) : (
-                  <Text style={styles.emoji}>{aqua ? '🦐' : '🐟'}</Text>
-                )}
-              </View>
-              <View style={styles.topInfo}>
-                <View style={styles.nameHeaderRow}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  {item.itemNo ? (
-                    <Text style={styles.itemNo}>{item.itemNo}</Text>
-                  ) : null}
-                </View>
-                <Text style={styles.categoryLine} numberOfLines={1}>
-                  {[item.categoryName, item.subcategoryName].filter(Boolean).join(' • ') ||
-                    productTypeLabel}
-                </Text>
-                {/* Sourcing Port or Farm with Anchor / Droplet Icon (§5) */}
-                <View style={styles.sourcingRow}>
-                  <Text style={styles.sourcingIcon}>{aqua ? '💧' : '⚓'}</Text>
-                  <Text style={styles.sourcingText} numberOfLines={1}>
-                    {item.region}
-                  </Text>
-                </View>
-                {/* Anonymised Seller + Rating + Verified Badge (§5) */}
-                <View style={styles.sellerRow}>
-                  <Text style={styles.sellerName}>{item.sellerLabel}</Text>
-                  <Text style={styles.sellerRating}>★ {item.sellerRating.toFixed(1)}</Text>
-                  {item.sellerVerified && (
-                    <View style={styles.verifiedBadge}>
-                      <Text style={styles.verifiedBadgeText}>✓ Verified</Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-            </View>
-
-            {/* Price & Ends-in Countdown */}
-            <View style={styles.priceBoxRow}>
-              <View>
-                <Text style={styles.priceLabel}>
-                  {item.isDirectSale ? 'FIXED PRICE' : 'ASKING PRICE'}
-                </Text>
-                <Text style={styles.price}>
-                  ₹{item.pricePerUnit.toLocaleString('en-IN')} / {item.uom}
-                </Text>
-              </View>
-              <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                <CountdownTimer seedSeconds={item.expSecs} compact />
-                <Text style={styles.bidCountText}>
-                  {item.bidsCount} {item.bidsCount === 1 ? 'bid' : 'bids'}
-                </Text>
-              </View>
-            </View>
-
-            {/* Quantity Available + Progress Bar (§5) */}
-            <View style={styles.qtyProgressWrap}>
-              <View style={styles.qtyHeaderRow}>
-                <Text style={styles.qtyTitle}>Available Quantity</Text>
-                <Text style={styles.qtyValue}>
-                  {item.remQty} of {item.totalQty} {item.uom}
-                </Text>
-              </View>
-              <View style={styles.progressTrack}>
-                <View
-                  style={[
-                    styles.progressFill,
-                    { width: `${Math.round(ratio * 100)}%` },
-                  ]}
-                />
-              </View>
-            </View>
-
-            {/* Chips: Direct sale, Partial OK / Full lot only, Freshness, Grade (§5) */}
-            <View style={styles.tagsRow}>
-              {item.isDirectSale && (
-                <View style={[styles.tag, styles.tagDirect]}>
-                  <Text style={[styles.tagText, { color: T.green }]}>Direct sale</Text>
-                </View>
-              )}
-              <View style={styles.tag}>
-                <Text style={styles.tagText}>
-                  {item.allowPartialBids
-                    ? item.minBidQuantity > 0
-                      ? `Partial OK · min ${item.minBidQuantity} ${item.uom}`
-                      : 'Partial OK'
-                    : 'Full lot only'}
-                </Text>
-              </View>
-              <View style={styles.tag}>
-                <Text style={styles.tagText}>{item.freshness}</Text>
-              </View>
-              <View style={styles.tag}>
-                <Text style={styles.tagText}>Grade {item.grade}</Text>
-              </View>
-              {blocked && (
-                <View style={[styles.tag, styles.tagBlocked]}>
-                  <Icon name="lock" size={11} color="#991B1B" />
-                  <Text style={[styles.tagText, { color: '#991B1B' }]}>
-                    Outside your region
-                  </Text>
-                </View>
-              )}
-            </View>
-
-            <View style={styles.divider} />
-
-            {/* Primary CTA (§5: Buy now / Place bid / View when blocked) */}
-            {isReadOnly ? (
-              <View style={styles.readOnlyFooter}>
-                <Text style={styles.readOnlyText}>Market Reference (Read-only)</Text>
-                <Text style={styles.viewDetailLink}>View Details →</Text>
-              </View>
-            ) : blocked ? (
-              <TouchableOpacity
-                onPress={() => openDetail(false)}
-                style={styles.blockedViewBtn}
-                activeOpacity={0.85}
-              >
-                <Icon name="lock" size={14} color={T.text2} />
-                <Text style={styles.blockedViewBtnText}>View</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity
-                onPress={() => openDetail(true)}
-                style={[
-                  styles.ctaBtn,
-                  item.isDirectSale && { backgroundColor: T.green },
-                ]}
-                activeOpacity={0.85}
-              >
-                <Icon
-                  name={item.isDirectSale ? 'checkCircle' : 'gavel'}
-                  size={15}
-                  color="#fff"
-                />
-                <Text style={styles.ctaBtnText}>
-                  {item.isDirectSale ? 'Buy now' : 'Place bid'}
-                </Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </TouchableOpacity>
+        />
       );
     },
     [aqua, isReadOnly, nav, productTypeLabel, setSelectedItem]

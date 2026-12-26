@@ -5,21 +5,30 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
   Modal,
   FlatList,
   RefreshControl,
   Image,
   TextInput,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
-import { Card } from '../../components/ui/Card';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
-import { KpiGridSkeleton, ListCardSkeleton } from '../../components/ui/Skeleton';
+import {
+  CarouselCardsSkeleton,
+  KpiGridSkeleton,
+  ListCardSkeleton,
+} from '../../components/ui/Skeleton';
+import {
+  MarketCard,
+  MarketSectionShowcase,
+  formatMarketExpiryLabel,
+  resolveMarketExpiryProps,
+} from '../../components/ui/MarketCard';
 import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
@@ -44,7 +53,11 @@ type Nav = NativeStackNavigationProp<RootStackParams>;
 type DatePreset = 'Today' | '7 days' | '30 days' | 'This month' | 'Custom';
 const DATE_PRESETS: DatePreset[] = ['Today', '7 days', '30 days', 'This month', 'Custom'];
 
-function computeDateRange(preset: DatePreset, customFrom: string, customTo: string): { from?: string; to?: string } {
+function computeDateRange(
+  preset: DatePreset,
+  customFrom: string,
+  customTo: string
+): { from?: string; to?: string } {
   const now = new Date();
   const toIsoDate = (d: Date) => d.toISOString().split('T')[0];
 
@@ -72,9 +85,17 @@ function computeDateRange(preset: DatePreset, customFrom: string, customTo: stri
 
 const fmtINR = (val: number) => `₹${Math.round(val || 0).toLocaleString('en-IN')}`;
 
+const getTimeGreeting = () => {
+  const hr = new Date().getHours();
+  if (hr < 12) return 'Good morning';
+  if (hr < 17) return 'Good afternoon';
+  return 'Good evening';
+};
+
 export const SellerHomeScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
-  const { setSelectedItem, setSelectedRequest, apiBaseUrl, token, user, fetchUserProfile } = useAppStore();
+  const { setSelectedItem, setSelectedRequest, apiBaseUrl, token, user, fetchUserProfile } =
+    useAppStore();
 
   const [refreshing, setRefreshing] = useState(false);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
@@ -137,252 +158,287 @@ export const SellerHomeScreen: React.FC = () => {
   const firstName = sellerName.split(' ')[0] || 'Seller';
   const branchName = user?.branchName || 'SarwaMart Branch';
 
-  const loadDashboardAll = useCallback(async (isPull = false) => {
-    if (isPull) setRefreshing(true);
-    else setLoadingDashboard(true);
+  const loadDashboardAll = useCallback(
+    async (isPull = false) => {
+      if (isPull) setRefreshing(true);
+      else setLoadingDashboard(true);
 
-    const range = computeDateRange(datePreset, customFrom, customTo);
+      const range = computeDateRange(datePreset, customFrom, customTo);
 
-    try {
-      // 1. Load Top / Mine Listings
-      const listingsPromise = getMyTopListings(token, apiBaseUrl).catch(() => ({ items: [] }));
+      try {
+        const listingsPromise = getMyTopListings(token, apiBaseUrl).catch(() => ({ items: [] }));
 
-      // 2. Load Open Buyer Requests filtered by seller's productTypeId
-      const requestsPromise = getOpenBuyerRequests(token, apiBaseUrl, {
-        page: 1,
-        pageSize: 10,
-        productTypeId: user?.productTypeId ? String(user.productTypeId) : undefined,
-        categoryId: selectedCategoryId || undefined,
-      }).catch(() => ({ items: [] }));
+        const requestsPromise = getOpenBuyerRequests(token, apiBaseUrl, {
+          page: 1,
+          pageSize: 10,
+          productTypeId: user?.productTypeId ? String(user.productTypeId) : undefined,
+          categoryId: selectedCategoryId || undefined,
+        }).catch(() => ({ items: [] }));
 
-      // 3. Load Dashboard Overview
-      const overviewPromise = getSellerDashboardOverview(token, apiBaseUrl, {
-        from: range.from,
-        to: range.to,
-        categoryId: selectedCategoryId || undefined,
-      }).catch(() => null);
+        const overviewPromise = getSellerDashboardOverview(token, apiBaseUrl, {
+          from: range.from,
+          to: range.to,
+          categoryId: selectedCategoryId || undefined,
+        }).catch(() => null);
 
-      // 4. Load Received Bids & Invoices for Needs Attention fallback/enrichment
-      const bidsPromise = getReceivedBids(token, apiBaseUrl, undefined, 1, 50).catch(() => ({ items: [] }));
-      const invoicesPromise = fetchInvoices(token, apiBaseUrl, {
-        page: 1,
-        pageSize: 20,
-        direction: 'Receivable',
-      }).catch(() => ({ items: [] }));
+        const bidsPromise = getReceivedBids(token, apiBaseUrl, undefined, 1, 50).catch(() => ({
+          items: [],
+        }));
+        const invoicesPromise = fetchInvoices(token, apiBaseUrl, {
+          page: 1,
+          pageSize: 20,
+          direction: 'Receivable',
+        }).catch(() => ({ items: [] }));
 
-      const [listingsRes, requestsRes, overviewRes, bidsRes, invoicesRes] = await Promise.all([
-        listingsPromise,
-        requestsPromise,
-        overviewPromise,
-        bidsPromise,
-        invoicesPromise,
-      ]);
+        const [listingsRes, requestsRes, overviewRes, bidsRes, invoicesRes] = await Promise.all([
+          listingsPromise,
+          requestsPromise,
+          overviewPromise,
+          bidsPromise,
+          invoicesPromise,
+        ]);
 
-      // Parse listings
-      const rawListings = Array.isArray(listingsRes)
-        ? listingsRes
-        : listingsRes?.items || listingsRes?.data || listingsRes?.listings || [];
-      const mappedListings = rawListings.slice(0, 10).map((item: any, idx: number) => {
-        const totalQty = Number(item.quantity ?? item.totalQuantity ?? 0);
-        const remQty = Number(item.remainingQuantity ?? item.availableQuantity ?? totalQty);
-        const uom = item.uom || 'kg';
-        const price = Number(item.askingPrice ?? item.pricePerUnit ?? item.price ?? 0);
-        const expiresAt = item.expiresAt || item.expiryDate;
-        const expSecs = expiresAt
-          ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000))
-          : 86400;
-        const primaryImg =
-          item.primaryImageUrl ||
-          item.imageUrl ||
-          item.defaultImageThumbnailUrl ||
-          (Array.isArray(item.images) && item.images.length > 0
-            ? (item.images.find((im: any) => im.isPrimary)?.url || item.images[0]?.url || item.images[0]?.imageUrl)
-            : null);
-
-        return {
-          ...item,
-          id: String(item.id || item.listingId || idx),
-          itemNo: item.itemNo || item.listingNumber || item.code || undefined,
-          name: item.name || item.productName || item.title || 'Seafood Listing',
-          sub: item.subcategoryName || item.categoryName || 'Fish',
-          totalQty,
-          remQty,
-          uom,
-          qty: `${remQty} / ${totalQty} ${uom}`,
-          askingPrice: price,
-          price: `₹${price.toLocaleString('en-IN')}/${uom}`,
-          status: getEffectiveListingStatus(item),
-          bids: Number(item.bidsCount ?? item.bidCount ?? item.bids ?? 0),
-          primaryImg,
-          expSecs,
-          region: item.region || item.location || branchName,
-        };
-      });
-      setLiveListings(mappedListings);
-
-      // Parse buyer requests
-      const rawRequests = Array.isArray(requestsRes)
-        ? requestsRes
-        : requestsRes?.items || requestsRes?.data || requestsRes?.requests || [];
-      const mappedRequests = rawRequests
-        .filter((r: any) => {
-          if (user?.productTypeId && r.productTypeId) {
-            return String(r.productTypeId).toLowerCase() === String(user.productTypeId).toLowerCase();
-          }
-          return true;
-        })
-        .slice(0, 10)
-        .map((r: any, idx: number) => {
-          const uom = r.uom || 'kg';
-          const remQty = Number(r.remainingQuantity ?? r.quantity ?? 0);
-          const targetPrice = Number(r.targetPrice ?? r.expectedPrice ?? r.pricePerUnit ?? 0);
-          const expiresAt = r.expiresAt || r.validUntil;
+        // Parse listings
+        const rawListings = Array.isArray(listingsRes)
+          ? listingsRes
+          : listingsRes?.items || listingsRes?.data || listingsRes?.listings || [];
+        const mappedListings = rawListings.slice(0, 10).map((item: any, idx: number) => {
+          const totalQty = Number(item.quantity ?? item.totalQuantity ?? 0);
+          const remQty = Number(item.remainingQuantity ?? item.availableQuantity ?? totalQty);
+          const uom = item.uom || 'kg';
+          const price = Number(item.askingPrice ?? item.pricePerUnit ?? item.price ?? 0);
+          const expiresAt = item.expiresAt || item.expiryDate;
           const expSecs = expiresAt
             ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000))
-            : 43200;
-          const anonBuyer =
-            r.buyerCode ||
-            r.anonymizedBuyer ||
-            (r.buyerId ? `Buyer #${String(r.buyerId).slice(-4).toUpperCase()}` : `Buyer #${4200 + idx}`);
+            : 86400;
+          const primaryImg =
+            item.primaryImageUrl ||
+            item.imageUrl ||
+            item.defaultImageThumbnailUrl ||
+            (Array.isArray(item.images) && item.images.length > 0
+              ? item.images.find((im: any) => im.isPrimary)?.url ||
+                item.images[0]?.url ||
+                item.images[0]?.imageUrl
+              : null);
 
           return {
-            ...r,
-            id: String(r.id || r.requestId || idx),
-            buyer: anonBuyer,
-            product: r.name || r.productName || r.title || 'Buyer Requirement',
-            sub: r.subcategoryName || r.categoryName || 'Seafood',
+            ...item,
+            id: String(item.id || item.listingId || idx),
+            itemNo: item.itemNo || item.listingNumber || item.code || undefined,
+            name: item.name || item.productName || item.title || 'Seafood Listing',
+            sub: item.subcategoryName || item.categoryName || 'Fish',
+            totalQty,
             remQty,
             uom,
-            qty: `${remQty} ${uom}`,
-            targetPrice,
-            price: targetPrice > 0 ? `₹${targetPrice.toLocaleString('en-IN')}/${uom}` : 'Open price',
-            loc: r.region || r.location || 'India',
+            qty: `${remQty} / ${totalQty} ${uom}`,
+            askingPrice: price,
+            price: `₹${price.toLocaleString('en-IN')}/${uom}`,
+            status: getEffectiveListingStatus(item),
+            bids: Number(item.bidsCount ?? item.bidCount ?? item.bids ?? 0),
+            primaryImg,
             expSecs,
-            note: r.description || r.note || '',
+            region: item.region || item.location || branchName,
           };
         });
-      setBuyerRequests(mappedRequests);
+        setLiveListings(mappedListings);
 
-      // Parse received bids & invoices for Needs Attention + fallback KPIs
-      const rawBids = Array.isArray(bidsRes)
-        ? bidsRes
-        : bidsRes?.items || bidsRes?.data || bidsRes?.bids || [];
-      const rawInvoices = Array.isArray(invoicesRes)
-        ? invoicesRes
-        : invoicesRes?.items || invoicesRes?.data || invoicesRes?.invoices || [];
+        // Parse buyer requests
+        const rawRequests = Array.isArray(requestsRes)
+          ? requestsRes
+          : requestsRes?.items || requestsRes?.data || requestsRes?.requests || [];
+        const mappedRequests = rawRequests
+          .filter((r: any) => {
+            if (user?.productTypeId && r.productTypeId) {
+              return (
+                String(r.productTypeId).toLowerCase() === String(user.productTypeId).toLowerCase()
+              );
+            }
+            return true;
+          })
+          .slice(0, 10)
+          .map((r: any, idx: number) => {
+            const uom = r.uom || 'kg';
+            const remQty = Number(r.remainingQuantity ?? r.quantity ?? 0);
+            const targetPrice = Number(r.targetPrice ?? r.expectedPrice ?? r.pricePerUnit ?? 0);
+            const expiresAt = r.expiresAt || r.validUntil;
+            const expSecs = expiresAt
+              ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000))
+              : 43200;
+            const anonBuyer =
+              r.buyerCode ||
+              r.anonymizedBuyer ||
+              (r.buyerId
+                ? `Buyer #${String(r.buyerId).slice(-4).toUpperCase()}`
+                : `Buyer #${4200 + idx}`);
 
-      const pendingBidsCount = rawBids.filter((b: any) => {
-        const s = String(b.status || '').toLowerCase();
-        return s === 'pending' || s === 'open';
-      }).length;
+            return {
+              ...r,
+              id: String(r.id || r.requestId || idx),
+              buyer: anonBuyer,
+              product: r.name || r.productName || r.title || 'Buyer Requirement',
+              sub: r.subcategoryName || r.categoryName || 'Seafood',
+              remQty,
+              uom,
+              qty: `${remQty} ${uom}`,
+              targetPrice,
+              price: targetPrice > 0 ? `₹${targetPrice.toLocaleString('en-IN')}/${uom}` : 'Open price',
+              loc: r.region || r.location || 'India',
+              expSecs,
+              note: r.description || r.note || '',
+            };
+          });
+        setBuyerRequests(mappedRequests);
 
-      const buyerCounterCount = rawBids.filter((b: any) => {
-        const s = String(b.status || '').toLowerCase();
-        return s.includes('buyercounter') || (s.includes('counter') && String(b.counterBy || '').toLowerCase() === 'buyer');
-      }).length;
+        // Parse received bids & invoices for Needs Attention + fallback KPIs
+        const rawBids = Array.isArray(bidsRes)
+          ? bidsRes
+          : bidsRes?.items || bidsRes?.data || bidsRes?.bids || [];
+        const rawInvoices = Array.isArray(invoicesRes)
+          ? invoicesRes
+          : invoicesRes?.items || invoicesRes?.data || invoicesRes?.invoices || [];
 
-      const awaitingDownpaymentBids = rawBids.filter((b: any) => {
-        const s = String(b.status || '').toLowerCase();
-        return s === 'accepted' || s === 'partiallyaccepted' || s.includes('awaitingdownpayment');
-      });
+        const pendingBidsCount = rawBids.filter((b: any) => {
+          const s = String(b.status || '').toLowerCase();
+          return s === 'pending' || s === 'open';
+        }).length;
 
-      let earliestDpSecs = 0;
-      if (awaitingDownpaymentBids.length > 0) {
-        const first = awaitingDownpaymentBids[0];
-        const dueStr = first.downpaymentDueAt || first.paymentDueAt;
-        if (dueStr) {
-          earliestDpSecs = Math.max(0, Math.floor((new Date(dueStr).getTime() - Date.now()) / 1000));
-        } else if (first.acceptedAt || first.updatedAt) {
-          const accTime = new Date(first.acceptedAt || first.updatedAt).getTime();
-          earliestDpSecs = Math.max(0, Math.floor((accTime + 60 * 60 * 1000 - Date.now()) / 1000));
-        } else {
-          earliestDpSecs = 3600;
+        const buyerCounterCount = rawBids.filter((b: any) => {
+          const s = String(b.status || '').toLowerCase();
+          return (
+            s.includes('buyercounter') ||
+            (s.includes('counter') && String(b.counterBy || '').toLowerCase() === 'buyer')
+          );
+        }).length;
+
+        const awaitingDownpaymentBids = rawBids.filter((b: any) => {
+          const s = String(b.status || '').toLowerCase();
+          return (
+            s === 'accepted' ||
+            s === 'partiallyaccepted' ||
+            s.includes('awaitingdownpayment')
+          );
+        });
+
+        let earliestDpSecs = 0;
+        if (awaitingDownpaymentBids.length > 0) {
+          const first = awaitingDownpaymentBids[0];
+          const dueStr = first.downpaymentDueAt || first.paymentDueAt;
+          if (dueStr) {
+            earliestDpSecs = Math.max(
+              0,
+              Math.floor((new Date(dueStr).getTime() - Date.now()) / 1000)
+            );
+          } else if (first.acceptedAt || first.updatedAt) {
+            const accTime = new Date(first.acceptedAt || first.updatedAt).getTime();
+            earliestDpSecs = Math.max(
+              0,
+              Math.floor((accTime + 60 * 60 * 1000 - Date.now()) / 1000)
+            );
+          } else {
+            earliestDpSecs = 3600;
+          }
         }
+
+        const disputedInvCount = rawInvoices.filter((inv: any) =>
+          String(inv.status || '').toLowerCase().includes('disput')
+        ).length;
+        const settledInvoices = rawInvoices.filter((inv: any) =>
+          /settle|paid|complete/i.test(String(inv.status || ''))
+        );
+        const settledRevenueFallback = settledInvoices.reduce(
+          (sum: number, inv: any) => sum + Number(inv.totalAmount ?? inv.amount ?? 0),
+          0
+        );
+
+        const liveListingsCount = mappedListings.filter(
+          (l: any) => l.status === 'Live' || l.status === 'PartiallyAllocated'
+        ).length;
+
+        setKpis({
+          activeListings: Number(
+            overviewRes?.activeListings ??
+              overviewRes?.activeListingsCount ??
+              overviewRes?.kpis?.activeListings ??
+              liveListingsCount
+          ),
+          bidsReceived: Number(
+            overviewRes?.bidsReceived ??
+              overviewRes?.bidsReceivedCount ??
+              overviewRes?.kpis?.bidsReceived ??
+              rawBids.length
+          ),
+          proposalsSubmitted: Number(
+            overviewRes?.proposalsSubmitted ??
+              overviewRes?.proposalsSubmittedCount ??
+              overviewRes?.kpis?.proposalsSubmitted ??
+              0
+          ),
+          settledSalesRevenue: Number(
+            overviewRes?.settledSalesRevenue ??
+              overviewRes?.settledSales ??
+              overviewRes?.totalRevenue ??
+              overviewRes?.kpis?.settledSales ??
+              settledRevenueFallback
+          ),
+        });
+
+        setPipeline({
+          offerAccepted: Number(
+            overviewRes?.pipeline?.offerAccepted ??
+              overviewRes?.offerAcceptedCount ??
+              awaitingDownpaymentBids.length
+          ),
+          downpaymentVerified: Number(
+            overviewRes?.pipeline?.downpaymentVerified ??
+              overviewRes?.downpaymentVerifiedCount ??
+              0
+          ),
+          contractAndDispatch: Number(
+            overviewRes?.pipeline?.contractAndDispatch ??
+              overviewRes?.contractConfirmedCount ??
+              0
+          ),
+          invoiceSettled: Number(
+            overviewRes?.pipeline?.invoiceSettled ??
+              overviewRes?.settledInvoicesCount ??
+              settledInvoices.length
+          ),
+        });
+
+        setAttention({
+          bidsAwaitingReply: Number(
+            overviewRes?.needsAttention?.bidsAwaitingReply ?? pendingBidsCount
+          ),
+          buyerCounters: Number(
+            overviewRes?.needsAttention?.buyerCounters ?? buyerCounterCount
+          ),
+          dealsAwaitingDownpayment: Number(
+            overviewRes?.needsAttention?.dealsAwaitingDownpayment ??
+              awaitingDownpaymentBids.length
+          ),
+          earliestDownpaymentSeconds: earliestDpSecs,
+          disputedInvoices: Number(
+            overviewRes?.needsAttention?.disputedInvoices ?? disputedInvCount
+          ),
+        });
+      } catch (err) {
+        console.warn('[SellerHomeScreen] loadDashboardAll error:', err);
+      } finally {
+        setLoadingDashboard(false);
+        setRefreshing(false);
       }
-
-      const disputedInvCount = rawInvoices.filter((inv: any) =>
-        String(inv.status || '').toLowerCase().includes('disput')
-      ).length;
-      const settledInvoices = rawInvoices.filter((inv: any) =>
-        /settle|paid|complete/i.test(String(inv.status || ''))
-      );
-      const settledRevenueFallback = settledInvoices.reduce(
-        (sum: number, inv: any) => sum + Number(inv.totalAmount ?? inv.amount ?? 0),
-        0
-      );
-
-      // Populate KPIs from overview API or computed live data
-      const liveListingsCount = mappedListings.filter(
-        (l: any) => l.status === 'Live' || l.status === 'PartiallyAllocated'
-      ).length;
-
-      setKpis({
-        activeListings: Number(
-          overviewRes?.activeListings ??
-            overviewRes?.activeListingsCount ??
-            overviewRes?.kpis?.activeListings ??
-            liveListingsCount
-        ),
-        bidsReceived: Number(
-          overviewRes?.bidsReceived ??
-            overviewRes?.bidsReceivedCount ??
-            overviewRes?.kpis?.bidsReceived ??
-            rawBids.length
-        ),
-        proposalsSubmitted: Number(
-          overviewRes?.proposalsSubmitted ??
-            overviewRes?.proposalsSubmittedCount ??
-            overviewRes?.kpis?.proposalsSubmitted ??
-            0
-        ),
-        settledSalesRevenue: Number(
-          overviewRes?.settledSalesRevenue ??
-            overviewRes?.settledSales ??
-            overviewRes?.totalRevenue ??
-            overviewRes?.kpis?.settledSales ??
-            settledRevenueFallback
-        ),
-      });
-
-      setPipeline({
-        offerAccepted: Number(
-          overviewRes?.pipeline?.offerAccepted ??
-            overviewRes?.offerAcceptedCount ??
-            awaitingDownpaymentBids.length
-        ),
-        downpaymentVerified: Number(
-          overviewRes?.pipeline?.downpaymentVerified ??
-            overviewRes?.downpaymentVerifiedCount ??
-            0
-        ),
-        contractAndDispatch: Number(
-          overviewRes?.pipeline?.contractAndDispatch ??
-            overviewRes?.contractConfirmedCount ??
-            0
-        ),
-        invoiceSettled: Number(
-          overviewRes?.pipeline?.invoiceSettled ??
-            overviewRes?.settledInvoicesCount ??
-            settledInvoices.length
-        ),
-      });
-
-      setAttention({
-        bidsAwaitingReply: Number(overviewRes?.needsAttention?.bidsAwaitingReply ?? pendingBidsCount),
-        buyerCounters: Number(overviewRes?.needsAttention?.buyerCounters ?? buyerCounterCount),
-        dealsAwaitingDownpayment: Number(
-          overviewRes?.needsAttention?.dealsAwaitingDownpayment ?? awaitingDownpaymentBids.length
-        ),
-        earliestDownpaymentSeconds: earliestDpSecs,
-        disputedInvoices: Number(overviewRes?.needsAttention?.disputedInvoices ?? disputedInvCount),
-      });
-    } catch (err) {
-      console.warn('[SellerHomeScreen] loadDashboardAll error:', err);
-    } finally {
-      setLoadingDashboard(false);
-      setRefreshing(false);
-    }
-  }, [token, apiBaseUrl, datePreset, customFrom, customTo, selectedCategoryId, user?.productTypeId, branchName]);
+    },
+    [
+      token,
+      apiBaseUrl,
+      datePreset,
+      customFrom,
+      customTo,
+      selectedCategoryId,
+      user?.productTypeId,
+      branchName,
+    ]
+  );
 
   useEffect(() => {
     if (!user?.productTypeName) {
@@ -409,12 +465,9 @@ export const SellerHomeScreen: React.FC = () => {
         page: 1,
         pageSize: 20,
       });
-      const list = Array.isArray(data)
-        ? data
-        : data?.items || data?.data || data?.rows || [];
+      const list = Array.isArray(data) ? data : data?.items || data?.data || data?.rows || [];
       setDrilldownItems(list);
-    } catch (e) {
-      // Fallback to local items when drilldown endpoint is empty/unavailable
+    } catch {
       if (metric === 'active-listings') {
         setDrilldownItems(liveListings);
       } else {
@@ -430,7 +483,10 @@ export const SellerHomeScreen: React.FC = () => {
     setDrilldownMetric(null);
     if (metric === 'active-listings') {
       setSelectedItem(row);
-      nav.navigate('ItemDetailSeller', { listingId: String(row.id || row.listingId), item: row });
+      nav.navigate('ItemDetailSeller', {
+        listingId: String(row.id || row.listingId),
+        item: row,
+      });
     } else if (metric === 'bids-received') {
       nav.navigate('Negotiation', {
         sourceType: 1,
@@ -444,7 +500,10 @@ export const SellerHomeScreen: React.FC = () => {
         itemTitle: row.requestName || row.productName,
       });
     } else if (metric === 'settled-sales') {
-      nav.navigate('InvoiceDetail', { invoiceId: String(row.id || row.invoiceId), invoice: row });
+      nav.navigate('InvoiceDetail', {
+        invoiceId: String(row.id || row.invoiceId),
+        invoice: row,
+      });
     }
   };
 
@@ -466,46 +525,127 @@ export const SellerHomeScreen: React.FC = () => {
     attention.dealsAwaitingDownpayment +
     attention.disputedInvoices;
 
+  const kpiCards = [
+    {
+      key: 'active-listings' as DashboardMetricKey,
+      label: 'Active listings',
+      val: String(kpis.activeListings),
+      sub: 'Live & partially sold',
+      icon: 'package',
+      accent: T.navy,
+      softBg: '#EFF6FF',
+    },
+    {
+      key: 'bids-received' as DashboardMetricKey,
+      label: 'Bids received',
+      val: String(kpis.bidsReceived),
+      sub: 'In selected period',
+      icon: 'gavel',
+      accent: '#D97706',
+      softBg: '#FFFBEB',
+    },
+    {
+      key: 'proposals-submitted' as DashboardMetricKey,
+      label: 'Proposals sent',
+      val: String(kpis.proposalsSubmitted),
+      sub: 'On buyer orders',
+      icon: 'send',
+      accent: '#0284C7',
+      softBg: '#F0F9FF',
+    },
+    {
+      key: 'settled-sales' as DashboardMetricKey,
+      label: 'Settled sales',
+      val: fmtINR(kpis.settledSalesRevenue),
+      sub: 'Paid invoices',
+      icon: 'invoice',
+      accent: T.green,
+      softBg: '#ECFDF5',
+    },
+  ];
+
   return (
     <View style={styles.container}>
       <AppBar showCreateListing />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => loadDashboardAll(true)}
             tintColor={T.navy}
+            colors={[T.navy, T.amber]}
           />
         }
       >
-        {/* §4.1 Top Greeting Block */}
-        <View style={styles.greetingBar}>
-          <View style={styles.greetingLeft}>
-            <Text style={styles.greetingTitle} numberOfLines={1}>
-              Hello, {firstName}
-            </Text>
-            <View style={styles.greetingChips}>
-              <View style={[styles.ptChip, { backgroundColor: aqua ? '#CCFBF1' : '#E0F2FE' }]}>
-                <Text style={[styles.ptChipText, { color: aqua ? '#0F766E' : T.navy }]}>
+        {/* 1. Curved Royal Marine Navy Command Crest */}
+        <LinearGradient
+          colors={['#0A3A82', '#104698', '#0A2758']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCrest}
+        >
+          {/* Greeting + Product Line + Branch */}
+          <View style={styles.heroTopRow}>
+            <View style={styles.heroGreetingCol}>
+              <Text style={styles.heroEyebrow}>{getTimeGreeting().toUpperCase()}</Text>
+              <Text style={styles.heroName} numberOfLines={1}>
+                Hello, {firstName}
+              </Text>
+            </View>
+
+            <View style={styles.heroBadgeCol}>
+              <View style={[styles.productLinePill, aqua && styles.productLinePillAqua]}>
+                <Text style={styles.productLinePillText}>
                   {aqua ? '🦐 ' : '🐟 '}
                   {productTypeLabel}
                 </Text>
               </View>
+              <View style={styles.branchGlassPill}>
+                <Icon name="mapPin" size={10} color="#FCD34D" />
+                <Text style={styles.branchGlassText} numberOfLines={1}>
+                  {branchName}
+                </Text>
+              </View>
             </View>
           </View>
-          <View style={styles.branchTag}>
-            <Icon name="mapPin" size={12} color={T.navy} />
-            <Text style={styles.branchTagText} numberOfLines={1}>
-              {branchName}
-            </Text>
-          </View>
-        </View>
 
-        {/* §4.2 Filter Bar (Date Range + Category Filter) */}
-        <View style={styles.filterSection}>
+          {/* Primary One-Tap Seller Actions */}
+          <View style={styles.quickActionRow}>
+            <TouchableOpacity
+              style={styles.quickPrimaryWrap}
+              activeOpacity={0.88}
+              onPress={() => nav.navigate('CreateItem', { mode: 'create' })}
+            >
+              <LinearGradient
+                colors={['#FFA000', '#E58E00']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.quickPrimaryBtn}
+              >
+                <Icon name="plus" size={16} color="#FFFFFF" />
+                <Text style={styles.quickPrimaryText}>Post Fresh Catch</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.quickSecondaryBtn}
+              activeOpacity={0.85}
+              onPress={() => nav.navigate('SellerTabs', { screen: 'Requests' })}
+            >
+              <Icon name="search" size={14} color="#FFFFFF" />
+              <Text style={styles.quickSecondaryText}>Buyer Orders</Text>
+              {buyerRequests.length > 0 && (
+                <View style={styles.quickCountDot}>
+                  <Text style={styles.quickCountText}>{buyerRequests.length}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          {/* Integrated Date & Category Filter Bar */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -525,7 +665,7 @@ export const SellerHomeScreen: React.FC = () => {
                     }
                   }}
                   style={[styles.filterChip, active && styles.filterChipActive]}
-                  activeOpacity={0.8}
+                  activeOpacity={0.82}
                 >
                   <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
                     {preset}
@@ -538,16 +678,13 @@ export const SellerHomeScreen: React.FC = () => {
 
             <TouchableOpacity
               onPress={() => setShowCategorySheet(true)}
-              style={[
-                styles.filterChip,
-                Boolean(selectedCategoryId) && styles.filterChipActive,
-              ]}
-              activeOpacity={0.8}
+              style={[styles.filterChip, Boolean(selectedCategoryId) && styles.filterChipActive]}
+              activeOpacity={0.82}
             >
               <Icon
                 name="fish"
                 size={12}
-                color={selectedCategoryId ? '#fff' : T.navy}
+                color={selectedCategoryId ? T.navy : '#FCD34D'}
               />
               <Text
                 style={[
@@ -560,118 +697,132 @@ export const SellerHomeScreen: React.FC = () => {
               <Icon
                 name="chevronD"
                 size={12}
-                color={selectedCategoryId ? '#fff' : T.text3}
+                color={selectedCategoryId ? T.navy : 'rgba(255,255,255,0.75)'}
               />
             </TouchableOpacity>
           </ScrollView>
-        </View>
+        </LinearGradient>
 
-        {/* §4.3 Summary Tiles (2x2 Grid) */}
-        {loadingDashboard ? (
-          <KpiGridSkeleton />
-        ) : (
-        <View style={styles.kpiGrid}>
-          {[
-            {
-              key: 'active-listings' as DashboardMetricKey,
-              label: 'Active listings',
-              val: String(kpis.activeListings),
-              sub: 'Live & partially sold',
-              icon: 'package',
-              color: T.navy,
-            },
-            {
-              key: 'bids-received' as DashboardMetricKey,
-              label: 'Bids received',
-              val: String(kpis.bidsReceived),
-              sub: 'In selected period',
-              icon: 'gavel',
-              color: T.amber,
-            },
-            {
-              key: 'proposals-submitted' as DashboardMetricKey,
-              label: 'Proposals submitted',
-              val: String(kpis.proposalsSubmitted),
-              sub: 'On buyer requests',
-              icon: 'send',
-              color: T.info,
-            },
-            {
-              key: 'settled-sales' as DashboardMetricKey,
-              label: 'Settled sales revenue',
-              val: fmtINR(kpis.settledSalesRevenue),
-              sub: 'Paid invoices',
-              icon: 'invoice',
-              color: T.green,
-            },
-          ].map(tile => (
-            <TouchableOpacity
-              key={tile.key}
-              style={styles.kpiTile}
-              activeOpacity={0.85}
-              onPress={() => openDrilldown(tile.key, tile.label)}
-            >
-              <View style={styles.kpiTop}>
-                <View style={[styles.kpiIconBox, { backgroundColor: `${tile.color}15` }]}>
-                  <Icon name={tile.icon} size={16} color={tile.color} />
-                </View>
-                <Icon name="chevronR" size={14} color={T.text3} />
+        {/* 2. Floating Compact 2x2 KPI Matrix (§4.3) */}
+        <View style={styles.kpiDeckWrap}>
+          {loadingDashboard ? (
+            <KpiGridSkeleton variant="matrix" />
+          ) : (
+            <View style={styles.kpiMatrixCard}>
+              <View style={styles.kpiMatrixRow}>
+                {kpiCards.slice(0, 2).map((tile, idx) => (
+                  <TouchableOpacity
+                    key={tile.key}
+                    style={[
+                      styles.kpiCell,
+                      idx === 0 && styles.kpiCellBorderRight,
+                      styles.kpiCellBorderBottom,
+                    ]}
+                    activeOpacity={0.78}
+                    onPress={() => openDrilldown(tile.key, tile.label)}
+                  >
+                    <View style={[styles.kpiIconBox, { backgroundColor: tile.softBg }]}>
+                      <Icon name={tile.icon} size={15} color={tile.accent} />
+                    </View>
+                    <View style={styles.kpiCellText}>
+                      <View style={styles.kpiValRow}>
+                        <Text
+                          style={[styles.kpiValue, { color: tile.accent }]}
+                          numberOfLines={1}
+                        >
+                          {tile.val}
+                        </Text>
+                        <Icon name="chevronR" size={12} color="#CBD5E1" />
+                      </View>
+                      <Text style={styles.kpiLabel} numberOfLines={1}>
+                        {tile.label}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
               </View>
-              <Text style={styles.kpiValue} numberOfLines={1}>
-                {loadingDashboard ? '—' : tile.val}
-              </Text>
-              <Text style={styles.kpiLabel} numberOfLines={1}>
-                {tile.label}
-              </Text>
-              <Text style={styles.kpiSub} numberOfLines={1}>
-                {tile.sub}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-        )}
 
-        {/* §4.4 "Needs Attention" Block */}
-        <View style={styles.sectionBlock}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Needs Attention</Text>
-            {totalAttentionCount > 0 && (
-              <View style={styles.attentionCountPill}>
-                <Text style={styles.attentionCountText}>{totalAttentionCount} pending</Text>
-              </View>
-            )}
-          </View>
-
-          {totalAttentionCount === 0 ? (
-            <View style={styles.caughtUpCard}>
-              <View style={styles.caughtUpIcon}>
-                <Icon name="checkCircle" size={18} color={T.green} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.caughtUpTitle}>All caught up</Text>
-                <Text style={styles.caughtUpSub}>
-                  No pending bids, buyer counters, or disputed invoices right now.
-                </Text>
+              <View style={styles.kpiMatrixRow}>
+                {kpiCards.slice(2, 4).map((tile, idx) => (
+                  <TouchableOpacity
+                    key={tile.key}
+                    style={[styles.kpiCell, idx === 0 && styles.kpiCellBorderRight]}
+                    activeOpacity={0.78}
+                    onPress={() => openDrilldown(tile.key, tile.label)}
+                  >
+                    <View style={[styles.kpiIconBox, { backgroundColor: tile.softBg }]}>
+                      <Icon name={tile.icon} size={15} color={tile.accent} />
+                    </View>
+                    <View style={styles.kpiCellText}>
+                      <View style={styles.kpiValRow}>
+                        <Text
+                          style={[styles.kpiValue, { color: tile.accent }]}
+                          numberOfLines={1}
+                        >
+                          {tile.val}
+                        </Text>
+                        <Icon name="chevronR" size={12} color="#CBD5E1" />
+                      </View>
+                      <Text style={styles.kpiLabel} numberOfLines={1}>
+                        {tile.label}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                ))}
               </View>
             </View>
+          )}
+        </View>
+
+        {/* 3. Needs Attention Strip (§4.4) */}
+        <View style={styles.attentionWrap}>
+          {totalAttentionCount === 0 ? (
+            <LinearGradient
+              colors={['#ECFDF5', '#F0FDF4']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.caughtUpStrip}
+            >
+              <View style={styles.caughtUpIconSmall}>
+                <Icon name="checkCircle" size={15} color={T.green} />
+              </View>
+              <Text style={styles.caughtUpInlineText} numberOfLines={1}>
+                <Text style={styles.caughtUpInlineBold}>All caught up</Text>
+                {'  ·  '}No pending bids, counters, or disputes
+              </Text>
+            </LinearGradient>
           ) : (
-            <View style={styles.attentionList}>
+            <View style={{ gap: 8 }}>
+              <View style={styles.sectionHeaderRow}>
+                <View style={styles.sectionTitleGroup}>
+                  <Text style={styles.sectionTitle}>Needs Attention</Text>
+                  <View style={styles.attentionCountPill}>
+                    <Text style={styles.attentionCountText}>{totalAttentionCount} action</Text>
+                  </View>
+                </View>
+              </View>
+              <View style={styles.attentionList}>
               {attention.bidsAwaitingReply > 0 && (
                 <TouchableOpacity
                   style={styles.attentionRow}
                   activeOpacity={0.85}
                   onPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
                 >
-                  <View style={[styles.attentionIcon, { backgroundColor: `${T.amber}18` }]}>
-                    <Icon name="gavel" size={16} color={T.amber} />
+                  <View style={[styles.attentionAccentBar, { backgroundColor: T.amber }]} />
+                  <View style={[styles.attentionIcon, { backgroundColor: '#FFFBEB' }]}>
+                    <Icon name="gavel" size={16} color="#D97706" />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.attentionRowTitle}>
-                      {attention.bidsAwaitingReply} {attention.bidsAwaitingReply === 1 ? 'bid awaiting' : 'bids awaiting'} your reply
+                      {attention.bidsAwaitingReply}{' '}
+                      {attention.bidsAwaitingReply === 1 ? 'bid awaiting' : 'bids awaiting'} your
+                      reply
                     </Text>
-                    <Text style={styles.attentionRowSub}>Tap to review and accept, counter, or decline</Text>
+                    <Text style={styles.attentionRowSub}>
+                      Tap to accept, counter, or decline
+                    </Text>
                   </View>
-                  <Icon name="chevronR" size={16} color={T.amber} />
+                  <Icon name="chevronR" size={16} color="#D97706" />
                 </TouchableOpacity>
               )}
 
@@ -681,12 +832,14 @@ export const SellerHomeScreen: React.FC = () => {
                   activeOpacity={0.85}
                   onPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
                 >
+                  <View style={[styles.attentionAccentBar, { backgroundColor: '#7E22CE' }]} />
                   <View style={[styles.attentionIcon, { backgroundColor: '#F3E8FF' }]}>
                     <Icon name="repeat" size={16} color="#7E22CE" />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.attentionRowTitle}>
-                      {attention.buyerCounters} counter-offer{attention.buyerCounters === 1 ? '' : 's'} from buyers
+                      {attention.buyerCounters} counter-offer
+                      {attention.buyerCounters === 1 ? '' : 's'} from buyers
                     </Text>
                     <Text style={styles.attentionRowSub}>Your turn to respond in negotiation</Text>
                   </View>
@@ -700,14 +853,16 @@ export const SellerHomeScreen: React.FC = () => {
                   activeOpacity={0.85}
                   onPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
                 >
-                  <View style={[styles.attentionIcon, { backgroundColor: `${T.info}18` }]}>
+                  <View style={[styles.attentionAccentBar, { backgroundColor: T.info }]} />
+                  <View style={[styles.attentionIcon, { backgroundColor: '#EFF6FF' }]}>
                     <Icon name="clock" size={16} color={T.info} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.attentionRowTitle}>
-                      {attention.dealsAwaitingDownpayment} deal{attention.dealsAwaitingDownpayment === 1 ? '' : 's'} awaiting buyer downpayment
+                      {attention.dealsAwaitingDownpayment} deal
+                      {attention.dealsAwaitingDownpayment === 1 ? '' : 's'} awaiting downpayment
                     </Text>
-                    <Text style={styles.attentionRowSub}>60-minute buyer settlement window active</Text>
+                    <Text style={styles.attentionRowSub}>60-minute buyer settlement window</Text>
                   </View>
                   {attention.earliestDownpaymentSeconds > 0 ? (
                     <CountdownTimer seedSeconds={attention.earliestDownpaymentSeconds} compact />
@@ -723,236 +878,231 @@ export const SellerHomeScreen: React.FC = () => {
                   activeOpacity={0.85}
                   onPress={() => nav.navigate('InvoiceList', { initialTab: 'Disputed' })}
                 >
-                  <View style={[styles.attentionIcon, { backgroundColor: `${T.danger}18` }]}>
+                  <View style={[styles.attentionAccentBar, { backgroundColor: T.danger }]} />
+                  <View style={[styles.attentionIcon, { backgroundColor: '#FEF2F2' }]}>
                     <Icon name="alert" size={16} color={T.danger} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.attentionRowTitle}>
-                      {attention.disputedInvoices} disputed invoice{attention.disputedInvoices === 1 ? '' : 's'}
+                      {attention.disputedInvoices} disputed invoice
+                      {attention.disputedInvoices === 1 ? '' : 's'}
                     </Text>
-                    <Text style={styles.attentionRowSub}>View invoice details and contact your branch</Text>
+                    <Text style={styles.attentionRowSub}>Review details & contact branch</Text>
                   </View>
                   <Icon name="chevronR" size={16} color={T.danger} />
                 </TouchableOpacity>
               )}
+              </View>
             </View>
           )}
         </View>
 
-        {/* §4.5 "My Live Listings" Horizontal Carousel */}
-        <View style={styles.sectionBlock}>
-          <View style={styles.sectionHeaderRow}>
-            <View>
-              <Text style={styles.sectionTitle}>My Live Listings</Text>
-              <Text style={styles.sectionSubtitle}>Active stock open for buyers</Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
-              style={styles.viewAllBtn}
-            >
-              <Text style={styles.viewAllText}>View all →</Text>
-            </TouchableOpacity>
-          </View>
-
-          {liveListings.length === 0 ? (
-            <Card style={styles.emptyCarouselCard}>
-              <View style={styles.emptyCarouselInner}>
-                <View style={styles.emptyIconCircle}>
-                  <Icon name="package" size={24} color={T.navy} />
-                </View>
-                <Text style={styles.emptyCardTitle}>You have no live listings</Text>
-                <Text style={styles.emptyCardSub}>
-                  List your {productTypeLabel.toLowerCase()} harvest to start receiving bids and direct orders.
-                </Text>
-                <Button
-                  label="+ Create your first listing"
-                  onPress={() => nav.navigate('CreateItem', { mode: 'create' })}
-                  size="sm"
-                  style={{ marginTop: 8 }}
-                />
+        {/* 4. My Live Listings — Reusable Editorial Carousel (§4.5) */}
+        <MarketSectionShowcase
+          variant="listing"
+          title="🐟 My Live Listings"
+          countLabel={`${liveListings.length} live`}
+          actionLabel="View all →"
+          onActionPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
+          style={{ marginTop: 14 }}
+        >
+          {loadingDashboard && liveListings.length === 0 ? (
+            <CarouselCardsSkeleton count={2} tone="navy" />
+          ) : liveListings.length === 0 ? (
+            <View style={styles.emptyShowcaseCard}>
+              <View style={styles.emptyIconCircleNavy}>
+                <Icon name="package" size={24} color={T.navy} />
               </View>
-            </Card>
+              <Text style={styles.emptyCardTitle}>You have no live listings</Text>
+              <Text style={styles.emptyCardSub}>
+                List your {productTypeLabel.toLowerCase()} harvest to start receiving bids and
+                direct orders.
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.88}
+                style={styles.emptyCtaWrap}
+                onPress={() => nav.navigate('CreateItem', { mode: 'create' })}
+              >
+                <LinearGradient
+                  colors={['#FFA000', '#E58E00']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.emptyCtaGrad}
+                >
+                  <Icon name="plus" size={15} color="#FFFFFF" />
+                  <Text style={styles.emptyCtaText}>Create your first listing</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
           ) : (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.horizontalScroll}
             >
-              {liveListings.map(item => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={styles.listingCard}
-                  activeOpacity={0.88}
-                  onPress={() => {
-                    setSelectedItem(item);
-                    nav.navigate('ItemDetailSeller', { listingId: item.id, item });
-                  }}
-                >
-                  <View style={styles.listingCardAccent} />
-                  <View style={styles.listingCardBody}>
-                    <View style={styles.listingTopRow}>
-                      <View style={styles.listingThumb}>
-                        {item.primaryImg && String(item.primaryImg).startsWith('http') ? (
-                          <Image source={{ uri: item.primaryImg }} style={styles.listingThumbImg} />
-                        ) : (
-                          <Text style={{ fontSize: 28 }}>{productIcon(item.sub || item.name)}</Text>
-                        )}
-                      </View>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        {item.itemNo ? (
-                          <Text style={styles.itemNoText} numberOfLines={1}>
-                            {item.itemNo}
-                          </Text>
-                        ) : null}
-                        <Text style={styles.listingName} numberOfLines={1}>
-                          {item.name}
-                        </Text>
-                        <Text style={styles.listingSub} numberOfLines={1}>
-                          {item.sub}
-                        </Text>
-                      </View>
-                      <StatusPill status={item.status} />
-                    </View>
+              {liveListings.map(item => {
+                const expiryProps = resolveMarketExpiryProps(item);
+                const expiryDateText = formatMarketExpiryLabel(item);
+                const stockRatio =
+                  item.totalQty > 0 ? item.remQty / item.totalQty : 1;
 
-                    <View style={styles.listingPriceRow}>
-                      <View>
-                        <Text style={styles.listingPrice}>{item.price}</Text>
-                        <Text style={styles.listingStock}>
-                          {item.remQty} / {item.totalQty} {item.uom} left
-                        </Text>
-                      </View>
-                      {item.bids > 0 && (
-                        <View style={styles.bidCountPill}>
-                          <Icon name="gavel" size={11} color="#fff" />
-                          <Text style={styles.bidCountText}>
-                            {item.bids} {item.bids === 1 ? 'bid' : 'bids'}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-
-                    <View style={styles.listingFooterRow}>
-                      <Text style={styles.expiresLabel}>Expires in</Text>
-                      <CountdownTimer seedSeconds={item.expSecs || 43200} compact />
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              ))}
+                return (
+                  <MarketCard
+                    key={item.id}
+                    variant="listing"
+                    layout="carousel"
+                    title={item.name}
+                    meta={`${item.region || branchName} · ${item.remQty} ${item.uom}`}
+                    speciesHint={item.sub || item.name}
+                    imageUrl={item.primaryImg}
+                    topLeftBadge={item.itemNo}
+                    status={item.status}
+                    countBadge={
+                      item.bids > 0
+                        ? `${item.bids} ${item.bids === 1 ? 'bid' : 'bids'}`
+                        : undefined
+                    }
+                    expiresAt={expiryProps.expiresAt}
+                    seedSeconds={expiryProps.seedSeconds}
+                    expiryLabel={expiryDateText}
+                    progressRatio={stockRatio}
+                    progressLabel={`${item.remQty} / ${item.totalQty} ${item.uom} available`}
+                    priceLabel={item.price}
+                    priceSubLabel={item.freshness || item.sub}
+                    ctaLabel="Manage →"
+                    ctaTone="amber"
+                    onCtaPress={() => {
+                      setSelectedItem(item);
+                      nav.navigate('ItemDetailSeller', { listingId: item.id, item });
+                    }}
+                    onPress={() => {
+                      setSelectedItem(item);
+                      nav.navigate('ItemDetailSeller', { listingId: item.id, item });
+                    }}
+                  />
+                );
+              })}
             </ScrollView>
           )}
-        </View>
+        </MarketSectionShowcase>
 
-        {/* §4.6 "New Buyer Requests" Horizontal Carousel */}
-        <View style={styles.sectionBlock}>
-          <View style={styles.sectionHeaderRow}>
-            <View>
-              <Text style={styles.sectionTitle}>New Buyer Requests</Text>
-              <Text style={styles.sectionSubtitle}>Open {productTypeLabel} requirements</Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => nav.navigate('SellerTabs', { screen: 'Requests' })}
-              style={styles.viewAllBtn}
-            >
-              <Text style={styles.viewAllText}>View all →</Text>
-            </TouchableOpacity>
-          </View>
-
-          {buyerRequests.length === 0 ? (
-            <Card style={styles.emptyCarouselCard}>
-              <View style={styles.emptyCarouselInner}>
-                <Icon name="search" size={22} color={T.amber} />
-                <Text style={styles.emptyCardTitle}>No open buyer requests right now</Text>
-                <Text style={styles.emptyCardSub}>
-                  We will notify you when buyers post new {productTypeLabel.toLowerCase()} requirements.
-                </Text>
+        {/* 5. New Buyer Requests — Reusable Editorial Carousel (§4.6) */}
+        <MarketSectionShowcase
+          variant="request"
+          title="📦 New Buyer Requests"
+          countLabel={`${buyerRequests.length} open`}
+          actionLabel="See all →"
+          onActionPress={() => nav.navigate('SellerTabs', { screen: 'Requests' })}
+          style={{ marginTop: 14 }}
+        >
+          {loadingDashboard && buyerRequests.length === 0 ? (
+            <CarouselCardsSkeleton count={2} tone="amber" />
+          ) : buyerRequests.length === 0 ? (
+            <View style={styles.emptyShowcaseCard}>
+              <View style={styles.emptyIconCircleAmber}>
+                <Icon name="search" size={22} color="#D97706" />
               </View>
-            </Card>
+              <Text style={styles.emptyCardTitle}>No open buyer requests right now</Text>
+              <Text style={styles.emptyCardSub}>
+                We will notify you when verified buyers post new {productTypeLabel.toLowerCase()}{' '}
+                orders.
+              </Text>
+            </View>
           ) : (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.horizontalScroll}
             >
-              {buyerRequests.map(req => (
-                <TouchableOpacity
-                  key={req.id}
-                  style={styles.requestCard}
-                  activeOpacity={0.88}
-                  onPress={() => {
-                    setSelectedRequest(req);
-                    nav.navigate('BuyerRequestDetail', { requestId: req.id, request: req });
-                  }}
-                >
-                  <View style={[styles.listingCardAccent, { backgroundColor: T.amber }]} />
-                  <View style={styles.listingCardBody}>
-                    <View style={styles.reqHeaderRow}>
-                      <View style={styles.reqBuyerBadge}>
-                        <Text style={styles.reqBuyerBadgeText}>{req.buyer}</Text>
-                      </View>
-                      <View style={styles.reqLocRow}>
-                        <Icon name="mapPin" size={11} color={T.text3} />
-                        <Text style={styles.reqLocText} numberOfLines={1}>
-                          {req.loc}
-                        </Text>
-                      </View>
-                    </View>
+              {buyerRequests.map(req => {
+                const expiryProps = resolveMarketExpiryProps(req);
+                const expiryDateText = formatMarketExpiryLabel(req);
 
-                    <View style={styles.reqProductRow}>
-                      <View style={styles.reqEmojiBox}>
-                        <Text style={{ fontSize: 26 }}>{productIcon(req.sub || req.product)}</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.listingName} numberOfLines={1}>
-                          {req.product}
-                        </Text>
-                        <Text style={styles.listingSub} numberOfLines={1}>
-                          {req.sub} · {req.qty} needed
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.reqPriceStrip}>
-                      <View>
-                        <Text style={styles.reqPriceLabel}>Target Price</Text>
-                        <Text style={styles.reqPriceVal}>{req.price}</Text>
-                      </View>
-                      <CountdownTimer seedSeconds={req.expSecs || 28800} compact />
-                    </View>
-
-                    <Button
-                      label="Submit proposal"
-                      size="sm"
-                      fullWidth
-                      onPress={() => {
-                        setSelectedRequest(req);
-                        nav.navigate('BuyerRequestDetail', {
-                          requestId: req.id,
-                          request: req,
-                          openProposalSheet: true,
-                        });
-                      }}
-                    />
-                  </View>
-                </TouchableOpacity>
-              ))}
+                return (
+                  <MarketCard
+                    key={req.id}
+                    variant="request"
+                    layout="carousel"
+                    title={req.product}
+                    meta={`${req.qty} · ${req.loc}`}
+                    speciesHint={req.sub || req.product}
+                    topLeftBadge={req.buyer}
+                    topRightBadge="Buying Demand"
+                    expiresAt={expiryProps.expiresAt}
+                    seedSeconds={expiryProps.seedSeconds}
+                    expiryLabel={expiryDateText}
+                    priceLabel={req.price}
+                    priceSubLabel={req.sub}
+                    ctaLabel="Quote →"
+                    ctaTone="navy"
+                    onCtaPress={() => {
+                      setSelectedRequest(req);
+                      nav.navigate('BuyerRequestDetail', {
+                        requestId: req.id,
+                        request: req,
+                        openProposalSheet: true,
+                      });
+                    }}
+                    onPress={() => {
+                      setSelectedRequest(req);
+                      nav.navigate('BuyerRequestDetail', { requestId: req.id, request: req });
+                    }}
+                  />
+                );
+              })}
             </ScrollView>
           )}
-        </View>
+        </MarketSectionShowcase>
 
-        {/* §4.7 Sales Pipeline (Compact 4-Step Strip) */}
+        {/* 6. Sales Pipeline Visual Stepper (§4.7) */}
         <View style={styles.sectionBlock}>
-          <Text style={styles.sectionTitle}>Sales Pipeline</Text>
-          <Card style={styles.pipelineCard}>
+          <View style={styles.sectionHeaderRow}>
+            <View>
+              <Text style={styles.sectionTitle}>Sales Pipeline</Text>
+              <Text style={styles.sectionSubtitle}>Deal progress from acceptance to payout</Text>
+            </View>
+          </View>
+
+          <View style={styles.pipelineCard}>
             <View style={styles.pipelineRow}>
               {[
-                { step: '1', label: 'Offer accepted', count: pipeline.offerAccepted, color: T.amber },
-                { step: '2', label: 'Downpayment verified', count: pipeline.downpaymentVerified, color: T.info },
-                { step: '3', label: 'Contract & dispatch', count: pipeline.contractAndDispatch, color: T.navy },
-                { step: '4', label: 'Invoice settled', count: pipeline.invoiceSettled, color: T.green },
+                {
+                  step: '1',
+                  label: 'Offer\naccepted',
+                  count: pipeline.offerAccepted,
+                  color: '#D97706',
+                  bg: '#FFFBEB',
+                },
+                {
+                  step: '2',
+                  label: 'Downpay\nverified',
+                  count: pipeline.downpaymentVerified,
+                  color: '#0284C7',
+                  bg: '#F0F9FF',
+                },
+                {
+                  step: '3',
+                  label: 'Contract &\ndispatch',
+                  count: pipeline.contractAndDispatch,
+                  color: T.navy,
+                  bg: '#EFF6FF',
+                },
+                {
+                  step: '4',
+                  label: 'Invoice\nsettled',
+                  count: pipeline.invoiceSettled,
+                  color: T.green,
+                  bg: '#ECFDF5',
+                },
               ].map((s, idx) => (
                 <React.Fragment key={s.step}>
                   <View style={styles.pipelineStep}>
-                    <View style={[styles.pipelineCircle, { backgroundColor: `${s.color}18`, borderColor: s.color }]}>
+                    <View
+                      style={[
+                        styles.pipelineCircle,
+                        { backgroundColor: s.bg, borderColor: s.color },
+                      ]}
+                    >
                       <Text style={[styles.pipelineCount, { color: s.color }]}>{s.count}</Text>
                     </View>
                     <Text style={styles.pipelineLabel}>{s.label}</Text>
@@ -961,7 +1111,7 @@ export const SellerHomeScreen: React.FC = () => {
                 </React.Fragment>
               ))}
             </View>
-          </Card>
+          </View>
         </View>
       </ScrollView>
 
@@ -978,10 +1128,14 @@ export const SellerHomeScreen: React.FC = () => {
             onPress={() => setShowCategorySheet(false)}
           />
           <View style={styles.sheetContainer}>
+            <View style={styles.sheetHandle} />
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Filter by Category</Text>
-              <TouchableOpacity onPress={() => setShowCategorySheet(false)}>
-                <Icon name="x" size={20} color={T.text2} />
+              <TouchableOpacity
+                onPress={() => setShowCategorySheet(false)}
+                style={styles.sheetCloseBtn}
+              >
+                <Icon name="x" size={16} color={T.text2} />
               </TouchableOpacity>
             </View>
             <TouchableOpacity
@@ -991,7 +1145,9 @@ export const SellerHomeScreen: React.FC = () => {
                 setShowCategorySheet(false);
               }}
             >
-              <Text style={[styles.catOptionText, !selectedCategoryId && styles.catOptionTextActive]}>
+              <Text
+                style={[styles.catOptionText, !selectedCategoryId && styles.catOptionTextActive]}
+              >
                 All categories
               </Text>
               {!selectedCategoryId && <Icon name="check" size={16} color={T.navy} />}
@@ -1025,11 +1181,11 @@ export const SellerHomeScreen: React.FC = () => {
         animationType="fade"
         onRequestClose={() => setShowCustomDateModal(false)}
       >
-        <View style={styles.sheetOverlay}>
+        <View style={styles.centerModalOverlay}>
           <View style={styles.customDateBox}>
             <Text style={styles.sheetTitle}>Custom Date Range</Text>
             <Text style={styles.customDateHint}>Enter dates in YYYY-MM-DD format</Text>
-            <View style={{ gap: 10, marginVertical: 12 }}>
+            <View style={{ gap: 10, marginVertical: 14 }}>
               <View>
                 <Text style={styles.inputLabel}>From Date</Text>
                 <TextInput
@@ -1083,7 +1239,8 @@ export const SellerHomeScreen: React.FC = () => {
             style={StyleSheet.absoluteFill}
             onPress={() => setDrilldownMetric(null)}
           />
-          <View style={[styles.sheetContainer, { maxHeight: '75%' }]}>
+          <View style={[styles.sheetContainer, { maxHeight: '76%' }]}>
+            <View style={styles.sheetHandle} />
             <View style={styles.sheetHeader}>
               <View>
                 <Text style={styles.sheetTitle}>{drilldownTitle}</Text>
@@ -1091,8 +1248,11 @@ export const SellerHomeScreen: React.FC = () => {
                   {datePreset} · {selectedCategoryName}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setDrilldownMetric(null)}>
-                <Icon name="x" size={20} color={T.text2} />
+              <TouchableOpacity
+                onPress={() => setDrilldownMetric(null)}
+                style={styles.sheetCloseBtn}
+              >
+                <Icon name="x" size={16} color={T.text2} />
               </TouchableOpacity>
             </View>
 
@@ -1125,6 +1285,7 @@ export const SellerHomeScreen: React.FC = () => {
                     <TouchableOpacity
                       style={styles.drilldownRow}
                       onPress={() => handleDrilldownRowPress(item)}
+                      activeOpacity={0.75}
                     >
                       <View style={{ flex: 1 }}>
                         <Text style={styles.drilldownRowTitle} numberOfLines={1}>
@@ -1137,9 +1298,7 @@ export const SellerHomeScreen: React.FC = () => {
                         ) : null}
                       </View>
                       <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                        {rightVal ? (
-                          <Text style={styles.drilldownRowVal}>{rightVal}</Text>
-                        ) : null}
+                        {rightVal ? <Text style={styles.drilldownRowVal}>{rightVal}</Text> : null}
                         {item.status ? <StatusPill status={item.status} /> : null}
                       </View>
                     </TouchableOpacity>
@@ -1147,16 +1306,18 @@ export const SellerHomeScreen: React.FC = () => {
                 }}
                 ListEmptyComponent={
                   <View style={{ padding: 28, alignItems: 'center' }}>
-                    <Text style={styles.customDateHint}>
-                      No records found for this period.
-                    </Text>
+                    <Text style={styles.customDateHint}>No records found for this period.</Text>
                   </View>
                 }
               />
             )}
 
-            <TouchableOpacity style={styles.drilldownFooterBtn} onPress={handleDrilldownViewAll}>
-              <Text style={styles.drilldownFooterText}>View all →</Text>
+            <TouchableOpacity
+              style={styles.drilldownFooterBtn}
+              onPress={handleDrilldownViewAll}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.drilldownFooterText}>View all in tab →</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1166,199 +1327,517 @@ export const SellerHomeScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
-  greetingBar: {
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  scrollContent: { paddingBottom: 32 },
+
+  // 1. Curved Royal Marine Navy Command Crest
+  heroCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    paddingTop: 12,
+    paddingBottom: 30,
+    gap: 11,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  heroTopRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
-    backgroundColor: T.card,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
     gap: 10,
   },
-  greetingLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  greetingTitle: { fontSize: 18, fontWeight: '900', color: T.text1 },
-  greetingChips: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ptChip: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12 },
-  ptChipText: { fontSize: 11, fontWeight: '800' },
-  branchTag: {
+  heroGreetingCol: { flex: 1, gap: 2 },
+  heroEyebrow: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#FCD34D',
+    letterSpacing: 1,
+  },
+  heroName: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  heroBadgeCol: {
+    alignItems: 'flex-end',
+    gap: 5,
+    maxWidth: 168,
+  },
+  productLinePill: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.32)',
+    paddingHorizontal: 10,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+  },
+  productLinePillAqua: {
+    backgroundColor: 'rgba(16, 185, 129, 0.28)',
+    borderColor: 'rgba(110, 231, 183, 0.5)',
+  },
+  productLinePillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  branchGlassPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
-    backgroundColor: `${T.navy}08`,
-    maxWidth: 150,
+    backgroundColor: 'rgba(0,0,0,0.2)',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
-  branchTagText: { fontSize: 11, fontWeight: '700', color: T.navy },
+  branchGlassText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: 'rgba(255,255,255,0.88)',
+  },
 
-  filterSection: { paddingTop: 10, paddingBottom: 4 },
-  filterScroll: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
+  // Quick One-Tap Seller Actions
+  quickActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+  },
+  quickPrimaryWrap: {
+    flex: 1.25,
+    borderRadius: 13,
+    overflow: 'hidden',
+    shadowColor: '#E58E00',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  quickPrimaryBtn: {
+    height: 44,
+    borderRadius: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  quickPrimaryText: {
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  quickSecondaryBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+  },
+  quickSecondaryText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  quickCountDot: {
+    backgroundColor: T.amber,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickCountText: {
+    fontSize: 10.5,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+
+  // Filter Bar inside Crest
+  filterScroll: {
+    paddingHorizontal: 16,
+    gap: 7,
+    alignItems: 'center',
+  },
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 34,
+    height: 32,
     paddingHorizontal: 12,
-    borderRadius: 17,
-    backgroundColor: T.card,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
-  filterChipActive: { backgroundColor: T.navy, borderColor: T.navy },
-  filterChipText: { fontSize: 12, fontWeight: '700', color: T.text2 },
-  filterChipTextActive: { color: '#fff' },
-  filterDivider: { width: 1, height: 20, backgroundColor: T.cardBorder, marginHorizontal: 2 },
+  filterChipActive: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FFFFFF',
+  },
+  filterChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: 'rgba(255,255,255,0.88)',
+  },
+  filterChipTextActive: {
+    color: T.navy,
+    fontWeight: '900',
+  },
+  filterDivider: {
+    width: 1,
+    height: 18,
+    backgroundColor: 'rgba(255,255,255,0.24)',
+    marginHorizontal: 2,
+  },
 
-  kpiGrid: {
+  // 2. Floating Compact 2x2 KPI Matrix
+  kpiDeckWrap: {
+    paddingHorizontal: 14,
+    marginTop: -20,
+  },
+  kpiMatrixCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.08,
+    shadowRadius: 14,
+    elevation: 4,
+  },
+  kpiMatrixRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    paddingTop: 10,
+  },
+  kpiCell: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
   },
-  kpiTile: {
-    width: '48%',
-    flexGrow: 1,
-    backgroundColor: T.card,
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: T.cardBorder,
-    ...T.shadowSoft,
+  kpiCellBorderRight: {
+    borderRightWidth: 1,
+    borderRightColor: '#EEF2F6',
   },
-  kpiTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  kpiIconBox: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  kpiValue: { fontSize: 22, fontWeight: '900', color: T.text1, fontVariant: ['tabular-nums'] },
-  kpiLabel: { fontSize: 12, fontWeight: '800', color: T.text1, marginTop: 2 },
-  kpiSub: { fontSize: 11, color: T.text3, marginTop: 1 },
+  kpiCellBorderBottom: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2F6',
+  },
+  kpiIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kpiCellText: { flex: 1, gap: 1 },
+  kpiValRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  kpiValue: {
+    fontSize: 18,
+    fontWeight: '900',
+    color: T.text1,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.3,
+  },
+  kpiLabel: { fontSize: 11.5, fontWeight: '700', color: T.text2 },
 
-  sectionBlock: { paddingHorizontal: 16, marginTop: 18, gap: 10 },
-  sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sectionTitle: { fontSize: 16, fontWeight: '900', color: T.text1 },
-  sectionSubtitle: { fontSize: 11, color: T.text3, fontWeight: '600', marginTop: 1 },
-  viewAllBtn: { paddingVertical: 4, paddingLeft: 8 },
-  viewAllText: { fontSize: 12, fontWeight: '800', color: T.navy },
+  // 3. Needs Attention
+  attentionWrap: { paddingHorizontal: 14, marginTop: 12 },
+  caughtUpStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  caughtUpIconSmall: {
+    width: 26,
+    height: 26,
+    borderRadius: 9,
+    backgroundColor: '#D1FAE5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  caughtUpInlineText: { flex: 1, fontSize: 12, color: '#047857', fontWeight: '500' },
+  caughtUpInlineBold: { fontWeight: '800', color: '#065F46' },
+
+  sectionBlock: { paddingHorizontal: 14, marginTop: 14, gap: 10 },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sectionTitle: { fontSize: 16, fontWeight: '900', color: T.text1, letterSpacing: -0.2 },
+  sectionSubtitle: { fontSize: 11.5, color: T.text3, fontWeight: '600', marginTop: 1 },
 
   attentionCountPill: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 10,
-    backgroundColor: `${T.amber}20`,
+    borderRadius: 999,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
   },
-  attentionCountText: { fontSize: 11, fontWeight: '800', color: T.amber },
+  attentionCountText: { fontSize: 11, fontWeight: '800', color: '#B45309' },
+
   caughtUpCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 14,
-    borderRadius: 12,
-    backgroundColor: '#ECFDF5',
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#A7F3D0',
   },
   caughtUpIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     backgroundColor: '#D1FAE5',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  caughtUpTitle: { fontSize: 13, fontWeight: '800', color: '#065F46' },
-  caughtUpSub: { fontSize: 11, color: '#047857', marginTop: 1 },
+  caughtUpTitle: { fontSize: 13.5, fontWeight: '800', color: '#065F46' },
+  caughtUpSub: { fontSize: 11.5, color: '#047857', marginTop: 1, lineHeight: 16 },
 
   attentionList: { gap: 8 },
   attentionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    backgroundColor: T.card,
-    borderRadius: 12,
+    gap: 11,
+    paddingVertical: 12,
+    paddingRight: 13,
+    paddingLeft: 0,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 15,
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
-  attentionIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  attentionAccentBar: { width: 4, alignSelf: 'stretch' },
+  attentionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   attentionRowTitle: { fontSize: 13, fontWeight: '800', color: T.text1 },
   attentionRowSub: { fontSize: 11, color: T.text2, marginTop: 1 },
 
-  horizontalScroll: { gap: 12, paddingRight: 8 },
-  listingCard: {
-    width: 280,
-    borderRadius: 14,
-    backgroundColor: T.card,
+  // 4 & 5. Gradient Carousels (Listings Navy + Buyer Orders Amber)
+  listingsShowcase: {
+    marginHorizontal: 14,
+    marginTop: 16,
+    borderRadius: 22,
+    paddingVertical: 14,
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#BFDBFE',
+    gap: 12,
+    shadowColor: '#0A3A82',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
+    elevation: 3,
+  },
+  ordersShowcase: {
+    marginHorizontal: 14,
+    marginTop: 16,
+    borderRadius: 22,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    gap: 12,
+    shadowColor: '#B45309',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.07,
+    shadowRadius: 14,
+    elevation: 3,
+  },
+  showcaseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+  },
+  showcaseTitleNavy: { fontSize: 16, fontWeight: '900', color: T.navy, letterSpacing: -0.2 },
+  showcaseTitleAmber: { fontSize: 16, fontWeight: '900', color: '#92400E', letterSpacing: -0.2 },
+  countPillNavy: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 9,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+  },
+  countPillNavyText: { fontSize: 11, fontWeight: '800', color: T.navy },
+  countPillAmber: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    paddingHorizontal: 9,
+    paddingVertical: 2.5,
+    borderRadius: 999,
+  },
+  countPillAmberText: { fontSize: 11, fontWeight: '800', color: '#B45309' },
+  viewAllPillNavy: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  viewAllNavyText: { fontSize: 11.5, fontWeight: '800', color: T.navy },
+  viewAllPillAmber: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  viewAllAmberText: { fontSize: 11.5, fontWeight: '800', color: '#B45309' },
+
+  horizontalScroll: { paddingHorizontal: 14, gap: 12, paddingBottom: 4 },
+  listingCard: {
+    width: 276,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
     overflow: 'hidden',
+    shadowColor: '#0A3A82',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
   requestCard: {
-    width: 280,
-    borderRadius: 14,
-    backgroundColor: T.card,
+    width: 276,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#FDE68A',
     overflow: 'hidden',
+    shadowColor: '#B45309',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
-  listingCardAccent: { height: 3, backgroundColor: T.navy },
+  listingCardTopBar: { height: 3.5, backgroundColor: T.navy },
+  requestCardTopBar: { height: 3.5, backgroundColor: T.amber },
   listingCardBody: { padding: 13, gap: 10 },
   listingTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   listingThumb: {
     width: 48,
     height: 48,
-    borderRadius: 10,
-    backgroundColor: `${T.navy}08`,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   listingThumbImg: { width: '100%', height: '100%' },
   itemNoText: { fontSize: 10, fontWeight: '800', color: T.navy, letterSpacing: 0.3 },
-  listingName: { fontSize: 15, fontWeight: '800', color: T.text1 },
-  listingSub: { fontSize: 12, color: T.text2, fontWeight: '600' },
-  listingPriceRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  listingName: { fontSize: 14.5, fontWeight: '900', color: T.text1 },
+  listingSub: { fontSize: 11.5, color: T.text2, fontWeight: '600' },
+
+  listingPriceBox: {
     padding: 10,
-    borderRadius: 10,
-    backgroundColor: T.bg,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#EEF2F6',
+    gap: 6,
   },
-  listingPrice: { fontSize: 17, fontWeight: '900', color: T.navy, fontVariant: ['tabular-nums'] },
-  listingStock: { fontSize: 11, color: T.text2, fontWeight: '600', marginTop: 1 },
+  listingPriceTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  listingPrice: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: T.navy,
+    fontVariant: ['tabular-nums'],
+  },
+  stockTrack: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  stockFill: {
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: T.green,
+  },
+  listingStock: { fontSize: 11, color: T.text2, fontWeight: '600' },
   bidCountPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingVertical: 3.5,
+    borderRadius: 999,
     backgroundColor: T.amber,
   },
-  bidCountText: { fontSize: 11, fontWeight: '800', color: '#fff' },
-  listingFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  expiresLabel: { fontSize: 11, color: T.text3, fontWeight: '600' },
+  bidCountText: { fontSize: 10.5, fontWeight: '900', color: '#FFFFFF' },
+  listingFooterRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  expiresWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  expiresLabel: { fontSize: 11, color: T.text3, fontWeight: '700' },
 
   reqHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   reqBuyerBadge: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: `${T.amber}18`,
+    borderRadius: 999,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
   },
-  reqBuyerBadgeText: { fontSize: 11, fontWeight: '800', color: T.amber },
+  reqBuyerBadgeText: { fontSize: 10.5, fontWeight: '800', color: '#B45309' },
   reqLocRow: { flexDirection: 'row', alignItems: 'center', gap: 3, maxWidth: 140 },
   reqLocText: { fontSize: 11, color: T.text3, fontWeight: '600' },
   reqProductRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   reqEmojiBox: {
     width: 44,
     height: 44,
-    borderRadius: 10,
-    backgroundColor: `${T.amber}12`,
+    borderRadius: 12,
+    backgroundColor: '#FFFBEB',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1367,48 +1846,150 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 10,
-    borderRadius: 10,
-    backgroundColor: T.bg,
+    borderRadius: 12,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
   },
-  reqPriceLabel: { fontSize: 10, color: T.text3, fontWeight: '700', textTransform: 'uppercase' },
-  reqPriceVal: { fontSize: 16, fontWeight: '900', color: T.amber, fontVariant: ['tabular-nums'] },
-
-  emptyCarouselCard: { padding: 18 },
-  emptyCarouselInner: { alignItems: 'center', gap: 6 },
-  emptyIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: `${T.navy}10`,
+  reqPriceLabel: { fontSize: 9.5, color: '#B45309', fontWeight: '800', letterSpacing: 0.5 },
+  reqPriceVal: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#92400E',
+    fontVariant: ['tabular-nums'],
+  },
+  quoteBtnWrap: { borderRadius: 11, overflow: 'hidden' },
+  quoteBtnGrad: {
+    height: 38,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
   },
-  emptyCardTitle: { fontSize: 15, fontWeight: '800', color: T.text1 },
-  emptyCardSub: { fontSize: 12, color: T.text2, textAlign: 'center', lineHeight: 18 },
+  quoteBtnText: { fontSize: 12.5, fontWeight: '900', color: '#FFFFFF' },
 
-  pipelineCard: { padding: 14 },
+  emptyShowcaseCard: {
+    marginHorizontal: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyIconCircleNavy: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  emptyIconCircleAmber: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: '#FFFBEB',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  emptyCardTitle: { fontSize: 15, fontWeight: '900', color: T.text1, textAlign: 'center' },
+  emptyCardSub: {
+    fontSize: 12,
+    color: T.text2,
+    textAlign: 'center',
+    lineHeight: 18,
+    maxWidth: 280,
+  },
+  emptyCtaWrap: {
+    marginTop: 8,
+    borderRadius: 13,
+    overflow: 'hidden',
+    shadowColor: '#E58E00',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
+  },
+  emptyCtaGrad: {
+    height: 44,
+    paddingHorizontal: 20,
+    borderRadius: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  emptyCtaText: { fontSize: 13.5, fontWeight: '900', color: '#FFFFFF' },
+
+  // 6. Sales Pipeline Card
+  pipelineCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.05,
+    shadowRadius: 10,
+    elevation: 2,
+  },
   pipelineRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  pipelineStep: { flex: 1, alignItems: 'center', gap: 6 },
+  pipelineStep: { flex: 1, alignItems: 'center', gap: 7 },
   pipelineCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 42,
+    height: 42,
+    borderRadius: 15,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pipelineCount: { fontSize: 15, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  pipelineLabel: { fontSize: 10, fontWeight: '700', color: T.text2, textAlign: 'center', lineHeight: 13 },
-  pipelineConnector: { width: 16, height: 2, backgroundColor: T.cardBorder, marginTop: 18 },
+  pipelineCount: { fontSize: 16, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  pipelineLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: T.text2,
+    textAlign: 'center',
+    lineHeight: 13.5,
+  },
+  pipelineConnector: {
+    width: 16,
+    height: 2,
+    backgroundColor: '#CBD5E1',
+    marginTop: 20,
+    borderRadius: 1,
+  },
 
-  sheetOverlay: { flex: 1, backgroundColor: T.overlay, justifyContent: 'flex-end' },
+  // Modals
+  sheetOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(10, 29, 55, 0.5)',
+    justifyContent: 'flex-end',
+  },
+  centerModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(10, 29, 55, 0.5)',
+    justifyContent: 'center',
+    paddingHorizontal: 22,
+  },
   sheetContainer: {
-    backgroundColor: T.card,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    padding: 20,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    paddingHorizontal: 20,
+    paddingTop: 10,
     paddingBottom: 28,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 99,
+    backgroundColor: '#CBD5E1',
+    alignSelf: 'center',
+    marginBottom: 10,
   },
   sheetHeader: {
     flexDirection: 'row',
@@ -1416,39 +1997,51 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
+    borderBottomColor: '#EEF2F6',
     marginBottom: 8,
   },
-  sheetTitle: { fontSize: 16, fontWeight: '800', color: T.text1 },
+  sheetCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetTitle: { fontSize: 17, fontWeight: '900', color: T.text1 },
   catOption: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 13,
-    paddingHorizontal: 10,
-    borderRadius: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
   },
-  catOptionActive: { backgroundColor: `${T.navy}08` },
+  catOptionActive: { backgroundColor: '#EFF6FF' },
   catOptionText: { fontSize: 14, fontWeight: '600', color: T.text1 },
   catOptionTextActive: { fontWeight: '800', color: T.navy },
 
   customDateBox: {
-    backgroundColor: T.card,
-    marginHorizontal: 24,
-    marginBottom: '40%',
-    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
     padding: 20,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+    elevation: 8,
   },
   customDateHint: { fontSize: 12, color: T.text3, marginTop: 2 },
   inputLabel: { fontSize: 12, fontWeight: '700', color: T.text2, marginBottom: 4 },
   dateInput: {
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: T.cardBorder,
-    backgroundColor: T.bg,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 12,
     fontSize: 14,
+    fontWeight: '700',
     color: T.text1,
   },
 
@@ -1458,19 +2051,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
+    borderBottomColor: '#EEF2F6',
     gap: 10,
   },
-  drilldownRowTitle: { fontSize: 14, fontWeight: '700', color: T.text1 },
+  drilldownRowTitle: { fontSize: 14, fontWeight: '800', color: T.text1 },
   drilldownRowSub: { fontSize: 12, color: T.text3, marginTop: 2 },
-  drilldownRowVal: { fontSize: 14, fontWeight: '800', color: T.navy },
+  drilldownRowVal: { fontSize: 14, fontWeight: '900', color: T.navy },
   drilldownFooterBtn: {
     marginTop: 12,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: `${T.navy}10`,
+    height: 46,
+    borderRadius: 13,
+    backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  drilldownFooterText: { fontSize: 13, fontWeight: '800', color: T.navy },
+  drilldownFooterText: { fontSize: 13.5, fontWeight: '800', color: T.navy },
 });

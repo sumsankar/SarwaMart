@@ -16,6 +16,11 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
 import { Icon } from '../../components/ui/Icon';
 import { ListCardSkeleton } from '../../components/ui/Skeleton';
+import {
+  MarketCard,
+  formatMarketExpiryLabel,
+  resolveMarketExpiryProps,
+} from '../../components/ui/MarketCard';
 import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
@@ -153,65 +158,29 @@ export const BuyerRequestsListScreen: React.FC = () => {
         });
       };
 
+      const expiryProps = resolveMarketExpiryProps(req);
+      const expiryDateText = formatMarketExpiryLabel(req);
+
       return (
-        <TouchableOpacity
+        <MarketCard
+          variant="request"
+          layout="list"
+          title={req.product}
+          meta={`${req.sub} · ${req.remQty} ${req.uom} needed`}
+          secondaryMeta={req.note || `${req.loc} · ${req.time}`}
+          speciesHint={req.sub || req.product}
+          topLeftBadge={req.buyer}
+          topRightBadge="Buying Demand"
+          expiresAt={expiryProps.expiresAt}
+          seedSeconds={expiryProps.seedSeconds}
+          expiryLabel={expiryDateText}
+          priceLabel={req.price}
+          priceSubLabel={`Target · ${req.loc}`}
+          ctaLabel="Submit Proposal →"
+          ctaTone="navy"
+          onCtaPress={() => openDetail(true)}
           onPress={() => openDetail(false)}
-          style={styles.card}
-          activeOpacity={0.88}
-        >
-          <View style={styles.accent} />
-          <View style={styles.cardBody}>
-            <View style={styles.headerRow}>
-              <View style={styles.buyerBadge}>
-                <Text style={styles.buyerBadgeText}>{req.buyer}</Text>
-              </View>
-              <View style={styles.metaRow}>
-                <Icon name="mapPin" size={11} color={T.text3} />
-                <Text style={styles.meta} numberOfLines={1}>
-                  {req.loc} · {req.time}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.productRow}>
-              <View style={styles.iconBox}>
-                <Text style={styles.iconText}>{productIcon(req.sub || req.product)}</Text>
-              </View>
-              <View style={styles.productInfo}>
-                <Text style={styles.product} numberOfLines={1}>
-                  {req.product}
-                </Text>
-                <Text style={styles.productMeta}>
-                  {req.sub} · {req.remQty} {req.uom} needed
-                </Text>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={styles.targetLabel}>TARGET</Text>
-                <Text style={styles.priceRight} numberOfLines={1}>
-                  {req.price}
-                </Text>
-              </View>
-            </View>
-
-            {req.note ? (
-              <Text style={styles.note} numberOfLines={2}>
-                {req.note}
-              </Text>
-            ) : null}
-
-            <View style={styles.footerRow}>
-              <View style={styles.timerRow}>
-                <Text style={styles.timerLabel}>Closes in</Text>
-                <CountdownTimer seedSeconds={req.expSecs || 28800} compact />
-              </View>
-              <Button
-                label="Submit Proposal →"
-                onPress={() => openDetail(true)}
-                size="sm"
-              />
-            </View>
-          </View>
-        </TouchableOpacity>
+        />
       );
     },
     [nav, setSelectedRequest]

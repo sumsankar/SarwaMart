@@ -21,6 +21,12 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { Logo } from '../../components/ui/Logo';
 import { CountdownTimer, parseDurationStringToSeconds } from '../../components/ui/CountdownTimer';
 import { CarouselCardsSkeleton } from '../../components/ui/Skeleton';
+import {
+  MarketCard,
+  MarketSectionShowcase,
+  formatMarketExpiryLabel,
+  resolveMarketExpiryProps,
+} from '../../components/ui/MarketCard';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
@@ -906,29 +912,13 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
         ];
 
   const listingsSection = (
-    <LinearGradient
-      colors={['#EBF3FF', '#F5F9FF', '#FFFFFF']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.listingsGradientBox}
+    <MarketSectionShowcase
+      variant="listing"
+      title="🐟 Live Seller Stock"
+      countLabel={`${filteredItems.length} live`}
+      actionLabel="Explore ›"
+      onActionPress={() => showPrompt('browseItems')}
     >
-      <View style={styles.storySectionHeaderPadded}>
-        <View style={styles.sectionTitleGroup}>
-          <Text style={styles.storySectionTitleNavy}>🐟 Live Seller Stock</Text>
-          <View style={styles.countPillNavy}>
-            <Text style={styles.countPillNavyText}>{filteredItems.length} live</Text>
-          </View>
-        </View>
-        <TouchableOpacity
-          onPress={() => showPrompt('browseItems')}
-          style={styles.storyHeaderRight}
-          activeOpacity={0.75}
-        >
-          <Text style={styles.storyVerifiedTag}>Explore</Text>
-          <Icon name="chevronR" size={13} color={T.navy} />
-        </TouchableOpacity>
-      </View>
-
       {filteredItems.length === 0 ? (
         <View style={{ paddingHorizontal: 12 }}>
           <SectionPlaceholder
@@ -951,107 +941,44 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
               item.images && item.images.length > 0
                 ? item.images.find((img: any) => img.isCover)?.imageUrl || item.images[0].imageUrl
                 : null;
-            const localPhoto = getSpeciesPhoto(item.subcategory || item.category || item.name);
-            const expiryProps = resolveEntryExpiryProps(item);
-            const expiryDateText = formatExpiryDateLabel(item);
+            const expiryProps = resolveMarketExpiryProps(item);
+            const expiryDateText = formatMarketExpiryLabel(item);
 
             return (
-              <TouchableOpacity
+              <MarketCard
                 key={item.id}
+                variant="listing"
+                layout="carousel"
+                title={item.name}
+                meta={`${item.region || item.branchName || 'Kakinada Hub'} · ${item.quantityRemaining} ${item.uom}`}
+                speciesHint={item.subcategory || item.category || item.name}
+                imageUrl={coverUrl}
+                topRightBadge={`✓ Gr. ${item.grade || 'A'}`}
+                expiresAt={expiryProps.expiresAt}
+                seedSeconds={expiryProps.seedSeconds}
+                expiryLabel={expiryDateText}
+                priceLabel={item.saleType === 'Auction' ? 'Live Auction' : 'Direct Sale'}
+                priceSubLabel={item.freshness || 'Iced Fresh'}
+                ctaLabel={item.saleType === 'Auction' ? 'Bid →' : 'Buy →'}
+                ctaTone="amber"
+                onCtaPress={() => showPrompt('bid')}
                 onPress={() => showPrompt('detail')}
-                style={styles.editorialLotCard}
-                activeOpacity={0.9}
-              >
-                <View style={styles.editorialImgBox}>
-                  {coverUrl ? (
-                    <Image source={{ uri: coverUrl }} style={styles.editorialImg} resizeMode="cover" />
-                  ) : localPhoto ? (
-                    <Image source={localPhoto} style={styles.editorialImg} resizeMode="cover" />
-                  ) : (
-                    <Text style={styles.editorialFallbackEmoji}>
-                      {productIcon(item.subcategory || item.category)}
-                    </Text>
-                  )}
-                  <View style={styles.editorialVerifiedBadge}>
-                    <Text style={styles.editorialBadgeText}>✓ Gr. {item.grade || 'A'}</Text>
-                  </View>
-                  <View style={styles.editorialTimerChip}>
-                    <CountdownTimer
-                      expiresAt={expiryProps.expiresAt}
-                      seedSeconds={expiryProps.seedSeconds}
-                      compact
-                    />
-                  </View>
-                </View>
-
-                <View style={styles.editorialCardBody}>
-                  <Text style={styles.editorialCardTitle} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  <Text style={styles.editorialCardMeta} numberOfLines={1}>
-                    {item.region || item.branchName || 'Kakinada Hub'} · {item.quantityRemaining} {item.uom}
-                  </Text>
-                  {expiryDateText ? (
-                    <View style={styles.expiryDateRow}>
-                      <Icon name="clock" size={11} color="#B45309" />
-                      <Text style={styles.expiryDateText} numberOfLines={1}>
-                        Expires: {expiryDateText}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  <View style={styles.editorialCardFooter}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.editorialPriceNavy} numberOfLines={1}>
-                        {item.saleType === 'Auction' ? 'Live Auction' : 'Direct Sale'}
-                      </Text>
-                      <Text style={styles.editorialSubCaption} numberOfLines={1}>
-                        {item.freshness || 'Iced Fresh'}
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      onPress={() => showPrompt('bid')}
-                      style={styles.editorialBidBtn}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.editorialBidBtnText}>
-                        {item.saleType === 'Auction' ? 'Bid →' : 'Buy →'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </TouchableOpacity>
+              />
             );
           })}
         </ScrollView>
       )}
-    </LinearGradient>
+    </MarketSectionShowcase>
   );
 
   const requestsSection = (
-    <LinearGradient
-      colors={['#FEF3C7', '#FFFBEB', '#FFFFFF']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.ordersGradientBox}
+    <MarketSectionShowcase
+      variant="request"
+      title="📦 Active Buyer Orders"
+      countLabel={`${filteredRequests.length} open`}
+      actionLabel="See all ›"
+      onActionPress={() => showPrompt('browseRequests')}
     >
-      <View style={styles.storySectionHeaderPadded}>
-        <View style={styles.sectionTitleGroup}>
-          <Text style={styles.storySectionTitleAmber}>📦 Active Buyer Orders</Text>
-          <View style={styles.countPillAmber}>
-            <Text style={styles.countPillAmberText}>{filteredRequests.length} open</Text>
-          </View>
-        </View>
-        <TouchableOpacity
-          onPress={() => showPrompt('browseRequests')}
-          style={styles.storyHeaderRight}
-          activeOpacity={0.75}
-        >
-          <Text style={styles.storyQuoteTag}>See all</Text>
-          <Icon name="chevronR" size={13} color="#B45309" />
-        </TouchableOpacity>
-      </View>
-
       {filteredRequests.length === 0 ? (
         <View style={{ paddingHorizontal: 12 }}>
           <SectionPlaceholder
@@ -1074,80 +1001,36 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
               req.images && req.images.length > 0
                 ? req.images.find((img: any) => img.isCover)?.imageUrl || req.images[0].imageUrl
                 : null;
-            const localPhoto = getSpeciesPhoto(req.subcategory || req.category);
-            const expiryProps = resolveEntryExpiryProps(req);
-            const expiryDateText = formatExpiryDateLabel(req);
+            const expiryProps = resolveMarketExpiryProps(req);
+            const expiryDateText = formatMarketExpiryLabel(req);
 
             return (
-              <TouchableOpacity
+              <MarketCard
                 key={req.id}
+                variant="request"
+                layout="carousel"
+                title={req.subcategory || req.category}
+                meta={`${req.targetQuantity} ${req.uom} · ${req.destinationRegion || req.branchName || 'Kakinada Hub'}`}
+                speciesHint={req.subcategory || req.category}
+                imageUrl={coverUrl}
+                topRightBadge="Buying Demand"
+                expiresAt={expiryProps.expiresAt}
+                seedSeconds={expiryProps.seedSeconds}
+                expiryLabel={expiryDateText}
+                priceLabel={
+                  req.targetPricePerUnit ? `₹${req.targetPricePerUnit}/${req.uom}` : 'Open Offer'
+                }
+                priceSubLabel={req.deliveryPref || 'Direct Quote'}
+                ctaLabel="Quote →"
+                ctaTone="navy"
+                onCtaPress={() => showPrompt('proposal')}
                 onPress={() => showPrompt('detail')}
-                style={styles.editorialOrderCard}
-                activeOpacity={0.9}
-              >
-                <View style={styles.editorialOrderTopBar} />
-                <View style={styles.editorialOrderImgBox}>
-                  {coverUrl ? (
-                    <Image source={{ uri: coverUrl }} style={styles.editorialImg} resizeMode="cover" />
-                  ) : localPhoto ? (
-                    <Image source={localPhoto} style={styles.editorialImg} resizeMode="cover" />
-                  ) : (
-                    <Text style={styles.editorialFallbackEmoji}>
-                      {productIcon(req.subcategory || req.category)}
-                    </Text>
-                  )}
-                  <View style={styles.editorialDemandBadge}>
-                    <Text style={styles.editorialBadgeText}>Buying Demand</Text>
-                  </View>
-                  <View style={styles.editorialTimerChip}>
-                    <CountdownTimer
-                      expiresAt={expiryProps.expiresAt}
-                      seedSeconds={expiryProps.seedSeconds}
-                      compact
-                    />
-                  </View>
-                </View>
-
-                <View style={styles.editorialCardBody}>
-                  <Text style={styles.editorialCardTitle} numberOfLines={1}>
-                    {req.subcategory || req.category}
-                  </Text>
-                  <Text style={styles.editorialCardMeta} numberOfLines={1}>
-                    {req.targetQuantity} {req.uom} · {req.destinationRegion || req.branchName || 'Kakinada Hub'}
-                  </Text>
-                  {expiryDateText ? (
-                    <View style={styles.expiryDateRow}>
-                      <Icon name="clock" size={11} color="#B45309" />
-                      <Text style={styles.expiryDateText} numberOfLines={1}>
-                        Expires: {expiryDateText}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  <View style={styles.editorialCardFooter}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.editorialPriceAmber} numberOfLines={1}>
-                        {req.targetPricePerUnit ? `₹${req.targetPricePerUnit}/${req.uom}` : 'Open Offer'}
-                      </Text>
-                      <Text style={styles.editorialSubCaption} numberOfLines={1}>
-                        {req.deliveryPref || 'Direct Quote'}
-                      </Text>
-                    </View>
-                    <TouchableOpacity
-                      onPress={() => showPrompt('proposal')}
-                      style={styles.editorialQuoteBtn}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.editorialBidBtnText}>Quote →</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </TouchableOpacity>
+              />
             );
           })}
         </ScrollView>
       )}
-    </LinearGradient>
+    </MarketSectionShowcase>
   );
 
   return (

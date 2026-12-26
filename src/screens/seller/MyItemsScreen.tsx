@@ -19,6 +19,12 @@ import { AppBar } from '../../components/ui/AppBar';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
 import { ListCardSkeleton } from '../../components/ui/Skeleton';
+import {
+  MarketCard,
+  MarketCardTag,
+  formatMarketExpiryLabel,
+  resolveMarketExpiryProps,
+} from '../../components/ui/MarketCard';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
@@ -230,108 +236,48 @@ export const MyItemsScreen: React.FC = () => {
         nav.navigate('ItemDetailSeller', { listingId: item.id, item });
       };
 
+      const expiryProps = resolveMarketExpiryProps(item);
+      const expiryDateText = isLiveOrPartial ? formatMarketExpiryLabel(item) : '';
+      const specTags: MarketCardTag[] = [
+        { label: `Grade ${item.grade}` },
+        { label: item.freshness },
+        {
+          label: item.isDirectSale ? 'Direct Sale' : 'Open for Bids',
+          tone: item.isDirectSale ? 'green' : 'navy',
+        },
+        ...(item.allowPartialBids && item.minBidQuantity
+          ? [{ label: `Min bid: ${item.minBidQuantity} ${item.uom}` }]
+          : []),
+      ];
+
       return (
-        <TouchableOpacity onPress={openDetail} style={styles.card} activeOpacity={0.88}>
-          <View
-            style={[
-              styles.accent,
-              st === 'Rejected' || st === 'Cancelled'
-                ? { backgroundColor: T.danger }
-                : isDraft
-                ? { backgroundColor: T.text3 }
-                : isPending
-                ? { backgroundColor: T.amber }
-                : { backgroundColor: T.navy },
-            ]}
-          />
-          <View style={styles.cardBody}>
-            {/* Top Row: Thumbnail + Name + StatusPill */}
-            <View style={styles.topRow}>
-              <View style={styles.imgBox}>
-                {item.primaryImg && String(item.primaryImg).startsWith('http') ? (
-                  <Image source={{ uri: item.primaryImg }} style={styles.thumbImg} />
-                ) : (
-                  <Text style={styles.emoji}>{productIcon(item.sub || item.name)}</Text>
-                )}
-              </View>
-              <View style={styles.topInfo}>
-                <View style={styles.nameRow}>
-                  <View style={{ flex: 1 }}>
-                    {item.itemNo ? (
-                      <Text style={styles.itemNoText}>{item.itemNo}</Text>
-                    ) : null}
-                    <Text style={styles.name} numberOfLines={1}>
-                      {item.name}
-                    </Text>
-                  </View>
-                  <StatusPill status={st} />
-                </View>
-                <Text style={styles.sub} numberOfLines={1}>
-                  {item.sub} · {item.qty}
-                </Text>
-                <View style={styles.locRow}>
-                  <Icon name="mapPin" size={11} color={T.text3} />
-                  <Text style={styles.locText} numberOfLines={1}>
-                    {item.region}
-                  </Text>
-                </View>
-              </View>
-            </View>
-
-            {/* Price & Bid Count Strip */}
-            <View style={styles.priceStrip}>
-              <View>
-                <Text style={styles.priceLabel}>ASKING PRICE</Text>
-                <Text style={styles.price}>{item.price}</Text>
-              </View>
-              <View style={styles.priceRightCol}>
-                {item.bids > 0 && (
-                  <View style={styles.bidsPill}>
-                    <Icon name="gavel" size={11} color="#fff" />
-                    <Text style={styles.bidsPillText}>
-                      {item.bids} {item.bids === 1 ? 'bid' : 'bids'}
-                    </Text>
-                  </View>
-                )}
-                {isLiveOrPartial && item.expSecs > 0 && (
-                  <CountdownTimer seedSeconds={item.expSecs} compact />
-                )}
-              </View>
-            </View>
-
-            {/* Spec Tags */}
-            <View style={styles.tagsRow}>
-              <View style={styles.tag}>
-                <Text style={styles.tagText}>Grade {item.grade}</Text>
-              </View>
-              <View style={styles.tag}>
-                <Text style={styles.tagText}>{item.freshness}</Text>
-              </View>
-              <View style={[styles.tag, item.isDirectSale && styles.directSaleTag]}>
-                <Text style={[styles.tagText, item.isDirectSale && { color: T.green }]}>
-                  {item.isDirectSale ? 'Direct Sale' : 'Open for Bids'}
-                </Text>
-              </View>
-              {item.allowPartialBids && item.minBidQuantity ? (
-                <View style={styles.tag}>
-                  <Text style={styles.tagText}>
-                    Min bid: {item.minBidQuantity} {item.uom}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-
-            {/* Rejection Reason Banner */}
-            {st === 'Rejected' && item.rejectionReason ? (
-              <View style={styles.rejectionBanner}>
-                <Icon name="alert" size={14} color={T.danger} />
-                <Text style={styles.rejectionText}>
-                  Rejected: {item.rejectionReason}
-                </Text>
-              </View>
-            ) : null}
-
-            {/* §6.4 Status-Specific Action Bar */}
+        <MarketCard
+          variant="listing"
+          layout="list"
+          title={item.name}
+          meta={`${item.sub} · ${item.qty}`}
+          secondaryMeta={item.region}
+          speciesHint={item.sub || item.name}
+          imageUrl={item.primaryImg}
+          topLeftBadge={item.itemNo}
+          status={st}
+          countBadge={
+            item.bids > 0 ? `${item.bids} ${item.bids === 1 ? 'bid' : 'bids'}` : undefined
+          }
+          expiresAt={expiryProps.expiresAt}
+          seedSeconds={expiryProps.seedSeconds}
+          expiryLabel={expiryDateText}
+          hideTimer={!isLiveOrPartial}
+          priceLabel={item.price}
+          priceSubLabel="Asking price"
+          tags={specTags}
+          alertMessage={
+            st === 'Rejected' && item.rejectionReason
+              ? `Rejected: ${item.rejectionReason}`
+              : undefined
+          }
+          onPress={openDetail}
+          footerSlot={
             <View style={styles.actionsBar}>
               {isDraft && (
                 <>
@@ -441,8 +387,8 @@ export const MyItemsScreen: React.FC = () => {
                 </TouchableOpacity>
               )}
             </View>
-          </View>
-        </TouchableOpacity>
+          }
+        />
       );
     },
     [nav, setSelectedItem, actionBusyId] // eslint-disable-line react-hooks/exhaustive-deps

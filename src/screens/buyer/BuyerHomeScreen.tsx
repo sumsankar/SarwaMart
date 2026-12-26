@@ -19,6 +19,12 @@ import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { ListCardSkeleton, KpiGridSkeleton } from '../../components/ui/Skeleton';
+import {
+  MarketCard,
+  MarketSectionShowcase,
+  formatMarketExpiryLabel,
+  resolveMarketExpiryProps,
+} from '../../components/ui/MarketCard';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
@@ -800,34 +806,73 @@ export const BuyerHomeScreen: React.FC = () => {
           </View>
         </Card>
 
-        {/* 7. Fresh in the Market (§4: up to 10 listing cards) */}
-        <View style={styles.sectionBlock}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Fresh in the Market</Text>
-            <TouchableOpacity
-              onPress={() => nav.navigate('BuyerTabs', { screen: 'Market' })}
-            >
-              <Text style={styles.seeAllLink}>See all →</Text>
-            </TouchableOpacity>
-          </View>
-
+        {/* 7. Fresh in the Market (§4: horizontal editorial carousel) */}
+        <MarketSectionShowcase
+          variant="listing"
+          title="🐟 Fresh in the Market"
+          countLabel={`${freshListings.length} live`}
+          actionLabel="See all →"
+          onActionPress={() => nav.navigate('BuyerTabs', { screen: 'Market' })}
+          style={{ marginTop: 14 }}
+        >
           {loading && freshListings.length === 0 ? (
-            <ListCardSkeleton count={3} withThumb style={{ paddingHorizontal: 0, paddingVertical: 4 }} />
+            <ListCardSkeleton count={2} withThumb style={{ paddingHorizontal: 12, paddingVertical: 4 }} />
           ) : freshListings.length === 0 ? (
-            <Card style={styles.emptyCard}>
-              <Text style={styles.emptyCardText}>
-                No live {productTypeLabel.toLowerCase()} listings right now.
-              </Text>
-            </Card>
+            <View style={{ paddingHorizontal: 14 }}>
+              <Card style={styles.emptyCard}>
+                <Text style={styles.emptyCardText}>
+                  No live {productTypeLabel.toLowerCase()} listings right now.
+                </Text>
+              </Card>
+            </View>
           ) : (
-            <View style={{ gap: 10 }}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 14, gap: 12, paddingBottom: 4 }}
+            >
               {freshListings.map(item => {
                 const blocked = Boolean(item.tradeBlockedReason);
+                const expiryProps = resolveMarketExpiryProps(item);
+                const expiryDateText = formatMarketExpiryLabel(item);
+                const ratio = item.totalQty > 0 ? item.remQty / item.totalQty : 1;
+
                 return (
-                  <TouchableOpacity
+                  <MarketCard
                     key={item.id}
-                    style={[styles.marketCard, blocked && { opacity: 0.55 }]}
-                    activeOpacity={0.86}
+                    variant="listing"
+                    layout="carousel"
+                    title={item.name}
+                    meta={`${aqua ? '💧' : '⚓'} ${item.region} · ${item.remQty} ${item.uom}`}
+                    secondaryMeta={`${item.sellerLabel} ★ ${item.sellerRating.toFixed(1)}`}
+                    speciesHint={item.subcategoryName || item.categoryName || item.name}
+                    imageUrl={item.coverImg}
+                    topLeftBadge={item.itemNo}
+                    topRightBadge={item.isDirectSale ? 'Direct Sale' : 'Open Bids'}
+                    expiresAt={expiryProps.expiresAt}
+                    seedSeconds={expiryProps.seedSeconds}
+                    expiryLabel={expiryDateText}
+                    progressRatio={ratio}
+                    progressLabel={`${item.remQty} of ${item.totalQty} ${item.uom} left`}
+                    priceLabel={`₹${item.pricePerUnit.toLocaleString('en-IN')}/${item.uom}`}
+                    priceSubLabel={
+                      [item.categoryName, item.subcategoryName].filter(Boolean).join(' • ') ||
+                      productTypeLabel
+                    }
+                    ctaLabel={
+                      blocked ? 'Outside' : item.isDirectSale ? 'Buy →' : 'Bid →'
+                    }
+                    ctaTone={blocked ? 'muted' : item.isDirectSale ? 'green' : 'amber'}
+                    disabled={blocked}
+                    onCtaPress={() => {
+                      setSelectedItem(item);
+                      nav.navigate('ItemDetailBuyer', {
+                        listingId: item.id,
+                        item,
+                        openBidModal: !blocked && !item.isDirectSale,
+                        openBuyNowModal: !blocked && item.isDirectSale,
+                      });
+                    }}
                     onPress={() => {
                       setSelectedItem(item);
                       nav.navigate('ItemDetailBuyer', {
@@ -835,143 +880,94 @@ export const BuyerHomeScreen: React.FC = () => {
                         item,
                       });
                     }}
-                  >
-                    <View style={styles.marketCardTop}>
-                      <View style={styles.thumbBox}>
-                        {item.coverImg && String(item.coverImg).startsWith('http') ? (
-                          <Image source={{ uri: item.coverImg }} style={styles.thumbImg} />
-                        ) : (
-                          <Text style={styles.thumbEmoji}>{aqua ? '🦐' : '🐟'}</Text>
-                        )}
-                      </View>
-                      <View style={{ flex: 1, gap: 2 }}>
-                        <View style={styles.rowBetween}>
-                          <Text style={styles.itemName} numberOfLines={1}>
-                            {item.name}
-                          </Text>
-                          {item.itemNo ? (
-                            <Text style={styles.itemNoText}>{item.itemNo}</Text>
-                          ) : null}
-                        </View>
-                        <Text style={styles.itemSub} numberOfLines={1}>
-                          {[item.categoryName, item.subcategoryName].filter(Boolean).join(' • ') ||
-                            productTypeLabel}
-                        </Text>
-                        <Text style={styles.itemMeta} numberOfLines={1}>
-                          {aqua ? '💧' : '⚓'} {item.region} · {item.sellerLabel} ★{' '}
-                          {item.sellerRating.toFixed(1)}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View style={styles.marketCardBottom}>
-                      <View>
-                        <Text style={styles.priceText}>
-                          ₹{item.pricePerUnit.toLocaleString('en-IN')} / {item.uom}
-                        </Text>
-                        <Text style={styles.qtyText}>
-                          {item.remQty} of {item.totalQty} {item.uom} available
-                        </Text>
-                      </View>
-                      {blocked ? (
-                        <View style={styles.blockedChip}>
-                          <Icon name="lock" size={12} color={T.text2} />
-                          <Text style={styles.blockedChipText}>Outside your region</Text>
-                        </View>
-                      ) : (
-                        <TouchableOpacity
-                          style={[
-                            styles.ctaPill,
-                            item.isDirectSale && { backgroundColor: T.green },
-                          ]}
-                          onPress={() => {
-                            setSelectedItem(item);
-                            nav.navigate('ItemDetailBuyer', {
-                              listingId: item.id,
-                              item,
-                              openBidModal: !item.isDirectSale,
-                              openBuyNowModal: item.isDirectSale,
-                            });
-                          }}
-                        >
-                          <Text style={styles.ctaPillText}>
-                            {item.isDirectSale ? 'Buy now' : 'Place bid'}
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  </TouchableOpacity>
+                  />
                 );
               })}
-            </View>
+            </ScrollView>
           )}
-        </View>
+        </MarketSectionShowcase>
 
-        {/* 8. My Requests (§4: up to 5) */}
-        <View style={styles.sectionBlock}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>My Requests</Text>
-            <TouchableOpacity
-              onPress={() => nav.navigate('BuyerTabs', { screen: 'My Requests' })}
-            >
-              <Text style={styles.seeAllLink}>See all →</Text>
-            </TouchableOpacity>
-          </View>
-
+        {/* 8. My Requests (§4: horizontal editorial carousel) */}
+        <MarketSectionShowcase
+          variant="request"
+          title="📦 My Requests"
+          countLabel={`${myRequests.length} posted`}
+          actionLabel="See all →"
+          onActionPress={() => nav.navigate('BuyerTabs', { screen: 'My Requests' })}
+          style={{ marginTop: 14 }}
+        >
           {myRequests.length === 0 ? (
-            <Card style={styles.emptyCard}>
-              <Text style={styles.emptyCardText}>
-                You haven't posted any {productTypeLabel.toLowerCase()} requirements yet.
-              </Text>
-              <Button
-                label="+ Post a requirement"
-                size="sm"
-                onPress={() => nav.navigate('CreateRequest', { mode: 'create' })}
-              />
-            </Card>
-          ) : (
-            <View style={{ gap: 10 }}>
-              {myRequests.map(req => (
-                <TouchableOpacity
-                  key={req.id}
-                  style={styles.requestCard}
-                  activeOpacity={0.86}
-                  onPress={() => {
-                    setSelectedRequest(req);
-                    nav.navigate('MyRequestDetail', {
-                      requestId: req.id,
-                      request: req,
-                    });
-                  }}
-                >
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.itemName} numberOfLines={1}>
-                      {req.name}
-                    </Text>
-                    <StatusPill status={req.effectiveStatus} role="buyer" />
-                  </View>
-                  <Text style={styles.itemSub}>
-                    {req.sub} · {req.remQty} of {req.totalQty} {req.uom} still needed
-                  </Text>
-                  <View style={styles.rowBetween}>
-                    <Text style={styles.reqTargetText}>
-                      {req.targetPrice > 0
-                        ? `Target: ₹${req.targetPrice.toLocaleString('en-IN')}/${req.uom}`
-                        : 'Open price'}
-                    </Text>
-                    <View style={styles.proposalBadge}>
-                      <Icon name="send" size={11} color={T.navy} />
-                      <Text style={styles.proposalBadgeText}>
-                        {req.proposalsCount}{' '}
-                        {req.proposalsCount === 1 ? 'proposal' : 'proposals'}
-                      </Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              ))}
+            <View style={{ paddingHorizontal: 14 }}>
+              <Card style={styles.emptyCard}>
+                <Text style={styles.emptyCardText}>
+                  You haven't posted any {productTypeLabel.toLowerCase()} requirements yet.
+                </Text>
+                <Button
+                  label="+ Post a requirement"
+                  size="sm"
+                  onPress={() => nav.navigate('CreateRequest', { mode: 'create' })}
+                />
+              </Card>
             </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ paddingHorizontal: 14, gap: 12, paddingBottom: 4 }}
+            >
+              {myRequests.map(req => {
+                const expiryProps = resolveMarketExpiryProps(req);
+                const expiryDateText = formatMarketExpiryLabel(req);
+                const ratio = req.totalQty > 0 ? req.remQty / req.totalQty : 1;
+
+                return (
+                  <MarketCard
+                    key={req.id}
+                    variant="request"
+                    layout="carousel"
+                    title={req.name}
+                    meta={`${req.sub} · ${req.remQty} / ${req.totalQty} ${req.uom}`}
+                    speciesHint={req.sub || req.name}
+                    status={req.effectiveStatus}
+                    statusRole="buyer"
+                    countBadge={
+                      req.proposalsCount > 0
+                        ? `${req.proposalsCount} ${req.proposalsCount === 1 ? 'proposal' : 'proposals'}`
+                        : undefined
+                    }
+                    expiresAt={expiryProps.expiresAt}
+                    seedSeconds={expiryProps.seedSeconds}
+                    expiryLabel={expiryDateText}
+                    progressRatio={ratio}
+                    progressLabel={`${req.remQty} of ${req.totalQty} ${req.uom} needed`}
+                    priceLabel={
+                      req.targetPrice > 0
+                        ? `₹${req.targetPrice.toLocaleString('en-IN')}/${req.uom}`
+                        : 'Open price'
+                    }
+                    priceSubLabel="Target price"
+                    ctaLabel="View →"
+                    ctaTone="navy"
+                    onCtaPress={() => {
+                      setSelectedRequest(req);
+                      nav.navigate('MyRequestDetail', {
+                        requestId: req.id,
+                        request: req,
+                      });
+                    }}
+                    onPress={() => {
+                      setSelectedRequest(req);
+                      nav.navigate('MyRequestDetail', {
+                        requestId: req.id,
+                        request: req,
+                      });
+                    }}
+                  />
+                );
+              })}
+            </ScrollView>
           )}
-        </View>
+        </MarketSectionShowcase>
       </ScrollView>
 
       {/* Drilldown Modal */}

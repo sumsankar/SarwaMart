@@ -19,6 +19,11 @@ import { StatusPill } from '../../components/ui/StatusPill';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { ListCardSkeleton } from '../../components/ui/Skeleton';
+import {
+  MarketCard,
+  formatMarketExpiryLabel,
+  resolveMarketExpiryProps,
+} from '../../components/ui/MarketCard';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
@@ -224,86 +229,41 @@ export const MyRequestsScreen: React.FC = () => {
       nav.navigate('MyRequestDetail', { requestId: req.id, request: req });
     };
 
+    const expiryProps = resolveMarketExpiryProps(req);
+    const expiryDateText = isLive || isPartial ? formatMarketExpiryLabel(req) : '';
+    const qtyRatio = req.totalQty > 0 ? req.remQty / req.totalQty : 1;
+
     return (
-      <TouchableOpacity onPress={openDetail} style={styles.card} activeOpacity={0.86}>
-        <View
-          style={[
-            styles.accent,
-            isRejected || isCancelled
-              ? { backgroundColor: T.danger }
-              : isDraft
-              ? { backgroundColor: T.text3 }
-              : isLive || isPartial
-              ? { backgroundColor: T.green }
-              : { backgroundColor: T.amber },
-          ]}
-        />
-        <View style={styles.cardBody}>
-          {/* Top Row: Cover, Name, Item No & Status Pill (§9) */}
-          <View style={styles.topRow}>
-            <View style={styles.imgBox}>
-              {req.coverImg && String(req.coverImg).startsWith('http') ? (
-                <Image source={{ uri: req.coverImg }} style={styles.coverImg} />
-              ) : (
-                <Text style={styles.emoji}>{aqua ? '🦐' : '🐟'}</Text>
-              )}
-            </View>
-            <View style={{ flex: 1, gap: 2 }}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.title} numberOfLines={1}>
-                  {req.name}
-                </Text>
-                <StatusPill status={st} role="buyer" />
-              </View>
-              {req.itemNo ? (
-                <Text style={styles.itemNoText}>{req.itemNo}</Text>
-              ) : null}
-              <Text style={styles.categoryText}>{req.categoryLine}</Text>
-              <View style={styles.locRow}>
-                <Icon name="mapPin" size={12} color={T.text3} />
-                <Text style={styles.locText} numberOfLines={1}>
-                  {req.districtsLabel}
-                </Text>
-              </View>
-            </View>
-          </View>
-
-          {/* Quantity still needed + Target price / Open price + Countdown (§9) */}
-          <View style={styles.infoBox}>
-            <View style={styles.rowBetween}>
-              <View>
-                <Text style={styles.infoLabel}>QUANTITY NEEDED</Text>
-                <Text style={styles.infoVal}>
-                  {req.remQty} of {req.totalQty} {req.uom} still needed
-                </Text>
-              </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={styles.infoLabel}>TARGET PRICE</Text>
-                <Text style={styles.priceVal}>
-                  {req.targetPrice > 0
-                    ? `₹${req.targetPrice.toLocaleString('en-IN')}/${req.uom}`
-                    : 'Open price'}
-                </Text>
-              </View>
-            </View>
-
-            {(isLive || isPartial) && (
-              <View style={styles.countdownRow}>
-                <Text style={styles.infoLabel}>ENDS IN</Text>
-                <CountdownTimer seedSeconds={req.expSecs} compact />
-              </View>
-            )}
-          </View>
-
-          {/* Rejection Reason Red Card (§9) */}
-          {isRejected && req.rejectionReason ? (
-            <View style={styles.rejectionCard}>
-              <Icon name="alert" size={14} color={T.danger} />
-              <Text style={styles.rejectionText}>{req.rejectionReason}</Text>
-            </View>
-          ) : null}
-
-          {/* Proposal Count Badge & Lifecycle Actions (§9) */}
+      <MarketCard
+        variant="request"
+        layout="list"
+        title={req.name}
+        meta={`${req.categoryLine} · ${req.districtsLabel}`}
+        speciesHint={req.categoryLine || req.name}
+        imageUrl={req.coverImg}
+        topLeftBadge={req.itemNo}
+        status={st}
+        statusRole="buyer"
+        countBadge={
+          req.proposalsCount > 0
+            ? `${req.proposalsCount} ${req.proposalsCount === 1 ? 'proposal' : 'proposals'}`
+            : undefined
+        }
+        expiresAt={expiryProps.expiresAt}
+        seedSeconds={expiryProps.seedSeconds}
+        expiryLabel={expiryDateText}
+        hideTimer={!(isLive || isPartial)}
+        progressRatio={qtyRatio}
+        progressLabel={`${req.remQty} of ${req.totalQty} ${req.uom} still needed`}
+        priceLabel={
+          req.targetPrice > 0
+            ? `₹${req.targetPrice.toLocaleString('en-IN')}/${req.uom}`
+            : 'Open price'
+        }
+        priceSubLabel="Target price"
+        alertMessage={isRejected && req.rejectionReason ? req.rejectionReason : undefined}
+        onPress={openDetail}
+        footerSlot={
           <View style={styles.footerRow}>
             <View
               style={[
@@ -430,8 +390,8 @@ export const MyRequestsScreen: React.FC = () => {
               )}
             </View>
           </View>
-        </View>
-      </TouchableOpacity>
+        }
+      />
     );
   };
 
