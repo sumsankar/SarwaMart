@@ -250,6 +250,13 @@ export interface BuyerDashboardFilterParams {
   pageSize?: number;
 }
 
+function toDateOnlyParam(value?: string): string | undefined {
+  if (!value) return undefined;
+  const trimmed = String(value).trim();
+  if (!trimmed) return undefined;
+  return trimmed.includes('T') ? trimmed.split('T')[0] : trimmed;
+}
+
 export async function getBuyerDashboardOverview(
   token: string | null,
   apiBaseUrl: string,
@@ -257,8 +264,10 @@ export async function getBuyerDashboardOverview(
 ) {
   const headers = await getAuthHeaders(token);
   const query: string[] = [];
-  if (params.from) query.push(`from=${encodeURIComponent(params.from)}`);
-  if (params.to) query.push(`to=${encodeURIComponent(params.to)}`);
+  const fromDate = toDateOnlyParam(params.from);
+  const toDate = toDateOnlyParam(params.to);
+  if (fromDate) query.push(`from=${encodeURIComponent(fromDate)}`);
+  if (toDate) query.push(`to=${encodeURIComponent(toDate)}`);
   if (params.categoryId) query.push(`categoryId=${encodeURIComponent(params.categoryId)}`);
   const qs = query.length > 0 ? `?${query.join('&')}` : '';
 
@@ -310,8 +319,10 @@ export async function getBuyerDashboardDrilldown(
 ) {
   const headers = await getAuthHeaders(token);
   const query: string[] = [];
-  if (params.from) query.push(`from=${encodeURIComponent(params.from)}`);
-  if (params.to) query.push(`to=${encodeURIComponent(params.to)}`);
+  const fromDate = toDateOnlyParam(params.from);
+  const toDate = toDateOnlyParam(params.to);
+  if (fromDate) query.push(`from=${encodeURIComponent(fromDate)}`);
+  if (toDate) query.push(`to=${encodeURIComponent(toDate)}`);
   if (params.categoryId) query.push(`categoryId=${encodeURIComponent(params.categoryId)}`);
   query.push(`page=${params.page ?? 1}`);
   query.push(`pageSize=${params.pageSize ?? 20}`);

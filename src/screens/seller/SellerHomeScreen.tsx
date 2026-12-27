@@ -519,6 +519,18 @@ export const SellerHomeScreen: React.FC = () => {
     }
   };
 
+  const handleKpiPress = (metric: DashboardMetricKey, label: string) => {
+    if (metric === 'active-listings' || metric === 'bids-received') {
+      nav.navigate('SellerTabs', { screen: 'My Listings' });
+    } else if (metric === 'proposals-submitted') {
+      nav.navigate('SellerTabs', { screen: 'Proposals' });
+    } else if (metric === 'settled-sales') {
+      nav.navigate('SellerTabs', { screen: 'Invoices' });
+    } else {
+      openDrilldown(metric, label);
+    }
+  };
+
   const totalAttentionCount =
     attention.bidsAwaitingReply +
     attention.buyerCounters +
@@ -719,7 +731,7 @@ export const SellerHomeScreen: React.FC = () => {
                       styles.kpiCellBorderBottom,
                     ]}
                     activeOpacity={0.78}
-                    onPress={() => openDrilldown(tile.key, tile.label)}
+                    onPress={() => handleKpiPress(tile.key, tile.label)}
                   >
                     <View style={[styles.kpiIconBox, { backgroundColor: tile.softBg }]}>
                       <Icon name={tile.icon} size={15} color={tile.accent} />
@@ -748,7 +760,7 @@ export const SellerHomeScreen: React.FC = () => {
                     key={tile.key}
                     style={[styles.kpiCell, idx === 0 && styles.kpiCellBorderRight]}
                     activeOpacity={0.78}
-                    onPress={() => openDrilldown(tile.key, tile.label)}
+                    onPress={() => handleKpiPress(tile.key, tile.label)}
                   >
                     <View style={[styles.kpiIconBox, { backgroundColor: tile.softBg }]}>
                       <Icon name={tile.icon} size={15} color={tile.accent} />
@@ -876,7 +888,12 @@ export const SellerHomeScreen: React.FC = () => {
                 <TouchableOpacity
                   style={styles.attentionRow}
                   activeOpacity={0.85}
-                  onPress={() => nav.navigate('InvoiceList', { initialTab: 'Disputed' })}
+                  onPress={() =>
+                    nav.navigate('SellerTabs', {
+                      screen: 'Invoices',
+                      params: { initialTab: 'Disputed' },
+                    })
+                  }
                 >
                   <View style={[styles.attentionAccentBar, { backgroundColor: T.danger }]} />
                   <View style={[styles.attentionIcon, { backgroundColor: '#FEF2F2' }]}>

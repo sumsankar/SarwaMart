@@ -28,6 +28,7 @@ import { Input } from '../../components/ui/Input';
 import { Icon } from '../../components/ui/Icon';
 import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
@@ -536,7 +537,10 @@ export const DownpaymentDetailScreen: React.FC = () => {
                 onPress={() =>
                   deal.invoiceId
                     ? nav.navigate('InvoiceDetail', { invoiceId: deal.invoiceId })
-                    : nav.navigate('InvoiceList', { initialTab: 'Invoices' })
+                    : nav.navigate('BuyerTabs', {
+                        screen: 'Payments',
+                        params: { initialSegment: 'Invoices' },
+                      })
                 }
                 style={{ marginTop: 8 }}
               />
@@ -632,6 +636,9 @@ export const DownpaymentDetailScreen: React.FC = () => {
           />
         </View>
       )}
+
+      {/* Persistent Buyer Bottom Navigation Menu */}
+      <RoleBottomBar activeTab="Payments" />
 
       {/* "I've Paid" Claim Modal (§11 / Q2 / B1) */}
       <Modal

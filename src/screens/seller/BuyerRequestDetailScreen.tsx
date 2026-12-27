@@ -22,6 +22,7 @@ import { Card } from '../../components/ui/Card';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
 import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
+import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { getSpeciesPhoto, formatMarketExpiryLabel } from '../../components/ui/MarketCard';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { Button } from '../../components/ui/Button';
@@ -134,14 +135,23 @@ export const BuyerRequestDetailScreen: React.FC = () => {
   const targetPrice = Number(req.targetPrice ?? req.expectedPrice ?? 0);
   const priceDisplay =
     targetPrice > 0 ? `₹${targetPrice.toLocaleString('en-IN')}/${uom}` : req.price || 'Open';
-  const buyerLabel =
-    req.buyer ||
-    req.buyerCode ||
-    (req.buyerId ? `Buyer #${String(req.buyerId).slice(-4).toUpperCase()}` : 'Verified Buyer');
-  const productTitle = req.product || req.name || req.productName || 'Buyer Requirement';
-  const categorySub = req.sub || req.subcategoryName || req.categoryName || 'Seafood';
-  const locDisplay = req.loc || req.region || req.location || 'India';
-  const expSecs = req.expSecs || 28800;
+  const buyerObj =
+    req.buyer && typeof req.buyer === 'object' ? (req.buyer as Record<string, any>) : null;
+  const buyerLabel = String(
+    buyerObj?.displayName ||
+      buyerObj?.name ||
+      buyerObj?.buyerCode ||
+      (typeof req.buyer === 'string' && req.buyer.trim() ? req.buyer : '') ||
+      (typeof req.buyerName === 'string' && req.buyerName.trim() ? req.buyerName : '') ||
+      req.buyerCode ||
+      (buyerObj?.buyerId || req.buyerId
+        ? `Buyer #${String(buyerObj?.buyerId || req.buyerId).slice(-4).toUpperCase()}`
+        : 'Verified Buyer')
+  );
+  const productTitle = String(req.product || req.name || req.productName || 'Buyer Requirement');
+  const categorySub = String(req.sub || req.subcategoryName || req.categoryName || 'Seafood');
+  const locDisplay = String(req.loc || req.region || req.location || 'India');
+  const expSecs = Number(req.expSecs || 28800);
 
   const handleSubmitProposal = async () => {
     const p = parseFloat(pricePerUnit);
@@ -397,6 +407,8 @@ export const BuyerRequestDetailScreen: React.FC = () => {
           </LinearGradient>
         </TouchableOpacity>
       </View>
+
+      <RoleBottomBar activeTab="Requests" />
 
       {/* §9.3 Submit Proposal Bottom Sheet */}
       <Modal

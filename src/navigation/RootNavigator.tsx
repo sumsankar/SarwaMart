@@ -67,8 +67,8 @@ export type RootStackParams = {
   Products: { token?: string; phone?: string } | undefined;
   RegistrationPreview: { token?: string; phone?: string } | undefined;
   UnderReview: undefined;
-  SellerTabs: { screen?: string } | undefined;
-  BuyerTabs: { screen?: string } | undefined;
+  SellerTabs: { screen?: string; params?: Record<string, any> } | undefined;
+  BuyerTabs: { screen?: string; params?: Record<string, any> } | undefined;
   MyItems: { initialTab?: string } | undefined;
   CreateItem:
     | {

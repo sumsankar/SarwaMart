@@ -84,13 +84,53 @@ const getSpeciesPhoto = (name?: string | null) => {
   return null;
 };
 
-const PROMPT_COPY: Record<PromptAction, { emoji: string; title: string; sub: string; primary: string }> = {
-  bid: { emoji: '🔨', title: 'Register to Place a Bid', sub: 'Join SarwaMart free to bid on fresh aqua products directly from verified farmers.', primary: "Register as Buyer — It's Free" },
-  proposal: { emoji: '📋', title: 'Register to Submit a Proposal', sub: 'Join SarwaMart free to submit proposals on buyer requests and grow your aqua business.', primary: "Register as Seller — It's Free" },
-  browseItems: { emoji: '🔍', title: 'Sign in to browse all items', sub: 'Create a free account to see the full live catalog of fresh aqua products from verified sellers.', primary: 'Create free account' },
-  browseRequests: { emoji: '🔍', title: 'Sign in to browse all requests', sub: 'Create a free account to see every active buyer request and respond with a proposal.', primary: 'Create free account' },
-  detail: { emoji: '🔐', title: 'Sign in to view full details', sub: 'Create a free account to see seller verification, region, grade, and place a bid in seconds.', primary: 'Create free account' },
+const PROMPT_COPY: Record<
+  PromptAction,
+  { icon: string; eyebrow: string; title: string; sub: string; primary: string }
+> = {
+  bid: {
+    icon: 'gavel',
+    eyebrow: 'BUYER TRADING ACCESS',
+    title: 'Register to Place a Bid',
+    sub: 'Join SarwaMart free to bid directly on verified coastal & aqua harvests.',
+    primary: "Register as Buyer — It's Free",
+  },
+  proposal: {
+    icon: 'send',
+    eyebrow: 'SELLER TRADING ACCESS',
+    title: 'Register to Submit a Proposal',
+    sub: 'Join SarwaMart free to quote on active buyer requirements and grow sales.',
+    primary: "Register as Seller — It's Free",
+  },
+  browseItems: {
+    icon: 'package',
+    eyebrow: 'LIVE MARKETPLACE',
+    title: 'Sign in to Browse All Lots',
+    sub: 'Create a free account to explore every live seafood & aqua harvest lot.',
+    primary: 'Create Free Account',
+  },
+  browseRequests: {
+    icon: 'search',
+    eyebrow: 'BUYER DEMAND DESK',
+    title: 'Sign in to Browse All Orders',
+    sub: 'Create a free account to view every active buyer order and send proposals.',
+    primary: 'Create Free Account',
+  },
+  detail: {
+    icon: 'lock',
+    eyebrow: 'VERIFIED TRADE DETAILS',
+    title: 'Sign in to View Full Details',
+    sub: 'Unlock seller verification, origin port/farm, grade specs & instant bidding.',
+    primary: 'Create Free Account',
+  },
 };
+
+const PROMPT_HIGHLIGHTS = [
+  { icon: 'shield', tint: '#007A20', bg: '#ECFDF5', title: 'Verified Only', sub: 'KYC-checked traders' },
+  { icon: 'lock', tint: '#0A3A82', bg: '#EFF6FF', title: 'OTP + 6-Digit PIN', sub: 'Fast, secure login' },
+  { icon: 'anchor', tint: '#0369A1', bg: '#F0F9FF', title: 'Direct Sourcing', sub: 'Farm & harbour direct' },
+  { icon: 'gavel', tint: '#D97706', bg: '#FFFBEB', title: 'Live Bidding', sub: 'Transparent pricing' },
+] as const;
 
 const getSeedSeconds = (guid: string) => {
   if (!guid) return 3600;
@@ -288,23 +328,85 @@ const RegisterPrompt: React.FC<{
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <View style={styles.promptIcon}>
-            <Text style={{ fontSize: 34 }}>{copy.emoji}</Text>
-          </View>
-          <Text style={styles.promptTitle}>{copy.title}</Text>
-          <Text style={styles.promptSub}>{copy.sub}</Text>
-          <View style={styles.benefits}>
-            {['✅ Verified sellers & buyers only', '🔒 Secure OTP + 6-Digit PIN login', '📦 Direct farm-to-buyer transactions', '💰 Best prices through competitive bidding'].map((b, i) => (
-              <Text key={i} style={styles.benefit}>{b}</Text>
-            ))}
-          </View>
-          <Button label={copy.primary} onPress={onRegister} fullWidth style={styles.registerBtn} />
-          <Button label="Already have an account? Log in" onPress={onLogin} variant="secondary" fullWidth style={styles.loginBtn} />
-          <TouchableOpacity onPress={onClose} style={styles.browseBtn}>
-            <Text style={styles.browseBtnText}>Continue browsing</Text>
-          </TouchableOpacity>
+        <View style={styles.promptSheetOuter}>
+          {/* Curved Royal Marine Navy Header Banner */}
+          <LinearGradient
+            colors={['#0A3A82', '#104698', '#0A2758']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.promptNavyHeader}
+          >
+            <View style={styles.loginHandleLight} />
+
+            <View style={styles.promptHeaderRow}>
+              <View style={styles.promptHeroIconWrap}>
+                <Icon name={copy.icon} size={22} color="#FCD34D" />
+              </View>
+              <View style={styles.promptTitleCol}>
+                <Text style={styles.loginEyebrow}>{copy.eyebrow}</Text>
+                <Text style={styles.promptHeroTitle}>{copy.title}</Text>
+                <Text style={styles.promptHeroSub}>{copy.sub}</Text>
+              </View>
+              <TouchableOpacity
+                onPress={onClose}
+                style={styles.loginCloseGlassBtn}
+                activeOpacity={0.8}
+                accessibilityLabel="Close"
+              >
+                <Icon name="x" size={16} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          </LinearGradient>
+
+          {/* Crisp White Body with 2x2 Trust Grid + Gradient CTAs */}
+          <SafeAreaView edges={['bottom']} style={styles.promptSheetBody}>
+            <View style={styles.promptGrid}>
+              {PROMPT_HIGHLIGHTS.map(item => (
+                <View key={item.title} style={styles.promptTile}>
+                  <View style={[styles.promptTileIcon, { backgroundColor: item.bg }]}>
+                    <Icon name={item.icon} size={15} color={item.tint} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.promptTileTitle} numberOfLines={1}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.promptTileSub} numberOfLines={1}>
+                      {item.sub}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={onRegister}
+              style={styles.promptPrimaryWrap}
+            >
+              <LinearGradient
+                colors={['#FFA000', '#E58E00']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.promptPrimaryBtn}
+              >
+                <Text style={styles.promptPrimaryText}>{copy.primary}</Text>
+                <Icon name="arrowR" size={16} color="#FFFFFF" />
+              </LinearGradient>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.82}
+              onPress={onLogin}
+              style={styles.promptSecondaryBtn}
+            >
+              <Icon name="user" size={15} color={T.navy} />
+              <Text style={styles.promptSecondaryText}>Already have an account? Sign In</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={onClose} style={styles.browseBtn} activeOpacity={0.7}>
+              <Text style={styles.browseBtnText}>Continue browsing</Text>
+            </TouchableOpacity>
+          </SafeAreaView>
         </View>
       </View>
     </Modal>
@@ -2048,17 +2150,141 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10, 29, 55, 0.5)',
     justifyContent: 'flex-end',
   },
-  sheet: { backgroundColor: T.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 14, alignItems: 'center' },
   handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: T.hairline },
-  promptIcon: { width: 64, height: 64, borderRadius: 20, backgroundColor: `${T.navy}10`, alignItems: 'center', justifyContent: 'center' },
-  promptTitle: { fontSize: 20, fontWeight: '900', color: T.text1, textAlign: 'center' },
-  promptSub: { fontSize: 13, color: T.text2, textAlign: 'center', lineHeight: 19 },
-  benefits: { width: '100%', backgroundColor: '#F8FAFC', padding: 12, borderRadius: 12, gap: 6 },
-  benefit: { fontSize: 12, color: T.text2, fontWeight: '600' },
-  registerBtn: { height: 48, borderRadius: 12, backgroundColor: T.amber },
-  loginBtn: { height: 48, borderRadius: 12 },
-  browseBtn: { paddingVertical: 4 },
-  browseBtnText: { color: T.text3, fontSize: 13, fontWeight: '600' },
+  promptSheetOuter: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: 'hidden',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: -8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  promptNavyHeader: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 20,
+    gap: 14,
+  },
+  promptHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  promptHeroIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(252,211,77,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  promptTitleCol: {
+    flex: 1,
+    gap: 3,
+  },
+  promptHeroTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  promptHeroSub: {
+    fontSize: 12.5,
+    color: 'rgba(255,255,255,0.82)',
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  promptSheetBody: {
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 14,
+    gap: 12,
+    backgroundColor: '#FFFFFF',
+  },
+  promptGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 4,
+  },
+  promptTile: {
+    width: '48%',
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    padding: 10,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  promptTileIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  promptTileTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: T.text1,
+  },
+  promptTileSub: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: T.text3,
+    marginTop: 1,
+  },
+  promptPrimaryWrap: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: '#D97706',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  promptPrimaryBtn: {
+    height: 52,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+  },
+  promptPrimaryText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 0.1,
+  },
+  promptSecondaryBtn: {
+    height: 48,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  promptSecondaryText: {
+    color: T.navy,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  browseBtn: { paddingVertical: 6, alignItems: 'center' },
+  browseBtnText: { color: T.text3, fontSize: 13, fontWeight: '700' },
 
   // Redesigned PIN Login Bottom Sheet Styles
   loginSheetOuter: {

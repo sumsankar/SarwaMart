@@ -81,12 +81,18 @@ export const BuyerRequestsListScreen: React.FC = () => {
             const expSecs = expiresAt
               ? Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000))
               : 43200;
-            const anonBuyer =
-              r.buyerCode ||
-              r.anonymizedBuyer ||
-              (r.buyerId
-                ? `Buyer #${String(r.buyerId).slice(-4).toUpperCase()}`
-                : `Buyer #${4800 + idx}`);
+            const buyerObj =
+              r.buyer && typeof r.buyer === 'object' ? (r.buyer as Record<string, any>) : null;
+            const anonBuyer = String(
+              buyerObj?.displayName ||
+                buyerObj?.name ||
+                r.buyerCode ||
+                r.anonymizedBuyer ||
+                (typeof r.buyer === 'string' && r.buyer.trim() ? r.buyer : '') ||
+                (buyerObj?.buyerId || r.buyerId
+                  ? `Buyer #${String(buyerObj?.buyerId || r.buyerId).slice(-4).toUpperCase()}`
+                  : `Buyer #${4800 + idx}`)
+            );
 
             return {
               ...r,

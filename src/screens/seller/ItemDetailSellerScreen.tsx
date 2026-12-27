@@ -14,13 +14,14 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import LinearGradient from 'react-native-linear-gradient';
 import { RootStackParams } from '../../navigation/RootNavigator';
-import { Header } from '../../components/ui/Header';
 import { AppBar } from '../../components/ui/AppBar';
 import { Card } from '../../components/ui/Card';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { Icon } from '../../components/ui/Icon';
 import { DetailScreenSkeleton, ListCardSkeleton } from '../../components/ui/Skeleton';
+import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { getSpeciesPhoto } from '../../components/ui/MarketCard';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { Button } from '../../components/ui/Button';
@@ -87,6 +88,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [bidFilter, setBidFilter] = useState<BidFilterTab>('All');
+  const [deskTab, setDeskTab] = useState<'bids' | 'details'>('bids');
   const [activePhotoIdx, setActivePhotoIdx] = useState<number>(0);
 
   // Counter-offer bottom sheet state (§7.4)
@@ -416,27 +418,164 @@ export const ItemDetailSellerScreen: React.FC = () => {
     return (
       <View style={styles.container}>
         <AppBar />
-        <Header noSafeArea title="Listing Details" onBack={() => nav.goBack()} />
+        <LinearGradient
+          colors={['#0A3A82', '#104698', '#0A2758']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCrest}
+        >
+          <View style={styles.crestTopRow}>
+            <TouchableOpacity
+              style={styles.backGlassBtn}
+              onPress={() => nav.goBack()}
+              activeOpacity={0.8}
+            >
+              <Icon name="back" size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.crestEyebrow}>BIDS & LOT DESK</Text>
+              <Text style={styles.crestTitle}>Loading Lot…</Text>
+            </View>
+          </View>
+        </LinearGradient>
         <ScrollView showsVerticalScrollIndicator={false}>
           <DetailScreenSkeleton withHeroImage />
         </ScrollView>
+        <RoleBottomBar activeTab="My Listings" />
       </View>
     );
   }
 
+  const heroThumbUri = imagesList.length > 0 ? imagesList[0] : null;
+  const fallbackSpeciesImg = getSpeciesPhoto(
+    listing?.subcategoryName || listing?.sub || listing?.name
+  );
+  const highestBidPrice = bids.reduce(
+    (max, b) => (Number(b.pricePerUnit || 0) > max ? Number(b.pricePerUnit || 0) : max),
+    0
+  );
+  const actionableBidsCount = bids.filter(b => {
+    const s = String(b.status || '').toLowerCase().replace(/[\s_-]/g, '');
+    return s === 'pending' || s === 'open' || s === 'counteredbybuyer';
+  }).length;
+  const totalOrdersCount = isDirectSale ? directPurchases.length + bids.length : bids.length;
+
   return (
     <View style={styles.container}>
       <AppBar />
-      <Header
-        noSafeArea
-        title={listing?.itemNo || listing?.name || 'Listing Details'}
-        onBack={() => nav.goBack()}
-        right={<StatusPill status={effectiveStatus} />}
-      />
+
+      {/* Curved Royal Marine Navy Bids & Lot Command Crest */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <View style={styles.crestTopRow}>
+          <TouchableOpacity
+            style={styles.backGlassBtn}
+            onPress={() => nav.goBack()}
+            activeOpacity={0.8}
+          >
+            <Icon name="back" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.crestEyebrow} numberOfLines={1}>
+              {listing?.itemNo ? `${listing.itemNo} · BIDS DESK` : 'INCOMING BIDS & LOT DESK'}
+            </Text>
+            <Text style={styles.crestTitle} numberOfLines={1}>
+              {listing?.name || listing?.productName || 'Listing Bids'}
+            </Text>
+          </View>
+          <StatusPill status={effectiveStatus} />
+        </View>
+
+        {/* Compact Lot Summary Strip inside Crest */}
+        <View style={styles.crestLotStrip}>
+          <View style={styles.crestThumbWrap}>
+            {heroThumbUri ? (
+              <Image source={{ uri: heroThumbUri }} style={styles.crestThumbImg} />
+            ) : fallbackSpeciesImg ? (
+              <Image source={fallbackSpeciesImg} style={styles.crestThumbImg} />
+            ) : (
+              <Text style={{ fontSize: 22 }}>
+                {productIcon(listing?.subcategoryName || listing?.sub || listing?.name)}
+              </Text>
+            )}
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.crestCatLine} numberOfLines={1}>
+              {[listing?.categoryName, listing?.subcategoryName || listing?.sub]
+                .filter(Boolean)
+                .join(' · ') || 'Fresh Lot'}
+            </Text>
+            <View style={styles.crestMetaInline}>
+              <Text style={styles.crestAskPrice}>
+                ₹{askingPrice.toLocaleString('en-IN')}/{uom}
+              </Text>
+              <Text style={styles.crestDot}>·</Text>
+              <Text style={styles.crestStockText}>
+                {remQty}/{totalQty} {uom} left
+              </Text>
+            </View>
+          </View>
+          {(effectiveStatus === 'Live' || effectiveStatus === 'PartiallyAllocated') ? (
+            <CountdownTimer seedSeconds={expSecs} compact />
+          ) : null}
+        </View>
+
+        {/* Embedded Desk Switcher: Incoming Bids vs Lot Details */}
+        <View style={styles.deskSegmentBar}>
+          <TouchableOpacity
+            style={[styles.deskSegBtn, deskTab === 'bids' && styles.deskSegBtnActive]}
+            onPress={() => setDeskTab('bids')}
+            activeOpacity={0.85}
+          >
+            <Icon
+              name="gavel"
+              size={13}
+              color={deskTab === 'bids' ? T.navy : 'rgba(255,255,255,0.88)'}
+            />
+            <Text style={[styles.deskSegText, deskTab === 'bids' && styles.deskSegTextActive]}>
+              {isDirectSale ? 'Orders & Bids' : 'Incoming Bids'}
+            </Text>
+            <View
+              style={[
+                styles.deskSegCount,
+                deskTab === 'bids' ? styles.deskSegCountActive : styles.deskSegCountIdle,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.deskSegCountText,
+                  deskTab === 'bids' && { color: '#FFFFFF' },
+                ]}
+              >
+                {totalOrdersCount}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.deskSegBtn, deskTab === 'details' && styles.deskSegBtnActive]}
+            onPress={() => setDeskTab('details')}
+            activeOpacity={0.85}
+          >
+            <Icon
+              name="package"
+              size={13}
+              color={deskTab === 'details' ? T.navy : 'rgba(255,255,255,0.88)'}
+            />
+            <Text style={[styles.deskSegText, deskTab === 'details' && styles.deskSegTextActive]}>
+              Lot Details & Specs
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </LinearGradient>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 36 }}
+        contentContainerStyle={{ paddingBottom: 28 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -445,6 +584,8 @@ export const ItemDetailSellerScreen: React.FC = () => {
           />
         }
       >
+        {deskTab === 'details' && (
+          <>
         {/* §7.3.1 Image Carousel with Species Photo Fallback */}
         <View style={styles.heroWrap}>
           {imagesList.length > 0 ? (
@@ -464,9 +605,9 @@ export const ItemDetailSellerScreen: React.FC = () => {
                 </View>
               )}
             </>
-          ) : getSpeciesPhoto(listing?.subcategoryName || listing?.sub || listing?.name) ? (
+          ) : fallbackSpeciesImg ? (
             <Image
-              source={getSpeciesPhoto(listing?.subcategoryName || listing?.sub || listing?.name)}
+              source={fallbackSpeciesImg}
               style={styles.heroImage}
               resizeMode="cover"
             />
@@ -673,6 +814,41 @@ export const ItemDetailSellerScreen: React.FC = () => {
               </TouchableOpacity>
             )}
           </Card>
+        </View>
+          </>
+        )}
+
+        {deskTab === 'bids' && (
+          <View style={styles.body}>
+            {/* Executive 3-Metric Bid Pulse Strip */}
+            <View style={styles.bidPulseRow}>
+              <View style={[styles.bidPulseCell, styles.bidPulseBorder]}>
+                <Text style={styles.bidPulseLabel}>HIGHEST OFFER</Text>
+                <Text style={[styles.bidPulseVal, { color: T.navy }]} numberOfLines={1}>
+                  {highestBidPrice > 0
+                    ? `₹${highestBidPrice.toLocaleString('en-IN')}/${uom}`
+                    : '—'}
+                </Text>
+              </View>
+              <View style={[styles.bidPulseCell, styles.bidPulseBorder]}>
+                <Text style={styles.bidPulseLabel}>NEEDS ACTION</Text>
+                <Text
+                  style={[
+                    styles.bidPulseVal,
+                    { color: actionableBidsCount > 0 ? '#D97706' : T.text2 },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {actionableBidsCount} {actionableBidsCount === 1 ? 'bid' : 'bids'}
+                </Text>
+              </View>
+              <View style={styles.bidPulseCell}>
+                <Text style={styles.bidPulseLabel}>STOCK LEFT</Text>
+                <Text style={[styles.bidPulseVal, { color: T.green }]} numberOfLines={1}>
+                  {remQty} {uom}
+                </Text>
+              </View>
+            </View>
 
           {/* §7.5 Direct Purchase Orders (when isDirectSale == true) */}
           {isDirectSale && (
@@ -771,162 +947,229 @@ export const ItemDetailSellerScreen: React.FC = () => {
                 const dpSecs = isAccepted
                   ? computeDownpaymentSecondsLeft(bid.downpaymentDueAt, bid.acceptedAt || bid.updatedAt)
                   : 0;
+                const isTopOffer =
+                  highestBidPrice > 0 &&
+                  Number(bid.pricePerUnit) === highestBidPrice &&
+                  (isActionable || isAccepted);
+                const accentStripe = isAccepted
+                  ? T.green
+                  : isActionable
+                  ? T.amber
+                  : isCounteredBySeller
+                  ? '#7C3AED'
+                  : '#94A3B8';
+                const buyerInitials = String(bid.buyerLabel || 'B')
+                  .replace(/[^A-Za-z0-9]/g, '')
+                  .slice(0, 2)
+                  .toUpperCase();
 
                 return (
-                  <Card key={bid.id} style={styles.bidCard}>
-                    <View style={styles.bidTopRow}>
-                      <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                          <Text style={styles.buyerNameText}>{bid.buyerLabel}</Text>
-                          {belowMinBid && (
-                            <View style={styles.minBidWarnBadge}>
-                              <Icon name="alert" size={10} color={T.danger} />
-                              <Text style={styles.minBidWarnText}>
-                                Below min ({minBidQty} {uom})
-                              </Text>
-                            </View>
-                          )}
+                  <View key={bid.id} style={styles.modernBidCard}>
+                    <View style={[styles.bidAccentBar, { backgroundColor: accentStripe }]} />
+                    <View style={styles.modernBidInner}>
+                      <View style={styles.bidTopRow}>
+                        <View style={styles.buyerAvatarBadge}>
+                          <Text style={styles.buyerAvatarText}>{buyerInitials || 'BY'}</Text>
                         </View>
-                        <Text style={styles.bidTimestamp}>{bid.createdAt}</Text>
+                        <View style={{ flex: 1 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <Text style={styles.buyerNameText}>{bid.buyerLabel}</Text>
+                            {isTopOffer && (
+                              <View style={styles.topOfferPill}>
+                                <Icon name="star" size={10} color="#B45309" />
+                                <Text style={styles.topOfferText}>Top Offer</Text>
+                              </View>
+                            )}
+                            {belowMinBid && (
+                              <View style={styles.minBidWarnBadge}>
+                                <Icon name="alert" size={10} color={T.danger} />
+                                <Text style={styles.minBidWarnText}>
+                                  Below min ({minBidQty} {uom})
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                          <Text style={styles.bidTimestamp}>{bid.createdAt}</Text>
+                        </View>
+                        <StatusPill status={bid.status} role="seller" />
                       </View>
-                      <StatusPill status={bid.status} role="seller" />
-                    </View>
 
-                    {/* Bid Price & Quantity Box */}
-                    <View style={styles.bidOfferBox}>
-                      <View>
-                        <Text style={styles.bidOfferLabel}>OFFER PRICE</Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                          <Text style={styles.bidOfferPrice}>
-                            ₹{bid.pricePerUnit.toLocaleString('en-IN')}/{uom}
-                          </Text>
-                          {askingPrice > 0 && (
-                            <Text
-                              style={[
-                                styles.diffBadgeText,
-                                {
-                                  color:
-                                    priceDiffPct >= 0
-                                      ? T.green
-                                      : priceDiffPct >= -5
-                                      ? T.amber
-                                      : T.danger,
-                                },
-                              ]}
-                            >
-                              {priceDiffPct > 0
-                                ? `+${priceDiffPct}%`
-                                : priceDiffPct === 0
-                                ? 'Matches ask'
-                                : `${priceDiffPct}%`}
+                      {/* Bid Price & Quantity Box */}
+                      <View style={styles.bidOfferBox}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.bidOfferLabel}>OFFER PRICE</Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+                            <Text style={styles.bidOfferPrice}>
+                              ₹{bid.pricePerUnit.toLocaleString('en-IN')}/{uom}
                             </Text>
-                          )}
+                            {askingPrice > 0 && (
+                              <View
+                                style={[
+                                  styles.diffPill,
+                                  {
+                                    backgroundColor:
+                                      priceDiffPct >= 0
+                                        ? '#DCFCE7'
+                                        : priceDiffPct >= -5
+                                        ? '#FEF3C7'
+                                        : '#FEE2E2',
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.diffBadgeText,
+                                    {
+                                      color:
+                                        priceDiffPct >= 0
+                                          ? '#15803D'
+                                          : priceDiffPct >= -5
+                                          ? '#B45309'
+                                          : '#B91C1C',
+                                    },
+                                  ]}
+                                >
+                                  {priceDiffPct > 0
+                                    ? `+${priceDiffPct}%`
+                                    : priceDiffPct === 0
+                                    ? 'Ask match'
+                                    : `${priceDiffPct}%`}
+                                </Text>
+                              </View>
+                            )}
+                          </View>
+                        </View>
+                        <View style={styles.bidOfferDivider} />
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Text style={styles.bidOfferLabel}>QTY & TOTAL</Text>
+                          <Text style={styles.bidOfferQty}>
+                            {bid.quantity} {uom}
+                          </Text>
+                          <Text style={styles.bidOfferTotal}>{fmtINR(bid.totalAmount)}</Text>
                         </View>
                       </View>
-                      <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.bidOfferLabel}>QUANTITY & TOTAL</Text>
-                        <Text style={styles.bidOfferQty}>
-                          {bid.quantity} {uom} · {fmtINR(bid.totalAmount)}
-                        </Text>
-                      </View>
-                    </View>
 
-                    {bid.note ? (
-                      <Text style={styles.bidNote}>“{bid.note}”</Text>
-                    ) : null}
+                      {bid.note ? (
+                        <View style={styles.bidNoteBox}>
+                          <Icon name="msgCircle" size={12} color={T.text3} />
+                          <Text style={styles.bidNote}>“{bid.note}”</Text>
+                        </View>
+                      ) : null}
 
-                    {/* §8 F5: Active Deal & 60-Min Downpayment Window Card when Accepted */}
-                    {isAccepted && (
-                      <View style={styles.acceptedDealBox}>
-                        <View style={styles.acceptedDealTop}>
-                          <Icon name="clock" size={15} color={T.amber} />
-                          <Text style={styles.acceptedDealTitle}>
-                            Awaiting Buyer Downpayment (60-min window)
+                      {/* §8 F5: Active Deal & 60-Min Downpayment Window Card when Accepted */}
+                      {isAccepted && (
+                        <View style={styles.acceptedDealBox}>
+                          <View style={styles.acceptedDealTop}>
+                            <Icon name="clock" size={15} color={T.amber} />
+                            <Text style={styles.acceptedDealTitle}>
+                              Awaiting Buyer Downpayment (60-min window)
+                            </Text>
+                          </View>
+                          <View style={styles.acceptedDealRow}>
+                            <Text style={styles.acceptedDealMeta}>
+                              Your Net Receivable: {fmtINR(bid.sellerReceivable ?? bid.totalAmount * 0.975)}
+                            </Text>
+                            <CountdownTimer seedSeconds={dpSecs} compact />
+                          </View>
+                        </View>
+                      )}
+
+                      {/* Waiting Banner when CounteredBySeller */}
+                      {isCounteredBySeller && (
+                        <View style={styles.waitingBuyerStrip}>
+                          <Icon name="clock" size={13} color="#6B21A8" />
+                          <Text style={styles.waitingBuyerText}>
+                            Waiting for buyer’s response to your counter (₹{bid.pricePerUnit}/{uom})
                           </Text>
                         </View>
-                        <View style={styles.acceptedDealRow}>
-                          <Text style={styles.acceptedDealMeta}>
-                            Your Net Receivable: {fmtINR(bid.sellerReceivable ?? bid.totalAmount * 0.975)}
-                          </Text>
-                          <CountdownTimer seedSeconds={dpSecs} compact />
+                      )}
+
+                      {/* §7.4 Bid Action Buttons */}
+                      {isActionable && (
+                        <View style={styles.bidActionsRow}>
+                          <TouchableOpacity
+                            style={styles.bidActWrap}
+                            activeOpacity={0.86}
+                            onPress={() => setAcceptTargetBid(bid)}
+                          >
+                            <LinearGradient
+                              colors={['#008A24', '#006B1C']}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 0 }}
+                              style={styles.bidActBtn}
+                            >
+                              <Icon name="check" size={14} color="#fff" />
+                              <Text style={styles.bidActBtnText}>Accept</Text>
+                            </LinearGradient>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.bidActWrap}
+                            activeOpacity={0.86}
+                            onPress={() => openCounterSheet(bid)}
+                          >
+                            <LinearGradient
+                              colors={['#FFA000', '#E58E00']}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 0 }}
+                              style={styles.bidActBtn}
+                            >
+                              <Icon name="repeat" size={14} color="#fff" />
+                              <Text style={styles.bidActBtnText}>Counter</Text>
+                            </LinearGradient>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.bidDeclineBtn}
+                            activeOpacity={0.82}
+                            onPress={() => handleDeclineBid(bid)}
+                          >
+                            <Icon name="x" size={14} color={T.danger} />
+                            <Text style={styles.bidDeclineBtnText}>Decline</Text>
+                          </TouchableOpacity>
                         </View>
-                      </View>
-                    )}
+                      )}
 
-                    {/* Waiting Banner when CounteredBySeller */}
-                    {isCounteredBySeller && (
-                      <View style={styles.waitingBuyerStrip}>
-                        <Icon name="clock" size={13} color="#6B21A8" />
-                        <Text style={styles.waitingBuyerText}>
-                          Waiting for buyer’s response to your counter (₹{bid.pricePerUnit}/{uom})
-                        </Text>
-                      </View>
-                    )}
+                      {/* Secondary Footer: History + Open Chat */}
+                      <View style={styles.bidSecondaryFooter}>
+                        <TouchableOpacity
+                          style={styles.historyPillBtn}
+                          activeOpacity={0.8}
+                          onPress={() => openBidHistory(bid)}
+                        >
+                          <Icon name="clock" size={12} color={T.text2} />
+                          <Text style={styles.historyPillText}>History</Text>
+                        </TouchableOpacity>
 
-                    {/* §7.4 Bid Action Buttons */}
-                    {isActionable && (
-                      <View style={styles.bidActionsRow}>
                         <TouchableOpacity
-                          style={[styles.bidActBtn, { backgroundColor: T.green }]}
-                          onPress={() => setAcceptTargetBid(bid)}
+                          style={styles.chatPillBtn}
+                          activeOpacity={0.8}
+                          onPress={() =>
+                            nav.navigate('Negotiation', {
+                              sourceType: 1,
+                              sourceId: String(bid.id),
+                              counterpartyName: bid.buyerLabel,
+                              itemTitle: `${listing?.name || 'Listing'} · ${bid.quantity} ${uom}`,
+                              unit: uom,
+                              initialPrice: bid.pricePerUnit,
+                              initialQuantity: bid.quantity,
+                            })
+                          }
                         >
-                          <Icon name="check" size={14} color="#fff" />
-                          <Text style={styles.bidActBtnText}>Accept</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.bidActBtn, { backgroundColor: T.amber }]}
-                          onPress={() => openCounterSheet(bid)}
-                        >
-                          <Icon name="repeat" size={14} color="#fff" />
-                          <Text style={styles.bidActBtnText}>Counter</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.bidActBtn, { backgroundColor: T.danger }]}
-                          onPress={() => handleDeclineBid(bid)}
-                        >
-                          <Icon name="x" size={14} color="#fff" />
-                          <Text style={styles.bidActBtnText}>Decline</Text>
+                          <Icon name="msgCircle" size={12} color={T.navy} />
+                          <Text style={styles.chatPillText}>Negotiate Chat</Text>
+                          <Icon name="chevronR" size={12} color={T.navy} />
                         </TouchableOpacity>
                       </View>
-                    )}
-
-                    {/* Secondary Footer: History + Open Chat */}
-                    <View style={styles.bidSecondaryFooter}>
-                      <TouchableOpacity
-                        style={styles.secondaryLinkBtn}
-                        onPress={() => openBidHistory(bid)}
-                      >
-                        <Icon name="clock" size={13} color={T.text2} />
-                        <Text style={styles.secondaryLinkText}>History</Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={styles.secondaryLinkBtn}
-                        onPress={() =>
-                          nav.navigate('Negotiation', {
-                            sourceType: 1,
-                            sourceId: String(bid.id),
-                            counterpartyName: bid.buyerLabel,
-                            itemTitle: `${listing?.name || 'Listing'} · ${bid.quantity} ${uom}`,
-                            unit: uom,
-                            initialPrice: bid.pricePerUnit,
-                            initialQuantity: bid.quantity,
-                          })
-                        }
-                      >
-                        <Icon name="msgCircle" size={13} color={T.navy} />
-                        <Text style={[styles.secondaryLinkText, { color: T.navy, fontWeight: '800' }]}>
-                          Open negotiation chat →
-                        </Text>
-                      </TouchableOpacity>
                     </View>
-                  </Card>
+                  </View>
                 );
               })
             )}
           </View>
-        </View>
+          </View>
+        )}
       </ScrollView>
+
+      <RoleBottomBar activeTab="My Listings" />
 
       {/* ====================================================================
           Accept Bid Confirmation Bottom Sheet (§7.4)
@@ -1218,6 +1461,203 @@ const styles = StyleSheet.create({
   centerBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   mutedText: { fontSize: 13, color: T.text3, textAlign: 'center' },
 
+  heroCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    gap: 11,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  crestTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  crestEyebrow: { fontSize: 9.5, fontWeight: '900', color: '#FCD34D', letterSpacing: 0.9 },
+  crestTitle: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.2 },
+  crestLotStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 9,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.11)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  crestThumbWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  crestThumbImg: { width: '100%', height: '100%', resizeMode: 'cover' },
+  crestCatLine: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.78)' },
+  crestMetaInline: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  crestAskPrice: { fontSize: 14.5, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  crestDot: { fontSize: 12, color: 'rgba(255,255,255,0.5)' },
+  crestStockText: { fontSize: 12, fontWeight: '700', color: '#A7F3D0' },
+
+  deskSegmentBar: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+    gap: 6,
+  },
+  deskSegBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8.5,
+    borderRadius: 9,
+  },
+  deskSegBtnActive: { backgroundColor: '#FFFFFF' },
+  deskSegText: { fontSize: 12.5, fontWeight: '800', color: 'rgba(255,255,255,0.9)' },
+  deskSegTextActive: { color: T.navy, fontWeight: '900' },
+  deskSegCount: {
+    minWidth: 20,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deskSegCountActive: { backgroundColor: T.navy },
+  deskSegCountIdle: { backgroundColor: 'rgba(255,255,255,0.2)' },
+  deskSegCountText: { fontSize: 10.5, fontWeight: '900', color: '#FFFFFF' },
+
+  bidPulseRow: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  bidPulseCell: { flex: 1, paddingVertical: 11, paddingHorizontal: 8, alignItems: 'center', gap: 2 },
+  bidPulseBorder: { borderRightWidth: 1, borderRightColor: '#F1F5F9' },
+  bidPulseLabel: { fontSize: 9, fontWeight: '800', color: T.text3, letterSpacing: 0.5 },
+  bidPulseVal: { fontSize: 14, fontWeight: '900', fontVariant: ['tabular-nums'] },
+
+  modernBidCard: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  bidAccentBar: { width: 4 },
+  modernBidInner: { flex: 1, padding: 14, gap: 11 },
+  buyerAvatarBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  buyerAvatarText: { fontSize: 13, fontWeight: '900', color: T.navy },
+  topOfferPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 99,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  topOfferText: { fontSize: 10, fontWeight: '800', color: '#B45309' },
+  diffPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
+  bidOfferDivider: { width: 1, height: 32, backgroundColor: '#E2E8F0', marginHorizontal: 10 },
+  bidOfferTotal: { fontSize: 12, fontWeight: '800', color: T.green, marginTop: 1 },
+  bidNoteBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  bidActWrap: { flex: 1, borderRadius: 11, overflow: 'hidden' },
+  bidDeclineBtn: {
+    flex: 0.85,
+    height: 40,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  bidDeclineBtnText: { fontSize: 12.5, fontWeight: '800', color: T.danger },
+  historyPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 99,
+    backgroundColor: '#F1F5F9',
+  },
+  historyPillText: { fontSize: 11.5, fontWeight: '700', color: T.text2 },
+  chatPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 99,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  chatPillText: { fontSize: 11.5, fontWeight: '800', color: T.navy },
+
   heroWrap: {
     backgroundColor: '#FFFFFF',
     borderBottomLeftRadius: 24,
@@ -1394,15 +1834,14 @@ const styles = StyleSheet.create({
 
   bidActionsRow: { flexDirection: 'row', gap: 8 },
   bidActBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 9,
+    height: 40,
+    borderRadius: 11,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
   },
-  bidActBtnText: { fontSize: 12, fontWeight: '800', color: '#fff' },
+  bidActBtnText: { fontSize: 12.5, fontWeight: '800', color: '#fff' },
 
   bidSecondaryFooter: {
     flexDirection: 'row',

@@ -24,6 +24,7 @@ import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
@@ -839,8 +840,9 @@ export const MyRequestDetailScreen: React.FC = () => {
                               ? nav.navigate('DownpaymentDetail', {
                                 dealId: String(p.dealId),
                               })
-                              : nav.navigate('InvoiceList', {
-                                initialSegment: 'Downpayments',
+                              : nav.navigate('BuyerTabs', {
+                                screen: 'Payments',
+                                params: { initialSegment: 'Downpayments' },
                               })
                           }
                         />
@@ -853,6 +855,8 @@ export const MyRequestDetailScreen: React.FC = () => {
           )}
         </ScrollView>
       )}
+
+      <RoleBottomBar activeTab="My Requests" />
 
       {/* Counter Proposal Bottom Sheet (§10) */}
       <Modal

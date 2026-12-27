@@ -18,7 +18,10 @@ export function navigateFromPushData(
       navigationRef.navigate('DownpaymentDetail', { dealId: refId });
       return;
     }
-    navigationRef.navigate('InvoiceList', { initialSegment: 'Downpayments' });
+    navigationRef.navigate('BuyerTabs', {
+      screen: 'Payments',
+      params: { initialSegment: 'Downpayments' },
+    });
     return;
   }
 
@@ -33,7 +36,7 @@ export function navigateFromPushData(
 
   if (refType.includes('bid')) {
     if (role === 'buyer') {
-      navigationRef.navigate('MyBids');
+      navigationRef.navigate('BuyerTabs', { screen: 'My Bids' });
     } else if (refId) {
       navigationRef.navigate('Negotiation', { sourceType: 1, sourceId: refId });
     } else {
@@ -44,7 +47,7 @@ export function navigateFromPushData(
 
   if (refType.includes('proposal')) {
     if (role === 'seller') {
-      navigationRef.navigate('MyProposals');
+      navigationRef.navigate('SellerTabs', { screen: 'Proposals' });
     } else if (refId) {
       navigationRef.navigate('Negotiation', { sourceType: 2, sourceId: refId });
     } else {
@@ -80,7 +83,17 @@ export function navigateFromPushData(
       navigationRef.navigate('InvoiceDetail', { invoiceId: refId });
       return;
     }
-    navigationRef.navigate('InvoiceList', { initialSegment: 'Invoices' });
+    if (role === 'buyer') {
+      navigationRef.navigate('BuyerTabs', {
+        screen: 'Payments',
+        params: { initialSegment: 'Invoices' },
+      });
+    } else {
+      navigationRef.navigate('SellerTabs', {
+        screen: 'Invoices',
+        params: { initialSegment: 'Invoices' },
+      });
+    }
     return;
   }
 

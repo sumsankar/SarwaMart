@@ -15,6 +15,7 @@ import { Header } from '../../components/ui/Header';
 import { AppBar } from '../../components/ui/AppBar';
 import { Icon } from '../../components/ui/Icon';
 import { NotificationListSkeleton } from '../../components/ui/Skeleton';
+import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
 import {
@@ -347,6 +348,7 @@ export const NotificationsScreen: React.FC = () => {
           )}
         </ScrollView>
       )}
+      <RoleBottomBar />
     </View>
   );
 };

@@ -18,6 +18,7 @@ import { Avatar } from '../../components/ui/Avatar';
 import { Icon } from '../../components/ui/Icon';
 import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
 import { downloadInvoicePdf, fetchInvoiceById } from '../../services/invoiceService';
@@ -479,6 +480,7 @@ export const InvoiceDetailScreen: React.FC = () => {
           </>
         )}
       </ScrollView>
+      <RoleBottomBar activeTab={isBuyer ? 'Payments' : 'Invoices'} />
     </View>
   );
 };

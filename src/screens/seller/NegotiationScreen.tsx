@@ -418,7 +418,13 @@ export const NegotiationScreen: React.FC = () => {
   const counterparty =
     route.params?.counterpartyName ||
     (role === 'seller'
-      ? selectedRequest?.buyer || 'Verified Buyer'
+      ? (typeof selectedRequest?.buyer === 'object' && selectedRequest?.buyer !== null
+          ? String(
+              (selectedRequest.buyer as any).displayName ||
+                (selectedRequest.buyer as any).name ||
+                'Verified Buyer'
+            )
+          : String(selectedRequest?.buyer || 'Verified Buyer'))
       : 'Verified Seller');
   const itemTitle =
     route.params?.itemTitle ||

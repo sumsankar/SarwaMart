@@ -53,6 +53,13 @@ export const MyBidsScreen: React.FC = () => {
   // Edit Pending Bid Sheet (§7)
   const [editingBid, setEditingBid] = useState<any | null>(null);
 
+  useEffect(() => {
+    const requested = route.params?.initialTab as TabKey | undefined;
+    if (requested && (requested === 'Active' || requested === 'Won' || requested === 'Closed')) {
+      setTab(requested);
+    }
+  }, [route.params?.initialTab]);
+
   const loadAll = useCallback(
     async (isPull = false) => {
       if (!isPull) setLoading(true);
@@ -313,7 +320,10 @@ export const MyBidsScreen: React.FC = () => {
                   onPress={() =>
                     item.dealId
                       ? nav.navigate('DownpaymentDetail', { dealId: item.dealId })
-                      : nav.navigate('InvoiceList', { initialSegment: 'Downpayments' })
+                      : nav.navigate('BuyerTabs', {
+                        screen: 'Payments',
+                        params: { initialSegment: 'Downpayments' },
+                      })
                   }
                 />
               ) : item.dpState === 'confirmed' ? (
@@ -324,7 +334,10 @@ export const MyBidsScreen: React.FC = () => {
                 onPress={() =>
                   item.invoiceId
                     ? nav.navigate('InvoiceDetail', { invoiceId: item.invoiceId })
-                    : nav.navigate('InvoiceList', { initialSegment: 'Invoices' })
+                    : nav.navigate('BuyerTabs', {
+                        screen: 'Payments',
+                        params: { initialSegment: 'Invoices' },
+                      })
                 }
               />
               ) : (
@@ -439,7 +452,10 @@ export const MyBidsScreen: React.FC = () => {
                       onPress={() =>
                         dp.invoiceId
                           ? nav.navigate('InvoiceDetail', { invoiceId: dp.invoiceId })
-                          : nav.navigate('InvoiceList', { initialSegment: 'Invoices' })
+                          : nav.navigate('BuyerTabs', {
+                        screen: 'Payments',
+                        params: { initialSegment: 'Invoices' },
+                      })
                       }
                     />
                   </View>
@@ -474,7 +490,10 @@ export const MyBidsScreen: React.FC = () => {
                         ? nav.navigate('DownpaymentDetail', {
                             dealId: String(item.dealId),
                           })
-                        : nav.navigate('InvoiceList', { initialSegment: 'Downpayments' })
+                        : nav.navigate('BuyerTabs', {
+                        screen: 'Payments',
+                        params: { initialSegment: 'Downpayments' },
+                      })
                     }
                   />
                 </View>

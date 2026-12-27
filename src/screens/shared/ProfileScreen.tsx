@@ -23,6 +23,7 @@ import { PickerListSkeleton } from '../../components/ui/Skeleton';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { StatusPill } from '../../components/ui/StatusPill';
+import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
 import { APP_VERSION_LABEL } from '../../constants/appVersion';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
@@ -1080,6 +1081,8 @@ export const ProfileScreen: React.FC = () => {
                       </View>
                     </ScrollView>
       </KeyboardAvoidingView>
+
+      <RoleBottomBar />
 
                     {/* STATE PICKER SUB-MODAL */}
                     <Modal

@@ -4,6 +4,7 @@ import LinearGradient from 'react-native-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import { AppBar } from '../../components/ui/AppBar';
 import { Icon } from '../../components/ui/Icon';
+import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
 import { useI18n } from '../../constants/i18n';
 
@@ -106,6 +107,7 @@ export const LanguageScreen: React.FC = () => {
           </Text>
         </View>
       </ScrollView>
+      <RoleBottomBar />
     </View>
   );
 };

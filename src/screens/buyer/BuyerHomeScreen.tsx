@@ -61,19 +61,19 @@ const DATE_PRESETS: { key: DatePreset; label: string }[] = [
 
 function computeDateRange(preset: DatePreset): { from: string; to: string } {
   const now = new Date();
-  const to = now.toISOString();
+  const toDateOnly = (d: Date) => d.toISOString().split('T')[0];
+  const to = toDateOnly(now);
   const start = new Date(now);
   if (preset === 'today') {
-    start.setHours(0, 0, 0, 0);
+    return { from: to, to };
   } else if (preset === '7d') {
     start.setDate(start.getDate() - 7);
   } else if (preset === '30d') {
     start.setDate(start.getDate() - 30);
   } else if (preset === 'month') {
     start.setDate(1);
-    start.setHours(0, 0, 0, 0);
   }
-  return { from: start.toISOString(), to };
+  return { from: toDateOnly(start), to };
 }
 
 export const BuyerHomeScreen: React.FC = () => {
@@ -598,7 +598,12 @@ export const BuyerHomeScreen: React.FC = () => {
                 <TouchableOpacity
                   style={[styles.kpiCell, styles.kpiCellBorderRight, styles.kpiCellBorderBottom]}
                   activeOpacity={0.78}
-                  onPress={() => openDrilldown('active-bids', 'Active Bids')}
+                  onPress={() =>
+                    nav.navigate('BuyerTabs', {
+                      screen: 'My Bids',
+                      params: { initialTab: 'Active' },
+                    })
+                  }
                 >
                   <View style={[styles.kpiIconBox, { backgroundColor: '#EFF6FF' }]}>
                     <Icon name="gavel" size={15} color={T.navy} />
@@ -619,7 +624,7 @@ export const BuyerHomeScreen: React.FC = () => {
                 <TouchableOpacity
                   style={[styles.kpiCell, styles.kpiCellBorderBottom]}
                   activeOpacity={0.78}
-                  onPress={() => openDrilldown('open-requests', 'Open Requests')}
+                  onPress={() => nav.navigate('BuyerTabs', { screen: 'My Requests' })}
                 >
                   <View style={[styles.kpiIconBox, { backgroundColor: '#FFFBEB' }]}>
                     <Icon name="edit" size={15} color="#D97706" />
@@ -642,7 +647,12 @@ export const BuyerHomeScreen: React.FC = () => {
                 <TouchableOpacity
                   style={[styles.kpiCell, styles.kpiCellBorderRight]}
                   activeOpacity={0.78}
-                  onPress={() => nav.navigate('InvoiceList', { initialSegment: 'Downpayments' })}
+                  onPress={() =>
+                    nav.navigate('BuyerTabs', {
+                      screen: 'Payments',
+                      params: { initialSegment: 'Downpayments' },
+                    })
+                  }
                 >
                   <View style={[styles.kpiIconBox, { backgroundColor: '#FEF2F2' }]}>
                     <Icon name="clock" size={15} color={T.danger} />
@@ -669,7 +679,12 @@ export const BuyerHomeScreen: React.FC = () => {
                 <TouchableOpacity
                   style={styles.kpiCell}
                   activeOpacity={0.78}
-                  onPress={() => nav.navigate('InvoiceList', { initialSegment: 'Invoices' })}
+                  onPress={() =>
+                    nav.navigate('BuyerTabs', {
+                      screen: 'Payments',
+                      params: { initialSegment: 'Invoices' },
+                    })
+                  }
                 >
                   <View style={[styles.kpiIconBox, { backgroundColor: '#ECFDF5' }]}>
                     <Icon name="invoice" size={15} color={T.green} />
@@ -835,30 +850,43 @@ export const BuyerHomeScreen: React.FC = () => {
                 label: 'Offer accepted',
                 count: pipeline.offerAccepted,
                 color: T.amber,
-                onPress: () => nav.navigate('MyBids', { initialTab: 'Won' }),
+                onPress: () =>
+                  nav.navigate('BuyerTabs', {
+                    screen: 'My Bids',
+                    params: { initialTab: 'Won' },
+                  }),
               },
               {
                 label: 'Downpayment verified',
                 count: pipeline.downpaymentVerified,
                 color: T.info,
                 onPress: () =>
-                  nav.navigate('InvoiceList', { initialSegment: 'Downpayments' }),
+                  nav.navigate('BuyerTabs', {
+                    screen: 'Payments',
+                    params: { initialSegment: 'Downpayments' },
+                  }),
               },
               {
                 label: 'Contract & dispatch',
                 count: pipeline.contractAndDispatch,
                 color: T.navy,
                 onPress: () =>
-                  nav.navigate('InvoiceList', { initialSegment: 'Invoices' }),
+                  nav.navigate('BuyerTabs', {
+                    screen: 'Payments',
+                    params: { initialSegment: 'Invoices' },
+                  }),
               },
               {
                 label: 'Invoice settled',
                 count: pipeline.invoiceSettled,
                 color: T.green,
                 onPress: () =>
-                  nav.navigate('InvoiceList', {
-                    initialSegment: 'Invoices',
-                    initialTab: 'Settled',
+                  nav.navigate('BuyerTabs', {
+                    screen: 'Payments',
+                    params: {
+                      initialSegment: 'Invoices',
+                      initialTab: 'Settled',
+                    },
                   }),
               },
             ].map((step, idx) => (

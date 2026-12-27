@@ -27,6 +27,7 @@ import { getSpeciesPhoto } from '../../components/ui/MarketCard';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { PlaceBidModal } from '../../components/ui/PlaceBidModal';
+import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
@@ -691,8 +692,9 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                                   ? nav.navigate('DownpaymentDetail', {
                                     dealId: String(b.dealId),
                                   })
-                                  : nav.navigate('InvoiceList', {
-                                    initialSegment: 'Downpayments',
+                                  : nav.navigate('BuyerTabs', {
+                                    screen: 'Payments',
+                                    params: { initialSegment: 'Downpayments' },
                                   })
                               }
                             />
@@ -718,7 +720,10 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                           size="sm"
                           variant="secondary"
                           onPress={() =>
-                            nav.navigate('InvoiceList', { initialSegment: 'Invoices' })
+                            nav.navigate('BuyerTabs', {
+                              screen: 'Payments',
+                              params: { initialSegment: 'Invoices' },
+                            })
                           }
                         />
                       </View>
@@ -809,6 +814,8 @@ export const ItemDetailBuyerScreen: React.FC = () => {
           )}
         </>
       )}
+
+      <RoleBottomBar activeTab="Market" />
 
       {/* Place / Edit Bid Modal (§6.1) */}
       <PlaceBidModal
@@ -1016,7 +1023,10 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                     if (dealId) {
                       nav.navigate('DownpaymentDetail', { dealId });
                     } else {
-                      nav.navigate('InvoiceList', { initialSegment: 'Downpayments' });
+                      nav.navigate('BuyerTabs', {
+                        screen: 'Payments',
+                        params: { initialSegment: 'Downpayments' },
+                      });
                     }
                   }}
                   style={{ flex: 1.4 }}
@@ -1040,7 +1050,10 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                         invoice: recInv,
                       });
                     } else {
-                      nav.navigate('InvoiceList', { initialSegment: 'Invoices' });
+                      nav.navigate('BuyerTabs', {
+                        screen: 'Payments',
+                        params: { initialSegment: 'Invoices' },
+                      });
                     }
                   }}
                   style={{ flex: 1.4 }}
