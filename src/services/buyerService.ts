@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import notifee, { AndroidImportance, TriggerType } from '@notifee/react-native';
 import {
   ANDROID_CHANNEL_URGENT,
+  ANDROID_NOTIFICATION_LARGE_ICON,
+  ANDROID_NOTIFICATION_SMALL_ICON,
   ensureNotificationChannels,
 } from './notificationService';
 import { parseApiError, isAquaProductType, sameGuid } from './registrationService';
@@ -1193,6 +1195,9 @@ export async function scheduleDownpaymentReminder(
         android: {
           channelId: ANDROID_CHANNEL_URGENT,
           importance: AndroidImportance.HIGH,
+          smallIcon: ANDROID_NOTIFICATION_SMALL_ICON,
+          largeIcon: ANDROID_NOTIFICATION_LARGE_ICON,
+          circularLargeIcon: true,
           pressAction: { id: 'default' },
           color: '#0A3A82',
         },

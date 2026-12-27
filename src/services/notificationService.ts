@@ -26,6 +26,8 @@ const LAST_FCM_TOKEN_KEY = '@sarwamart_last_fcm_token';
 
 export const ANDROID_CHANNEL_TRADES = 'sarwamart_trades';
 export const ANDROID_CHANNEL_URGENT = 'sarwamart_urgent';
+export const ANDROID_NOTIFICATION_SMALL_ICON = 'ic_stat_sarwamart';
+export const ANDROID_NOTIFICATION_LARGE_ICON = 'ic_notif_logo';
 
 function buildApiUrl(endpoint: string, base: string): string {
   const cleanBase = base.trim().replace(/\/+$/, '');
@@ -119,6 +121,9 @@ async function displayForegroundRemoteMessage(
     android: {
       channelId,
       importance: AndroidImportance.HIGH,
+      smallIcon: ANDROID_NOTIFICATION_SMALL_ICON,
+      largeIcon: ANDROID_NOTIFICATION_LARGE_ICON,
+      circularLargeIcon: true,
       pressAction: { id: 'default' },
       color: '#0A3A82',
     },
