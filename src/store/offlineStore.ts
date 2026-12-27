@@ -8,6 +8,7 @@ import {
   uploadListingImages,
 } from '../services/sellerService';
 import { claimDownpayment } from '../services/buyerService';
+import { telemetry } from '../services/telemetryService';
 import { useAppStore, UserProfile } from './appStore';
 
 const LEGACY_GLOBAL_OUTBOX_KEY = '@sarwamart_offline_outbox_v1';
@@ -198,6 +199,13 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
         netState.isConnected && netState.isInternetReachable !== false
       );
       const wasOffline = !get().isOnline;
+      if (online !== get().isOnline) {
+        telemetry.trackEvent(
+          'connectivity_changed',
+          { is_online: online, connection_type: netState.type || 'unknown' },
+          'offline'
+        );
+      }
       set({
         isOnline: online,
         connectionType: netState.type || 'unknown',
@@ -237,6 +245,11 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
     const next = sortByPriority([entry, ...ownedCurrent]);
     set({ outbox: next });
     await persistOutboxForUser(userKey, next);
+    telemetry.trackEvent(
+      'offline_action_queued',
+      { action_type: entry.type, priority: entry.priority, queue_size: next.length },
+      'offline'
+    );
     return entry;
   },
 
@@ -312,7 +325,17 @@ export const useOfflineStore = create<OfflineState>((set, get) => ({
 
         remaining = remaining.filter(r => r.id !== item.id);
         syncedCount++;
+        telemetry.trackEvent(
+          'offline_sync_succeeded',
+          { action_type: item.type, priority: item.priority },
+          'offline'
+        );
       } catch (err: any) {
+        telemetry.trackEvent(
+          'offline_sync_failed',
+          { action_type: item.type, error: String(err?.message || 'sync_failed').slice(0, 80) },
+          'offline'
+        );
         remaining = remaining.map(r =>
           r.id === item.id
             ? {

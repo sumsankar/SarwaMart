@@ -19,6 +19,8 @@ import { Icon } from './Icon';
 import { T } from '../../constants/tokens';
 import { APP_VERSION_LABEL } from '../../constants/appVersion';
 import { useAppStore } from '../../store/appStore';
+import { useOfflineStore } from '../../store/offlineStore';
+import { telemetry } from '../../services/telemetryService';
 import { getSellerProductTypeLabel, isSellerAqua } from '../../services/sellerService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
@@ -54,6 +56,7 @@ const BUYER_ITEMS = [
 export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
   const nav = useNavigation<Nav>();
   const { role, user, logout } = useAppStore();
+  const pendingOutboxCount = useOfflineStore(s => s.outbox.length);
   const isSeller = role === 'seller';
   const items = isSeller ? SELLER_ITEMS : BUYER_ITEMS;
 
@@ -98,6 +101,14 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
       `Assigned Branch: ${branchName}\nNeed help with listings, deals, or settlements?`,
       [
         { text: 'Close', style: 'cancel' },
+        {
+          text: 'Share Diagnostic Log',
+          onPress: () => {
+            telemetry
+              .shareDiagnosticReport({ pendingOutboxCount })
+              .catch(() => {});
+          },
+        },
         {
           text: 'Call Branch',
           onPress: () => Linking.openURL(`tel:${branchPhone}`),

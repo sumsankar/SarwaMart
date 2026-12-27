@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { navigationRef } from './navigationRef';
+import { telemetry } from '../services/telemetryService';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { T } from '../constants/tokens';
@@ -196,8 +197,23 @@ const BuyerTabNavigator = () => {
   );
 };
 
-export const RootNavigator = () => (
-  <NavigationContainer ref={navigationRef}>
+export const RootNavigator = () => {
+  const routeNameRef = useRef<string | undefined>(undefined);
+
+  const trackCurrentRoute = () => {
+    const current = navigationRef.isReady() ? navigationRef.getCurrentRoute()?.name : undefined;
+    if (current && current !== routeNameRef.current) {
+      routeNameRef.current = current;
+      telemetry.trackScreen(current);
+    }
+  };
+
+  return (
+  <NavigationContainer
+    ref={navigationRef}
+    onReady={trackCurrentRoute}
+    onStateChange={trackCurrentRoute}
+  >
     <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
       <Stack.Screen name="Splash" component={SplashScreen} />
       <Stack.Screen name="PublicLanding" component={PublicLandingScreen} options={{ animation: 'fade' }} />
@@ -238,4 +254,5 @@ export const RootNavigator = () => (
       <Stack.Screen name="Language" component={LanguageScreen} />
     </Stack.Navigator>
   </NavigationContainer>
-);
+  );
+};

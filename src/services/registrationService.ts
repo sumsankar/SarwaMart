@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { telemetry } from './telemetryService';
 
 export const NETWORK_ERROR_MSG = "Couldn't reach SarwaMart. Check your connection and try again.";
 
@@ -161,33 +162,37 @@ export const parseApiError = async (
   response: Response,
   fallback = 'Something went wrong. Please try again.'
 ): Promise<string> => {
+  let resolved = fallback;
   try {
     const text = await response.text();
-    if (!text) return fallback;
-    try {
-      const json = JSON.parse(text);
-      if (typeof json.detail === 'string' && json.detail.trim()) return json.detail.trim();
-      if (typeof json.message === 'string' && json.message.trim()) return json.message.trim();
-      if (typeof json.error === 'string' && json.error.trim()) return json.error.trim();
-      if (json.errors && typeof json.errors === 'object') {
-        const firstKey = Object.keys(json.errors)[0];
-        if (firstKey) {
-          const val = json.errors[firstKey];
-          if (Array.isArray(val) && val.length > 0) return String(val[0]);
-          if (typeof val === 'string') return val;
+    if (text) {
+      try {
+        const json = JSON.parse(text);
+        if (typeof json.detail === 'string' && json.detail.trim()) resolved = json.detail.trim();
+        else if (typeof json.message === 'string' && json.message.trim()) resolved = json.message.trim();
+        else if (typeof json.error === 'string' && json.error.trim()) resolved = json.error.trim();
+        else if (json.errors && typeof json.errors === 'object') {
+          const firstKey = Object.keys(json.errors)[0];
+          if (firstKey) {
+            const val = json.errors[firstKey];
+            if (Array.isArray(val) && val.length > 0) resolved = String(val[0]);
+            else if (typeof val === 'string') resolved = val;
+          }
+        } else if (typeof json.title === 'string' && json.title.trim()) {
+          resolved = json.title.trim();
         }
-      }
-      if (typeof json.title === 'string' && json.title.trim()) return json.title.trim();
-    } catch {
-      const trimmed = text.trim();
-      if (trimmed.length > 0 && trimmed.length < 250) {
-        return trimmed;
+      } catch {
+        const trimmed = text.trim();
+        if (trimmed.length > 0 && trimmed.length < 250) {
+          resolved = trimmed;
+        }
       }
     }
   } catch {
     // Ignore parse error
   }
-  return fallback;
+  telemetry.trackApiError(response.url || 'api', response.status, resolved);
+  return resolved;
 };
 
 const extractArray = (data: any): any[] => {
