@@ -26,9 +26,11 @@ export function useKeyboardInset() {
     const maxH = maxContainerHeightRef.current;
     const curH = currentContainerHeightRef.current;
     const osShrunk = maxH > 0 && curH > 0 ? Math.max(0, maxH - curH) : 0;
-    // If OS already shrank the container by most of the keyboard height, add 0; otherwise pad the remainder.
+    // If OS / MainActivity already shrank the container by most of the keyboard height
+    // (within ~48dp for system navigation bar variance), add 0 to prevent double-padding.
+    // Otherwise (e.g. Android <Modal> Dialog windows or edge-to-edge OEMs), pad the remainder.
     const remaining = Math.max(0, rawKbH - osShrunk);
-    setEffectiveBottomInset(remaining);
+    setEffectiveBottomInset(remaining > 48 ? remaining : 0);
   }, []);
 
   const onContainerLayout = useCallback(

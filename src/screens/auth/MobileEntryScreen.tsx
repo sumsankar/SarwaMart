@@ -19,6 +19,7 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { Logo } from '../../components/ui/Logo';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 
 type Props = NativeStackScreenProps<RootStackParams, 'MobileEntry'>;
@@ -89,6 +90,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const phoneInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   const isRegister = mode === 'register';
   const isValid = /^[6-9]\d{9}$/.test(phone);
@@ -179,12 +181,12 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onContainerLayout}>
       <StatusBar barStyle="light-content" backgroundColor="#0A2758" />
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
+        style={{ flex: 1, paddingBottom: effectiveBottomInset }}
       >
         <ScrollView
           contentContainerStyle={styles.scroll}

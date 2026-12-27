@@ -19,6 +19,7 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { Logo } from '../../components/ui/Logo';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 
 type Props = NativeStackScreenProps<RootStackParams, 'OTP'>;
@@ -96,6 +97,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
   const [error, setError] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
   const [resendTimer, setResendTimer] = useState(30);
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   const inputs = useRef<Array<React.ComponentRef<typeof TextInput> | null>>([]);
 
@@ -334,11 +336,11 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
   const isComplete = otp.length === 6;
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onContainerLayout}>
       <StatusBar barStyle="light-content" backgroundColor="#0A3A82" />
 
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
+        style={{ flex: 1, paddingBottom: effectiveBottomInset }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView

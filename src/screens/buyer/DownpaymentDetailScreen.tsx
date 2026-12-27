@@ -19,9 +19,9 @@ import {
   pickImagesFromGallery,
   captureImageFromCamera,
 } from '../../utils/mediaPicker';
+import LinearGradient from 'react-native-linear-gradient';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
-import { Header } from '../../components/ui/Header';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -29,6 +29,7 @@ import { Icon } from '../../components/ui/Icon';
 import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { T } from '../../constants/tokens';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import { useOfflineStore } from '../../store/offlineStore';
 import {
@@ -76,6 +77,7 @@ export const DownpaymentDetailScreen: React.FC = () => {
   const [claimError, setClaimError] = useState<string>('');
   const [submittingClaim, setSubmittingClaim] = useState<boolean>(false);
   const [releasingDeal, setReleasingDeal] = useState<boolean>(false);
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   const dpPercent = getBuyerDownpaymentPercent(user);
 
@@ -362,7 +364,26 @@ export const DownpaymentDetailScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <AppBar />
-      <Header noSafeArea title="Downpayment Detail" onBack={() => nav.goBack()} />
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <TouchableOpacity
+          style={styles.backGlassBtn}
+          onPress={() => nav.goBack()}
+          activeOpacity={0.8}
+        >
+          <Icon name="back" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.heroEyebrow}>ESCROW SETTLEMENT</Text>
+          <Text style={styles.heroTitle} numberOfLines={1}>
+            Downpayment Detail
+          </Text>
+        </View>
+      </LinearGradient>
 
       {loading && !deal ? (
         <ScrollView showsVerticalScrollIndicator={false}>
@@ -621,7 +642,8 @@ export const DownpaymentDetailScreen: React.FC = () => {
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, { paddingBottom: effectiveBottomInset }]}
+          onLayout={onContainerLayout}
         >
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
@@ -772,7 +794,34 @@ export const DownpaymentDetailScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroEyebrow: { fontSize: 10, fontWeight: '900', color: '#FCD34D', letterSpacing: 1 },
+  heroTitle: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.2 },
   centerWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   subText: { fontSize: 13, color: T.text3 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: T.text1 },

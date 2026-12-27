@@ -12,6 +12,7 @@ import {
   Platform,
   RefreshControl,
   StatusBar,
+  KeyboardAvoidingView,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,6 +34,7 @@ import { T } from '../../constants/tokens';
 import { APP_VERSION_LABEL } from '../../constants/appVersion';
 import { productIcon } from '../../constants/mockData';
 import { NotificationConsentModal } from '../../components/ui/NotificationConsentModal';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import { saveCachedSnapshot, loadCachedSnapshot } from '../../store/offlineStore';
 
@@ -322,6 +324,7 @@ const LoginBottomSheet: React.FC<{
   const [showPin, setShowPin] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   const resetFields = () => {
     setPhone('');
@@ -362,7 +365,11 @@ const LoginBottomSheet: React.FC<{
 
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={handleClose}>
-      <View style={styles.modalBackdrop}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[styles.modalBackdrop, { paddingBottom: effectiveBottomInset }]}
+        onLayout={onContainerLayout}
+      >
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={handleClose} activeOpacity={1} />
         <View style={styles.loginSheetOuter}>
         {/* Curved Royal Marine Navy Header Banner */}
@@ -394,7 +401,12 @@ const LoginBottomSheet: React.FC<{
         </LinearGradient>
 
         {/* Crisp White Form Body */}
-        <View style={styles.loginSheetBody}>
+        <ScrollView
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.loginSheetBody}
+        >
           {errorMsg ? (
             <View style={styles.errorBannerBox} accessibilityRole="alert">
               <Icon name="alert" size={15} color="#DC2626" />
@@ -543,9 +555,9 @@ const LoginBottomSheet: React.FC<{
               <Text style={styles.createAccountAccent}>Register Free →</Text>
             </Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };
@@ -2051,6 +2063,7 @@ const styles = StyleSheet.create({
   // Redesigned PIN Login Bottom Sheet Styles
   loginSheetOuter: {
     backgroundColor: '#FFFFFF',
+    maxHeight: '94%',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     overflow: 'hidden',

@@ -16,17 +16,19 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import LinearGradient from 'react-native-linear-gradient';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
-import { Header } from '../../components/ui/Header';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
+import { getSpeciesPhoto } from '../../components/ui/MarketCard';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { PlaceBidModal } from '../../components/ui/PlaceBidModal';
 import { T } from '../../constants/tokens';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import {
   DirectPurchaseResponse,
@@ -51,10 +53,10 @@ export const ItemDetailBuyerScreen: React.FC = () => {
   const isReadOnly = role === 'seller' || Boolean(route.params?.readOnly);
   const listingIdParam: string = String(
     route.params?.listingId ||
-      route.params?.item?.id ||
-      selectedItem?.id ||
-      selectedItem?.listingId ||
-      ''
+    route.params?.item?.id ||
+    selectedItem?.id ||
+    selectedItem?.listingId ||
+    ''
   );
 
   const [listing, setListing] = useState<any>(route.params?.item || selectedItem || null);
@@ -82,6 +84,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
   const [buyQtyInput, setBuyQtyInput] = useState<string>('');
   const [buyError, setBuyError] = useState<string>('');
   const [submittingBuy, setSubmittingBuy] = useState<boolean>(false);
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
   const [purchaseResult, setPurchaseResult] = useState<DirectPurchaseResponse | null>(null);
 
   const [selectedImageIdx, setSelectedImageIdx] = useState<number>(0);
@@ -101,7 +104,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
         if (detailRes.isForbiddenProductType) {
           setForbiddenMessage(
             detailRes.forbiddenMessage ||
-              'You are not allowed to bid on or buy a listing of a different product type.'
+            'You are not allowed to bid on or buy a listing of a different product type.'
           );
           setLoading(false);
           setRefreshing(false);
@@ -356,7 +359,24 @@ export const ItemDetailBuyerScreen: React.FC = () => {
     return (
       <View style={styles.container}>
         <AppBar />
-        <Header noSafeArea title="Listing Blocked" onBack={() => nav.goBack()} />
+        <LinearGradient
+          colors={['#0A3A82', '#104698', '#0A2758']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCrest}
+        >
+          <TouchableOpacity
+            style={styles.backGlassBtn}
+            onPress={() => nav.goBack()}
+            activeOpacity={0.8}
+          >
+            <Icon name="back" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroEyebrow}>ACCESS RESTRICTED</Text>
+            <Text style={styles.heroTitle} numberOfLines={1}>Listing Blocked</Text>
+          </View>
+        </LinearGradient>
         <View style={styles.forbiddenWrap}>
           <Card style={styles.forbiddenCard}>
             <View style={styles.forbiddenIconCircle}>
@@ -374,11 +394,26 @@ export const ItemDetailBuyerScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <AppBar />
-      <Header
-        noSafeArea
-        title={listing?.name || 'Listing Detail'}
-        onBack={() => nav.goBack()}
-      />
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <TouchableOpacity
+          style={styles.backGlassBtn}
+          onPress={() => nav.goBack()}
+          activeOpacity={0.8}
+        >
+          <Icon name="back" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.heroEyebrow}>{productTypeLabel.toUpperCase()} · MARKET LOT</Text>
+          <Text style={styles.heroTitle} numberOfLines={1}>
+            {listing?.name || 'Listing Detail'}
+          </Text>
+        </View>
+      </LinearGradient>
 
       {loading && !listing ? (
         <ScrollView showsVerticalScrollIndicator={false}>
@@ -435,6 +470,14 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                     </ScrollView>
                   )}
                 </>
+              ) : getSpeciesPhoto(listing?.subcategoryName || listing?.categoryName || listing?.name) ? (
+                <Image
+                  source={getSpeciesPhoto(
+                    listing?.subcategoryName || listing?.categoryName || listing?.name
+                  )}
+                  style={styles.heroImg}
+                  resizeMode="cover"
+                />
               ) : (
                 <View style={styles.heroPlaceholder}>
                   <Text style={{ fontSize: 64 }}>{aqua ? '🦐' : '🐟'}</Text>
@@ -646,11 +689,11 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                               onPress={() =>
                                 b.dealId
                                   ? nav.navigate('DownpaymentDetail', {
-                                      dealId: String(b.dealId),
-                                    })
+                                    dealId: String(b.dealId),
+                                  })
                                   : nav.navigate('InvoiceList', {
-                                      initialSegment: 'Downpayments',
-                                    })
+                                    initialSegment: 'Downpayments',
+                                  })
                               }
                             />
                           )}
@@ -788,7 +831,8 @@ export const ItemDetailBuyerScreen: React.FC = () => {
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, { paddingBottom: effectiveBottomInset }]}
+          onLayout={onContainerLayout}
         >
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
@@ -978,29 +1022,29 @@ export const ItemDetailBuyerScreen: React.FC = () => {
                   style={{ flex: 1.4 }}
                 />
               ) : (
-              <Button
-                label="View invoice"
-                onPress={() => {
-                  const invList = Array.isArray(purchaseResult?.invoices)
-                    ? purchaseResult!.invoices
-                    : [];
-                  const recInv =
-                    invList.find(
-                      (i: any) =>
-                        String(i.direction || '').toLowerCase() === 'receivable'
-                    ) || invList[0];
-                  setPurchaseResult(null);
-                  if (recInv?.id || recInv?.invoiceId) {
-                    nav.navigate('InvoiceDetail', {
-                      invoiceId: String(recInv.id || recInv.invoiceId),
-                      invoice: recInv,
-                    });
-                  } else {
-                    nav.navigate('InvoiceList', { initialSegment: 'Invoices' });
-                  }
-                }}
-                style={{ flex: 1.4 }}
-              />
+                <Button
+                  label="View invoice"
+                  onPress={() => {
+                    const invList = Array.isArray(purchaseResult?.invoices)
+                      ? purchaseResult!.invoices
+                      : [];
+                    const recInv =
+                      invList.find(
+                        (i: any) =>
+                          String(i.direction || '').toLowerCase() === 'receivable'
+                      ) || invList[0];
+                    setPurchaseResult(null);
+                    if (recInv?.id || recInv?.invoiceId) {
+                      nav.navigate('InvoiceDetail', {
+                        invoiceId: String(recInv.id || recInv.invoiceId),
+                        invoice: recInv,
+                      });
+                    } else {
+                      nav.navigate('InvoiceList', { initialSegment: 'Invoices' });
+                    }
+                  }}
+                  style={{ flex: 1.4 }}
+                />
               )}
             </View>
           </View>
@@ -1011,7 +1055,34 @@ export const ItemDetailBuyerScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroEyebrow: { fontSize: 10, fontWeight: '900', color: '#FCD34D', letterSpacing: 1 },
+  heroTitle: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.2 },
   centerWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
   subText: { fontSize: 13, color: T.text3 },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: T.text1 },

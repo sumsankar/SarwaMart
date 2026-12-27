@@ -10,6 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
@@ -524,11 +525,47 @@ export const MyBidsScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <AppBar />
-      <SegTabs
-        tabs={['Active', 'Won', 'Closed']}
-        active={tab}
-        onSelect={t => setTab(t as TabKey)}
-      />
+
+      {/* Curved Royal Marine Navy Crest + Segment Pills */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <View style={styles.heroTopRow}>
+          <View>
+            <Text style={styles.heroEyebrow}>MY BIDDING DESK</Text>
+            <Text style={styles.heroTitle}>My Bids & Deals</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.marketPill}
+            activeOpacity={0.85}
+            onPress={() => nav.navigate('BuyerTabs', { screen: 'Market' })}
+          >
+            <Icon name="package" size={12} color="#FFFFFF" />
+            <Text style={styles.marketPillText}>Market</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.segRow}>
+          {(['Active', 'Won', 'Closed'] as TabKey[]).map(t => {
+            const active = tab === t;
+            return (
+              <TouchableOpacity
+                key={t}
+                onPress={() => setTab(t)}
+                style={[styles.segChip, active && styles.segChipActive]}
+                activeOpacity={0.82}
+              >
+                <Text style={[styles.segChipText, active && styles.segChipTextActive]}>
+                  {t}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </LinearGradient>
 
       {loading && bids.length === 0 ? (
         <ListCardSkeleton count={4} />
@@ -604,16 +641,67 @@ export const MyBidsScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 11,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heroEyebrow: { fontSize: 10, fontWeight: '900', color: '#FCD34D', letterSpacing: 1 },
+  heroTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.3 },
+  marketPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+  },
+  marketPillText: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
+  segRow: { flexDirection: 'row', gap: 8 },
+  segChip: {
+    flex: 1,
+    height: 36,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segChipActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  segChipText: { fontSize: 12.5, fontWeight: '700', color: 'rgba(255,255,255,0.88)' },
+  segChipTextActive: { color: T.navy, fontWeight: '900' },
   centerWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   listContent: { padding: 16, gap: 12, paddingBottom: 32 },
 
   card: {
-    borderRadius: 14,
-    backgroundColor: T.card,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: '#E2E8F0',
     overflow: 'hidden',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 2,
   },
   accent: { height: 3, backgroundColor: T.navy },
   replyRibbon: {

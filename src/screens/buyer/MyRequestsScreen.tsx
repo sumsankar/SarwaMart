@@ -12,6 +12,7 @@ import {
   Alert,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
@@ -399,8 +400,35 @@ export const MyRequestsScreen: React.FC = () => {
     <View style={styles.container}>
       <AppBar showPostRequirement />
 
-      {/* 9 Status Tabs (§9) */}
-      <View style={styles.tabsBar}>
+      {/* Curved Royal Marine Navy Procurement Crest + 9 Status Tabs */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <View style={styles.heroTopRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroEyebrow}>PROCUREMENT ORDERS</Text>
+            <Text style={styles.heroTitle}>My Requests</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.newPillWrap}
+            activeOpacity={0.88}
+            onPress={() => nav.navigate('CreateRequest', { mode: 'create' })}
+          >
+            <LinearGradient
+              colors={['#FFA000', '#E58E00']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.newPillGrad}
+            >
+              <Icon name="plus" size={14} color="#FFFFFF" />
+              <Text style={styles.newPillText}>Post Order</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -414,15 +442,21 @@ export const MyRequestsScreen: React.FC = () => {
                 key={t.key}
                 style={[styles.tabChip, active && styles.tabChipActive]}
                 onPress={() => setActiveTab(t.key)}
+                activeOpacity={0.82}
               >
                 <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>
-                  {t.label} ({count})
+                  {t.label}
                 </Text>
+                <View style={[styles.tabCountBadge, active && styles.tabCountBadgeActive]}>
+                  <Text style={[styles.tabCountText, active && styles.tabCountTextActive]}>
+                    {count}
+                  </Text>
+                </View>
               </TouchableOpacity>
             );
           })}
         </ScrollView>
-      </View>
+      </LinearGradient>
 
       {loading && requests.length === 0 ? (
         <ListCardSkeleton count={4} />
@@ -466,28 +500,65 @@ export const MyRequestsScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 11,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  heroEyebrow: { fontSize: 10, fontWeight: '900', color: '#FCD34D', letterSpacing: 1 },
+  heroTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.3 },
+  newPillWrap: { borderRadius: 999, overflow: 'hidden' },
+  newPillGrad: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 999,
+  },
+  newPillText: { fontSize: 12.5, fontWeight: '900', color: '#FFFFFF' },
   centerWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
   subText: { fontSize: 13, color: T.text3 },
 
-  tabsBar: {
-    backgroundColor: T.card,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
-    paddingVertical: 10,
-  },
-  tabsRow: { paddingHorizontal: 16, gap: 8 },
+  tabsRow: { paddingHorizontal: 16, gap: 7 },
   tabChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: T.bg,
+    paddingVertical: 6.5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.13)',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: 'rgba(255,255,255,0.22)',
   },
-  tabChipActive: { backgroundColor: T.navy, borderColor: T.navy },
-  tabChipText: { fontSize: 12, fontWeight: '700', color: T.text2 },
-  tabChipTextActive: { color: '#fff', fontWeight: '800' },
+  tabChipActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  tabChipText: { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.88)' },
+  tabChipTextActive: { color: T.navy, fontWeight: '900' },
+  tabCountBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  tabCountBadgeActive: { backgroundColor: '#EFF6FF' },
+  tabCountText: { fontSize: 10, fontWeight: '800', color: '#FFFFFF' },
+  tabCountTextActive: { color: T.navy },
 
   listContent: { padding: 16, gap: 14, paddingBottom: 32 },
   card: {

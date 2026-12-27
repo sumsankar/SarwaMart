@@ -10,6 +10,7 @@ import {
   Linking,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
 import { Header } from '../../components/ui/Header';
 import { AppBar } from '../../components/ui/AppBar';
 import { Card } from '../../components/ui/Card';
@@ -233,22 +234,37 @@ export const InvoiceDetailScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <AppBar />
-      <Header
-        noSafeArea
-        title={String(invoiceNumberDisplay)}
-        onBack={() => nav.goBack()}
-        right={
-          <TouchableOpacity
-            style={styles.pdfBtn}
-            activeOpacity={0.8}
-            disabled={downloadingPdf}
-            onPress={handleDownloadPdf}
-          >
-            <Icon name="download" size={16} color={T.navy} />
-            <Text style={styles.pdfText}>{downloadingPdf ? 'Loading…' : 'PDF'}</Text>
-          </TouchableOpacity>
-        }
-      />
+
+      {/* Curved Royal Marine Navy Invoice Header Crest */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <TouchableOpacity
+          onPress={() => nav.goBack()}
+          style={styles.backGlassBtn}
+          activeOpacity={0.8}
+        >
+          <Icon name="chevronL" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.heroEyebrow}>INVOICE STATEMENT</Text>
+          <Text style={styles.heroTitle} numberOfLines={1}>
+            {String(invoiceNumberDisplay)}
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={styles.pdfGlassBtn}
+          activeOpacity={0.82}
+          disabled={downloadingPdf}
+          onPress={handleDownloadPdf}
+        >
+          <Icon name="download" size={14} color="#FFFFFF" />
+          <Text style={styles.pdfGlassText}>{downloadingPdf ? '…' : 'PDF'}</Text>
+        </TouchableOpacity>
+      </LinearGradient>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
@@ -468,7 +484,43 @@ export const InvoiceDetailScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroEyebrow: { fontSize: 9.5, fontWeight: '900', color: '#FCD34D', letterSpacing: 0.9 },
+  heroTitle: { fontSize: 18, fontWeight: '900', color: '#FFFFFF' },
+  pdfGlassBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: T.amber,
+  },
+  pdfGlassText: { fontSize: 12, fontWeight: '900', color: '#FFFFFF' },
   scroll: { padding: 16, gap: 14, paddingBottom: 32 },
   loadingBox: { paddingVertical: 60, alignItems: 'center', gap: 12 },
   loadingText: { fontSize: 13, color: T.text3, fontWeight: '600' },

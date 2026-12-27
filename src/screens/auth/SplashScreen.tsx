@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, StatusBar } from 'react-native';
+import { View, Text, Image, StyleSheet, Animated, StatusBar } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import LinearGradient from 'react-native-linear-gradient';
 import { RootStackParams } from '../../navigation/RootNavigator';
-import { Logo } from '../../components/ui/Logo';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
+
+const SPLASH_LOGO = require('../../../assets/splash-logo.png');
 
 type Props = NativeStackScreenProps<RootStackParams, 'Splash'>;
 
@@ -51,7 +52,12 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
 
       <Animated.View style={[styles.content, { opacity, transform: [{ scale }] }]}>
         <View style={styles.logoCard}>
-          <Logo width={196} />
+          <Image
+            source={SPLASH_LOGO}
+            style={styles.splashLogo}
+            resizeMode="contain"
+            accessibilityLabel="SarwaMart"
+          />
         </View>
 
         <View style={styles.taglinePill}>
@@ -94,14 +100,20 @@ const styles = StyleSheet.create({
   },
   logoCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    paddingHorizontal: 26,
-    paddingVertical: 18,
+    borderRadius: 28,
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.28,
     shadowRadius: 20,
     elevation: 8,
+  },
+  splashLogo: {
+    width: 248,
+    height: 167,
   },
   taglinePill: {
     flexDirection: 'row',

@@ -10,6 +10,7 @@ import {
   TextInput,
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
@@ -659,49 +660,75 @@ export const InvoiceListScreen: React.FC = () => {
     <View style={styles.container}>
       <AppBar />
 
-      {/* Buyer Payments Tab Switcher: Downpayments (with red due badge) vs Invoices (§3 & §11) */}
-      {isBuyer && (
-        <View style={styles.buyerSegmentBar}>
-          <TouchableOpacity
-            style={[
-              styles.buyerSegBtn,
-              paymentSegment === 'Downpayments' && styles.buyerSegBtnActive,
-            ]}
-            onPress={() => setPaymentSegment('Downpayments')}
-          >
-            <Text
-              style={[
-                styles.buyerSegText,
-                paymentSegment === 'Downpayments' && styles.buyerSegTextActive,
-              ]}
-            >
-              Downpayments
+      {/* Curved Royal Marine Navy Settlements Crest */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <View style={styles.heroTopRow}>
+          <View>
+            <Text style={styles.heroEyebrow}>
+              {isBuyer ? 'PAYMENTS & INVOICES' : 'SETTLEMENTS & PAYOUTS'}
             </Text>
-            {dueDownpaymentsCount > 0 && (
-              <View style={styles.dueRedBadge}>
-                <Text style={styles.dueRedBadgeText}>{dueDownpaymentsCount}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.buyerSegBtn,
-              paymentSegment === 'Invoices' && styles.buyerSegBtnActive,
-            ]}
-            onPress={() => setPaymentSegment('Invoices')}
-          >
-            <Text
-              style={[
-                styles.buyerSegText,
-                paymentSegment === 'Invoices' && styles.buyerSegTextActive,
-              ]}
-            >
-              Invoices
+            <Text style={styles.heroTitle}>
+              {isBuyer ? 'Payments' : 'My Invoices'}
             </Text>
-          </TouchableOpacity>
+          </View>
+          <View style={styles.roleHeroPill}>
+            <Text style={styles.roleHeroPillText}>
+              {isBuyer ? 'Buyer Desk' : 'Seller Desk'}
+            </Text>
+          </View>
         </View>
-      )}
+
+        {/* Buyer Payments Tab Switcher: Downpayments vs Invoices (§3 & §11) */}
+        {isBuyer && (
+          <View style={styles.buyerSegmentBar}>
+            <TouchableOpacity
+              style={[
+                styles.buyerSegBtn,
+                paymentSegment === 'Downpayments' && styles.buyerSegBtnActive,
+              ]}
+              onPress={() => setPaymentSegment('Downpayments')}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={[
+                  styles.buyerSegText,
+                  paymentSegment === 'Downpayments' && styles.buyerSegTextActive,
+                ]}
+              >
+                Downpayments
+              </Text>
+              {dueDownpaymentsCount > 0 && (
+                <View style={styles.dueRedBadge}>
+                  <Text style={styles.dueRedBadgeText}>{dueDownpaymentsCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.buyerSegBtn,
+                paymentSegment === 'Invoices' && styles.buyerSegBtnActive,
+              ]}
+              onPress={() => setPaymentSegment('Invoices')}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={[
+                  styles.buyerSegText,
+                  paymentSegment === 'Invoices' && styles.buyerSegTextActive,
+                ]}
+              >
+                Invoices
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </LinearGradient>
 
       {isBuyer && paymentSegment === 'Downpayments' ? (
         <>
@@ -915,17 +942,43 @@ export const InvoiceListScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 14,
+    gap: 11,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  heroEyebrow: { fontSize: 10, fontWeight: '900', color: '#FCD34D', letterSpacing: 1 },
+  heroTitle: { fontSize: 22, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.3 },
+  roleHeroPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+  },
+  roleHeroPillText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
   buyerSegmentBar: {
     flexDirection: 'row',
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 4,
     padding: 4,
-    borderRadius: 12,
-    backgroundColor: T.card,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.14)',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: 'rgba(255,255,255,0.22)',
     gap: 6,
   },
   buyerSegBtn: {
@@ -937,9 +990,9 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderRadius: 9,
   },
-  buyerSegBtnActive: { backgroundColor: T.navy },
-  buyerSegText: { fontSize: 13, fontWeight: '800', color: T.text2 },
-  buyerSegTextActive: { color: '#fff' },
+  buyerSegBtnActive: { backgroundColor: '#FFFFFF' },
+  buyerSegText: { fontSize: 13, fontWeight: '800', color: 'rgba(255,255,255,0.88)' },
+  buyerSegTextActive: { color: T.navy, fontWeight: '900' },
   dueRedBadge: {
     minWidth: 18,
     height: 18,

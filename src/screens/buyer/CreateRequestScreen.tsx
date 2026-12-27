@@ -13,7 +13,9 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Keyboard,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
@@ -28,6 +30,7 @@ import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { FormScreenSkeleton } from '../../components/ui/Skeleton';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
 import {
@@ -686,18 +689,52 @@ export const CreateRequestScreen: React.FC = () => {
       ? 'Edit Requirement'
       : mode === 'duplicate'
       ? 'Duplicate Requirement'
-      : `Post a ${aqua ? 'Aquafood' : 'Seafood'} Requirement`;
+      : `Post ${aqua ? 'Aquafood' : 'Seafood'} Order`;
+
+  const { keyboardVisible, effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onContainerLayout}>
       <AppBar />
-      <Header noSafeArea title={screenTitle} onBack={handleBack} />
 
-      {/* 3-Step Indicator (§8) */}
-      <View style={styles.stepperWrap}>
-        <Text style={styles.stepIndicatorText}>
-          STEP {step + 1} OF 3 · {STEP_TITLES[step].toUpperCase()}
-        </Text>
+      {/* Curved Royal Marine Navy 3-Step Wizard Crest */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.wizardCrest, keyboardVisible && styles.wizardCrestCompact]}
+      >
+        <View style={styles.crestTopRow}>
+          <TouchableOpacity
+            onPress={handleBack}
+            style={styles.backGlassBtn}
+            activeOpacity={0.8}
+          >
+            <Icon name="chevronL" size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.crestEyebrow}>
+              STEP {step + 1} OF 3 · {STEP_TITLES[step].toUpperCase()}
+            </Text>
+            <Text style={styles.crestTitle} numberOfLines={1}>
+              {screenTitle}
+            </Text>
+          </View>
+          {keyboardVisible ? (
+            <TouchableOpacity
+              onPress={() => Keyboard.dismiss()}
+              style={styles.doneKbPill}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.doneKbPillText}>Done ✓</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.stepPill}>
+              <Text style={styles.stepPillText}>{step + 1} / 3</Text>
+            </View>
+          )}
+        </View>
+
         <View style={styles.stepBarsRow}>
           {STEP_TITLES.map((t, idx) => (
             <View
@@ -709,7 +746,63 @@ export const CreateRequestScreen: React.FC = () => {
             />
           ))}
         </View>
-      </View>
+
+        {!keyboardVisible && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.stepPillsScroll}
+          >
+            {STEP_TITLES.map((label, idx) => {
+              const isCurrent = idx === step;
+              const isDone = idx < step;
+              return (
+                <TouchableOpacity
+                  key={label}
+                  disabled={!isDone}
+                  onPress={() => isDone && setStep(idx)}
+                  style={[
+                    styles.stepChip,
+                    isDone && styles.stepChipDone,
+                    isCurrent && styles.stepChipCurrent,
+                  ]}
+                  activeOpacity={isDone ? 0.8 : 1}
+                >
+                  <View
+                    style={[
+                      styles.stepChipNum,
+                      isDone && styles.stepChipNumDone,
+                      isCurrent && styles.stepChipNumCurrent,
+                    ]}
+                  >
+                    {isDone ? (
+                      <Icon name="check" size={10} color="#FFFFFF" />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.stepChipNumText,
+                          isCurrent && styles.stepChipNumTextCurrent,
+                        ]}
+                      >
+                        {idx + 1}
+                      </Text>
+                    )}
+                  </View>
+                  <Text
+                    style={[
+                      styles.stepChipLabel,
+                      isDone && styles.stepChipLabelDone,
+                      isCurrent && styles.stepChipLabelCurrent,
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
+      </LinearGradient>
 
       {loadingInit ? (
         <ScrollView showsVerticalScrollIndicator={false}>
@@ -747,10 +840,14 @@ export const CreateRequestScreen: React.FC = () => {
       ) : (
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={{ flex: 1 }}
+          style={{ flex: 1, paddingBottom: effectiveBottomInset }}
         >
           <ScrollView
-            contentContainerStyle={styles.scroll}
+            contentContainerStyle={[
+              styles.scroll,
+              keyboardVisible && { paddingBottom: 48 },
+            ]}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
             {submitError ? (
@@ -1184,44 +1281,71 @@ export const CreateRequestScreen: React.FC = () => {
             )}
           </ScrollView>
 
-          {/* Bottom Bar */}
-          <View style={styles.bottomBar}>
-            {step < 2 ? (
-              <>
-                <Button
-                  label={step === 0 ? 'Cancel' : '← Back'}
-                  variant="secondary"
-                  onPress={handleBack}
-                  style={{ flex: 1 }}
-                />
-                <Button
-                  label="Continue →"
-                  onPress={handleContinue}
-                  style={{ flex: 1.4 }}
-                />
-              </>
-            ) : (
-              <>
-                <Button
-                  label={submitting && submitAction === 'draft' ? 'Saving…' : 'Save draft'}
-                  variant="secondary"
-                  disabled={submitting}
-                  onPress={() => confirmAndSave('draft')}
-                  style={{ flex: 1 }}
-                />
-                <Button
-                  label={
-                    submitting && submitAction === 'submit'
-                      ? 'Submitting…'
-                      : 'Submit for approval'
-                  }
-                  disabled={submitting}
-                  onPress={() => confirmAndSave('submit')}
-                  style={{ flex: 1.4 }}
-                />
-              </>
-            )}
-          </View>
+          {/* Bottom Bar (hidden while typing to maximize form height) */}
+          {!keyboardVisible && (
+            <View style={styles.bottomBar}>
+              {step < 2 ? (
+                <>
+                  <TouchableOpacity
+                    onPress={handleBack}
+                    style={styles.footerSecondaryBtn}
+                    activeOpacity={0.82}
+                  >
+                    <Text style={styles.footerSecondaryText}>
+                      {step === 0 ? 'Cancel' : '← Back'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleContinue}
+                    style={styles.footerPrimaryWrap}
+                    activeOpacity={0.88}
+                  >
+                    <LinearGradient
+                      colors={['#FFA000', '#E58E00']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.footerPrimaryGrad}
+                    >
+                      <Text style={styles.footerPrimaryText}>Continue →</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <TouchableOpacity
+                    disabled={submitting}
+                    onPress={() => confirmAndSave('draft')}
+                    style={[styles.footerSecondaryBtn, submitting && { opacity: 0.6 }]}
+                    activeOpacity={0.82}
+                  >
+                    <Text style={styles.footerSecondaryText}>
+                      {submitting && submitAction === 'draft' ? 'Saving…' : 'Save Draft'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={submitting}
+                    onPress={() => confirmAndSave('submit')}
+                    style={[styles.footerPrimaryWrap, submitting && { opacity: 0.6 }]}
+                    activeOpacity={0.88}
+                  >
+                    <LinearGradient
+                      colors={['#0A3A82', '#144FA4']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.footerPrimaryGrad}
+                    >
+                      <Icon name="shield" size={15} color="#FFFFFF" />
+                      <Text style={styles.footerPrimaryText}>
+                        {submitting && submitAction === 'submit'
+                          ? 'Submitting…'
+                          : 'Submit for Approval'}
+                      </Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          )}
         </KeyboardAvoidingView>
       )}
 
@@ -1327,23 +1451,73 @@ export const CreateRequestScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
   centerWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 },
   subText: { fontSize: 13, color: T.text3 },
 
-  stepperWrap: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: T.card,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
-    gap: 8,
+  wizardCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    paddingTop: 10,
+    paddingBottom: 14,
+    gap: 10,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
   },
-  stepIndicatorText: { fontSize: 11, fontWeight: '900', color: T.navy, letterSpacing: 0.6 },
-  stepBarsRow: { flexDirection: 'row', gap: 6 },
-  stepBar: { flex: 1, height: 5, borderRadius: 3 },
-  stepBarActive: { backgroundColor: T.navy },
-  stepBarInactive: { backgroundColor: '#E2E8F0' },
+  wizardCrestCompact: { paddingBottom: 10, gap: 7 },
+  crestTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  crestEyebrow: { fontSize: 9.5, fontWeight: '900', color: '#FCD34D', letterSpacing: 0.9 },
+  crestTitle: { fontSize: 19, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.2 },
+  stepPill: { backgroundColor: T.amber, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
+  stepPillText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
+  doneKbPill: { backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  doneKbPillText: { fontSize: 11.5, fontWeight: '900', color: T.navy },
+  stepBarsRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 16 },
+  stepBar: { flex: 1, height: 4, borderRadius: 2 },
+  stepBarActive: { backgroundColor: '#FCD34D' },
+  stepBarInactive: { backgroundColor: 'rgba(255,255,255,0.2)' },
+  stepPillsScroll: { paddingHorizontal: 16, gap: 7 },
+  stepChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5.5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  stepChipDone: { backgroundColor: 'rgba(34,197,94,0.2)', borderColor: 'rgba(134,239,172,0.45)' },
+  stepChipCurrent: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  stepChipNum: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepChipNumDone: { backgroundColor: '#16A34A' },
+  stepChipNumCurrent: { backgroundColor: T.navy },
+  stepChipNumText: { fontSize: 10, fontWeight: '900', color: 'rgba(255,255,255,0.88)' },
+  stepChipNumTextCurrent: { color: '#FFFFFF' },
+  stepChipLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.8)' },
+  stepChipLabelDone: { color: '#DCFCE7', fontWeight: '800' },
+  stepChipLabelCurrent: { color: T.navy, fontWeight: '900' },
 
   blockingWrap: { flex: 1, justifyContent: 'center', padding: 20 },
   blockingCard: { padding: 24, alignItems: 'center', gap: 12, marginBottom: 0 },
@@ -1478,19 +1652,46 @@ const styles = StyleSheet.create({
   bottomBar: {
     flexDirection: 'row',
     gap: 10,
-    padding: 16,
-    backgroundColor: T.card,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: T.hairline,
+    borderTopColor: '#E2E8F0',
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 6,
   },
+  footerSecondaryBtn: {
+    flex: 1,
+    height: 50,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footerSecondaryText: { fontSize: 14, fontWeight: '800', color: T.navy },
+  footerPrimaryWrap: { flex: 1.5, borderRadius: 14, overflow: 'hidden' },
+  footerPrimaryGrad: {
+    height: 50,
+    borderRadius: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  footerPrimaryText: { fontSize: 14.5, fontWeight: '900', color: '#FFFFFF' },
 
-  sheetOverlay: { flex: 1, backgroundColor: T.overlay, justifyContent: 'flex-end' },
+  sheetOverlay: { flex: 1, backgroundColor: 'rgba(10, 29, 55, 0.52)', justifyContent: 'flex-end' },
   sheetBox: {
-    backgroundColor: T.card,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     padding: 20,
-    maxHeight: '70%',
+    maxHeight: '72%',
   },
   sheetHeader: {
     flexDirection: 'row',

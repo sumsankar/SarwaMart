@@ -15,6 +15,7 @@ import {
 import { Icon } from './Icon';
 import { Button } from './Button';
 import { T } from '../../constants/tokens';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import { placeBuyerBid, updateBuyerBid, isBuyerAqua } from '../../services/buyerService';
 
@@ -39,6 +40,7 @@ export const PlaceBidModal: React.FC<PlaceBidModalProps> = ({
   onSuccess,
 }) => {
   const { token, apiBaseUrl, showToast, user } = useAppStore();
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
   const aqua = isBuyerAqua(user);
 
   const uom = String(item?.uom || item?.unit || 'kg').trim();
@@ -217,7 +219,8 @@ export const PlaceBidModal: React.FC<PlaceBidModalProps> = ({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.overlay}
+        style={[styles.overlay, { paddingBottom: effectiveBottomInset }]}
+        onLayout={onContainerLayout}
       >
         <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} />
         <View style={styles.sheet}>
@@ -387,8 +390,8 @@ export const PlaceBidModal: React.FC<PlaceBidModalProps> = ({
                   submitting
                     ? 'Submitting…'
                     : editBid
-                    ? 'Update bid'
-                    : 'Place bid'
+                      ? 'Update bid'
+                      : 'Place bid'
                 }
                 disabled={submitting}
                 onPress={validateAndConfirm}

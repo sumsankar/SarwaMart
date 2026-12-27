@@ -16,9 +16,9 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import LinearGradient from 'react-native-linear-gradient';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
-import { Header } from '../../components/ui/Header';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
@@ -26,6 +26,7 @@ import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import {
   acceptSellerProposal,
@@ -59,10 +60,10 @@ export const MyRequestDetailScreen: React.FC = () => {
 
   const requestIdParam: string = String(
     route.params?.requestId ||
-      route.params?.request?.id ||
-      selectedRequest?.id ||
-      selectedRequest?.requestId ||
-      ''
+    route.params?.request?.id ||
+    selectedRequest?.id ||
+    selectedRequest?.requestId ||
+    ''
   );
 
   const [req, setReq] = useState<any>(route.params?.request || selectedRequest || null);
@@ -77,6 +78,7 @@ export const MyRequestDetailScreen: React.FC = () => {
   const [counterQty, setCounterQty] = useState<string>('');
   const [counterError, setCounterError] = useState<string>('');
   const [submittingCounter, setSubmittingCounter] = useState<boolean>(false);
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
 
   const aqua = isBuyerAqua(user);
   const productTypeLabel = getBuyerProductTypeLabel(user);
@@ -272,30 +274,30 @@ export const MyRequestDetailScreen: React.FC = () => {
         dealId: res.dealId ? String(res.dealId) : undefined,
         deal: res.dealId
           ? {
-              dealId: String(res.dealId),
-              productName: req?.name || 'Accepted Proposal Deal',
-              quantityFinal: Number(
-                res.quantityFinal ?? (confirmPartial ? remQty : proposal.quantityOffered)
-              ),
-              uom,
-              subtotal: Number(
-                res.subtotal ??
-                  (confirmPartial ? remQty : proposal.quantityOffered) *
-                    proposal.pricePerUnit
-              ),
-              buyerPayable: Number(
-                res.buyerPayable ??
-                  res.subtotal ??
-                  (confirmPartial ? remQty : proposal.quantityOffered) *
-                    proposal.pricePerUnit
-              ),
-              downpaymentAmount: Number(res.downpaymentAmount ?? 0),
-              downpaymentStatus: 'Pending',
-              downpaymentDueAt:
-                res.downpaymentDueAt ||
-                new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-              sellerName: proposal.sellerLabel,
-            }
+            dealId: String(res.dealId),
+            productName: req?.name || 'Accepted Proposal Deal',
+            quantityFinal: Number(
+              res.quantityFinal ?? (confirmPartial ? remQty : proposal.quantityOffered)
+            ),
+            uom,
+            subtotal: Number(
+              res.subtotal ??
+              (confirmPartial ? remQty : proposal.quantityOffered) *
+              proposal.pricePerUnit
+            ),
+            buyerPayable: Number(
+              res.buyerPayable ??
+              res.subtotal ??
+              (confirmPartial ? remQty : proposal.quantityOffered) *
+              proposal.pricePerUnit
+            ),
+            downpaymentAmount: Number(res.downpaymentAmount ?? 0),
+            downpaymentStatus: 'Pending',
+            downpaymentDueAt:
+              res.downpaymentDueAt ||
+              new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+            sellerName: proposal.sellerLabel,
+          }
           : undefined,
       });
     } catch (err: any) {
@@ -422,11 +424,26 @@ export const MyRequestDetailScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <AppBar />
-      <Header
-        noSafeArea
-        title={req?.name || 'Requirement Detail'}
-        onBack={() => nav.goBack()}
-      />
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <TouchableOpacity
+          style={styles.backGlassBtn}
+          onPress={() => nav.goBack()}
+          activeOpacity={0.8}
+        >
+          <Icon name="back" size={18} color="#FFFFFF" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.heroEyebrow}>BUYER REQUIREMENT</Text>
+          <Text style={styles.heroTitle} numberOfLines={1}>
+            {req?.name || 'Requirement Detail'}
+          </Text>
+        </View>
+      </LinearGradient>
 
       {loading && !req ? (
         <ScrollView showsVerticalScrollIndicator={false}>
@@ -712,16 +729,16 @@ export const MyRequestDetailScreen: React.FC = () => {
                                 priceDiff < 0
                                   ? T.green
                                   : priceDiff > 0
-                                  ? T.danger
-                                  : T.text2,
+                                    ? T.danger
+                                    : T.text2,
                             },
                           ]}
                         >
                           {priceDiff < 0
                             ? `₹${Math.abs(priceDiff).toLocaleString('en-IN')} below target`
                             : priceDiff > 0
-                            ? `₹${priceDiff.toLocaleString('en-IN')} above target`
-                            : 'Matches target price'}
+                              ? `₹${priceDiff.toLocaleString('en-IN')} above target`
+                              : 'Matches target price'}
                         </Text>
                       )}
                     </View>
@@ -820,11 +837,11 @@ export const MyRequestDetailScreen: React.FC = () => {
                           onPress={() =>
                             p.dealId
                               ? nav.navigate('DownpaymentDetail', {
-                                  dealId: String(p.dealId),
-                                })
+                                dealId: String(p.dealId),
+                              })
                               : nav.navigate('InvoiceList', {
-                                  initialSegment: 'Downpayments',
-                                })
+                                initialSegment: 'Downpayments',
+                              })
                           }
                         />
                       </View>
@@ -846,7 +863,8 @@ export const MyRequestDetailScreen: React.FC = () => {
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.modalOverlay}
+          style={[styles.modalOverlay, { paddingBottom: effectiveBottomInset }]}
+          onLayout={onContainerLayout}
         >
           <TouchableOpacity
             style={StyleSheet.absoluteFill}
@@ -919,7 +937,34 @@ export const MyRequestDetailScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    borderBottomLeftRadius: 22,
+    borderBottomRightRadius: 22,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  backGlassBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroEyebrow: { fontSize: 10, fontWeight: '900', color: '#FCD34D', letterSpacing: 1 },
+  heroTitle: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.2 },
   centerWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
   subText: { fontSize: 13, color: T.text3, textAlign: 'center' },
   emptyTitle: { fontSize: 16, fontWeight: '800', color: T.text1 },

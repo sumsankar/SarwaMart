@@ -11,9 +11,12 @@ import {
   Image,
   Modal,
   ScrollView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { AppBar } from '../../components/ui/AppBar';
@@ -29,6 +32,7 @@ import {
 } from '../../components/ui/MarketCard';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import {
   fetchBuyerCategoriesWithSubcategories,
@@ -64,6 +68,7 @@ export const ItemsForBidListScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
   const { setSelectedItem, apiBaseUrl, token, role, user } = useAppStore();
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
   const isReadOnly = role === 'seller' || Boolean(route.params?.readOnly);
   const aqua = isBuyerAqua(user);
   const productTypeLabel = getBuyerProductTypeLabel(user);
@@ -99,13 +104,13 @@ export const ItemsForBidListScreen: React.FC = () => {
           setOnlyTradeable(val === '1');
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const toggleOnlyTradeable = () => {
     setOnlyTradeable(prev => {
       const next = !prev;
-      AsyncStorage.setItem(ONLY_TRADEABLE_STORAGE_KEY, next ? '1' : '0').catch(() => {});
+      AsyncStorage.setItem(ONLY_TRADEABLE_STORAGE_KEY, next ? '1' : '0').catch(() => { });
       return next;
     });
   };
@@ -122,7 +127,7 @@ export const ItemsForBidListScreen: React.FC = () => {
       .then(cats => {
         if (cats.length > 0) setCategories(cats);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [token, apiBaseUrl, user]);
 
   const activeCategorySubcategories = useMemo(() => {
@@ -153,8 +158,8 @@ export const ItemsForBidListScreen: React.FC = () => {
         i.categoryIconUrl ||
         (Array.isArray(i.images) && i.images.length > 0
           ? i.images.find((im: any) => im.isPrimary)?.url ||
-            i.images[0]?.url ||
-            i.images[0]?.imageUrl
+          i.images[0]?.url ||
+          i.images[0]?.imageUrl
           : null);
 
       const sellerLabel =
@@ -349,10 +354,10 @@ export const ItemsForBidListScreen: React.FC = () => {
             isReadOnly
               ? 'View Details →'
               : blocked
-              ? 'View'
-              : item.isDirectSale
-              ? 'Buy now →'
-              : 'Place bid →'
+                ? 'View'
+                : item.isDirectSale
+                  ? 'Buy now →'
+                  : 'Place bid →'
           }
           ctaTone={
             isReadOnly || blocked ? 'muted' : item.isDirectSale ? 'green' : 'amber'
@@ -377,23 +382,40 @@ export const ItemsForBidListScreen: React.FC = () => {
         />
       )}
 
-      {/* Search + Filter Button Bar */}
-      <View style={styles.topControls}>
+      {/* Curved Royal Marine Navy Market Crest + Search + Filter */}
+      <LinearGradient
+        colors={['#0A3A82', '#104698', '#0A2758']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.heroCrest}
+      >
+        <View style={styles.heroTopRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroEyebrow}>LIVE MARKETPLACE</Text>
+            <Text style={styles.heroTitle}>{productTypeLabel} Market</Text>
+          </View>
+          <View style={styles.countHeroPill}>
+            <Text style={styles.countHeroText}>
+              {visibleItems.length} {visibleItems.length === 1 ? 'lot' : 'lots'}
+            </Text>
+          </View>
+        </View>
+
         <View style={styles.searchRow}>
           <View style={styles.searchBox}>
-            <Icon name="search" size={16} color={T.text3} />
+            <Icon name="search" size={15} color={T.navy} />
             <TextInput
               value={search}
               onChangeText={setSearch}
               placeholder={`Search ${productTypeLabel.toLowerCase()} listings, varieties, ports…`}
-              placeholderTextColor={T.text3}
+              placeholderTextColor="#94A3B8"
               style={styles.searchInput}
               returnKeyType="search"
               autoCorrect={false}
             />
             {search.length > 0 && (
-              <TouchableOpacity onPress={() => setSearch('')} hitSlop={8}>
-                <Text style={styles.clearText}>✕</Text>
+              <TouchableOpacity onPress={() => setSearch('')} hitSlop={8} style={styles.clearBtn}>
+                <Icon name="x" size={12} color={T.text3} />
               </TouchableOpacity>
             )}
           </View>
@@ -401,8 +423,9 @@ export const ItemsForBidListScreen: React.FC = () => {
           <TouchableOpacity
             style={styles.filterBtn}
             onPress={() => setFilterSheetOpen(true)}
+            activeOpacity={0.85}
           >
-            <Icon name="filter" size={16} color={T.navy} />
+            <Icon name="filter" size={16} color="#FFFFFF" />
             {activeFilterCount > 0 && (
               <View style={styles.filterBadge}>
                 <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
@@ -417,22 +440,16 @@ export const ItemsForBidListScreen: React.FC = () => {
             <TouchableOpacity
               style={styles.tradeableToggle}
               onPress={toggleOnlyTradeable}
-              activeOpacity={0.8}
+              activeOpacity={0.82}
             >
               <View style={[styles.checkbox, onlyTradeable && styles.checkboxOn]}>
-                {onlyTradeable && <Icon name="check" size={11} color="#fff" />}
+                {onlyTradeable && <Icon name="check" size={11} color={T.navy} />}
               </View>
-              <Text style={styles.tradeableToggleText}>
-                Only listings I can trade on
-              </Text>
+              <Text style={styles.tradeableToggleText}>Only listings I can trade on</Text>
             </TouchableOpacity>
-
-            <Text style={styles.countText}>
-              {visibleItems.length} {visibleItems.length === 1 ? 'listing' : 'listings'}
-            </Text>
           </View>
         )}
-      </View>
+      </LinearGradient>
 
       {loading && items.length === 0 ? (
         <ListCardSkeleton count={4} withThumb />
@@ -485,211 +502,244 @@ export const ItemsForBidListScreen: React.FC = () => {
         animationType="slide"
         onRequestClose={() => setFilterSheetOpen(false)}
       >
-        <View style={styles.sheetOverlay}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            onPress={() => setFilterSheetOpen(false)}
-          />
-          <View style={styles.sheetBox}>
-            <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Filter {productTypeLabel} Market</Text>
-              <TouchableOpacity onPress={() => setFilterSheetOpen(false)}>
-                <Icon name="x" size={20} color={T.text2} />
-              </TouchableOpacity>
-            </View>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={[styles.sheetOverlay, { paddingBottom: effectiveBottomInset }]}
+            onLayout={onContainerLayout}
+          >
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              onPress={() => setFilterSheetOpen(false)}
+            />
+            <View style={styles.sheetBox}>
+              <View style={styles.sheetHeader}>
+                <Text style={styles.sheetTitle}>Filter {productTypeLabel} Market</Text>
+                <TouchableOpacity onPress={() => setFilterSheetOpen(false)}>
+                  <Icon name="x" size={20} color={T.text2} />
+                </TouchableOpacity>
+              </View>
 
-            <ScrollView contentContainerStyle={{ gap: 14, paddingBottom: 20 }}>
-              {/* Category */}
-              {categories.length > 0 && (
-                <View style={{ gap: 6 }}>
-                  <Text style={styles.filterGroupLabel}>Category</Text>
-                  <View style={styles.filterChipsWrap}>
-                    <TouchableOpacity
-                      style={[styles.fChip, !categoryId && styles.fChipActive]}
-                      onPress={() => {
-                        setCategoryId('');
-                        setSubcategoryId('');
-                      }}
-                    >
-                      <Text style={[styles.fChipText, !categoryId && styles.fChipTextActive]}>
-                        All
-                      </Text>
-                    </TouchableOpacity>
-                    {categories.map(c => {
-                      const active = sameGuid(c.id, categoryId);
-                      return (
+                <ScrollView
+                  contentContainerStyle={{ gap: 14, paddingBottom: 20 }}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {/* Category */}
+                  {categories.length > 0 && (
+                    <View style={{ gap: 6 }}>
+                      <Text style={styles.filterGroupLabel}>Category</Text>
+                      <View style={styles.filterChipsWrap}>
                         <TouchableOpacity
-                          key={c.id}
-                          style={[styles.fChip, active && styles.fChipActive]}
+                          style={[styles.fChip, !categoryId && styles.fChipActive]}
                           onPress={() => {
-                            setCategoryId(active ? '' : c.id);
+                            setCategoryId('');
                             setSubcategoryId('');
                           }}
                         >
-                          <Text style={[styles.fChipText, active && styles.fChipTextActive]}>
-                            {c.name}
+                          <Text style={[styles.fChipText, !categoryId && styles.fChipTextActive]}>
+                            All
                           </Text>
                         </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-              )}
+                        {categories.map(c => {
+                          const active = sameGuid(c.id, categoryId);
+                          return (
+                            <TouchableOpacity
+                              key={c.id}
+                              style={[styles.fChip, active && styles.fChipActive]}
+                              onPress={() => {
+                                setCategoryId(active ? '' : c.id);
+                                setSubcategoryId('');
+                              }}
+                            >
+                              <Text style={[styles.fChipText, active && styles.fChipTextActive]}>
+                                {c.name}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
 
-              {/* Subcategory (Variety) */}
-              {activeCategorySubcategories.length > 0 && (
-                <View style={{ gap: 6 }}>
-                  <Text style={styles.filterGroupLabel}>Variety (Subcategory)</Text>
-                  <View style={styles.filterChipsWrap}>
-                    <TouchableOpacity
-                      style={[styles.fChip, !subcategoryId && styles.fChipActive]}
-                      onPress={() => setSubcategoryId('')}
-                    >
-                      <Text style={[styles.fChipText, !subcategoryId && styles.fChipTextActive]}>
-                        All Varieties
-                      </Text>
-                    </TouchableOpacity>
-                    {activeCategorySubcategories.map(s => {
-                      const active = sameGuid(s.id, subcategoryId);
-                      return (
+                  {/* Subcategory (Variety) */}
+                  {activeCategorySubcategories.length > 0 && (
+                    <View style={{ gap: 6 }}>
+                      <Text style={styles.filterGroupLabel}>Variety (Subcategory)</Text>
+                      <View style={styles.filterChipsWrap}>
                         <TouchableOpacity
-                          key={s.id}
-                          style={[styles.fChip, active && styles.fChipActive]}
-                          onPress={() => setSubcategoryId(active ? '' : s.id)}
+                          style={[styles.fChip, !subcategoryId && styles.fChipActive]}
+                          onPress={() => setSubcategoryId('')}
                         >
-                          <Text style={[styles.fChipText, active && styles.fChipTextActive]}>
-                            {s.name}
+                          <Text style={[styles.fChipText, !subcategoryId && styles.fChipTextActive]}>
+                            All Varieties
                           </Text>
                         </TouchableOpacity>
-                      );
-                    })}
+                        {activeCategorySubcategories.map(s => {
+                          const active = sameGuid(s.id, subcategoryId);
+                          return (
+                            <TouchableOpacity
+                              key={s.id}
+                              style={[styles.fChip, active && styles.fChipActive]}
+                              onPress={() => setSubcategoryId(active ? '' : s.id)}
+                            >
+                              <Text style={[styles.fChipText, active && styles.fChipTextActive]}>
+                                {s.name}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Freshness */}
+                  <View style={{ gap: 6 }}>
+                    <Text style={styles.filterGroupLabel}>
+                      {aqua ? 'Aquafood' : 'Seafood'} Freshness
+                    </Text>
+                    <View style={styles.filterChipsWrap}>
+                      {FRESHNESS_FILTERS.map(f => {
+                        const active = freshness === f.code;
+                        return (
+                          <TouchableOpacity
+                            key={f.label}
+                            style={[styles.fChip, active && styles.fChipActive]}
+                            onPress={() => setFreshness(f.code)}
+                          >
+                            <Text style={[styles.fChipText, active && styles.fChipTextActive]}>
+                              {f.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
                   </View>
-                </View>
-              )}
 
-              {/* Freshness */}
-              <View style={{ gap: 6 }}>
-                <Text style={styles.filterGroupLabel}>
-                  {aqua ? 'Aquafood' : 'Seafood'} Freshness
-                </Text>
-                <View style={styles.filterChipsWrap}>
-                  {FRESHNESS_FILTERS.map(f => {
-                    const active = freshness === f.code;
-                    return (
-                      <TouchableOpacity
-                        key={f.label}
-                        style={[styles.fChip, active && styles.fChipActive]}
-                        onPress={() => setFreshness(f.code)}
-                      >
-                        <Text style={[styles.fChipText, active && styles.fChipTextActive]}>
-                          {f.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
+                  {/* Grade */}
+                  <View style={{ gap: 6 }}>
+                    <Text style={styles.filterGroupLabel}>
+                      {aqua ? 'Aquafood' : 'Seafood'} Grade
+                    </Text>
+                    <View style={styles.filterChipsWrap}>
+                      {GRADE_FILTERS.map(g => {
+                        const active = grade === g.code;
+                        return (
+                          <TouchableOpacity
+                            key={g.label}
+                            style={[styles.fChip, active && styles.fChipActive]}
+                            onPress={() => setGrade(g.code)}
+                          >
+                            <Text style={[styles.fChipText, active && styles.fChipTextActive]}>
+                              {g.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
 
-              {/* Grade */}
-              <View style={{ gap: 6 }}>
-                <Text style={styles.filterGroupLabel}>
-                  {aqua ? 'Aquafood' : 'Seafood'} Grade
-                </Text>
-                <View style={styles.filterChipsWrap}>
-                  {GRADE_FILTERS.map(g => {
-                    const active = grade === g.code;
-                    return (
-                      <TouchableOpacity
-                        key={g.label}
-                        style={[styles.fChip, active && styles.fChipActive]}
-                        onPress={() => setGrade(g.code)}
-                      >
-                        <Text style={[styles.fChipText, active && styles.fChipTextActive]}>
-                          {g.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
+                  {/* Price Range */}
+                  <View style={{ gap: 6 }}>
+                    <Text style={styles.filterGroupLabel}>Price Range (₹ per unit)</Text>
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      <TextInput
+                        value={minPrice}
+                        onChangeText={setMinPrice}
+                        placeholder="Min ₹"
+                        placeholderTextColor={T.text3}
+                        keyboardType="numeric"
+                        style={styles.priceInput}
+                      />
+                      <TextInput
+                        value={maxPrice}
+                        onChangeText={setMaxPrice}
+                        placeholder="Max ₹"
+                        placeholderTextColor={T.text3}
+                        keyboardType="numeric"
+                        style={styles.priceInput}
+                      />
+                    </View>
+                  </View>
 
-              {/* Price Range */}
-              <View style={{ gap: 6 }}>
-                <Text style={styles.filterGroupLabel}>Price Range (₹ per unit)</Text>
-                <View style={{ flexDirection: 'row', gap: 10 }}>
-                  <TextInput
-                    value={minPrice}
-                    onChangeText={setMinPrice}
-                    placeholder="Min ₹"
-                    placeholderTextColor={T.text3}
-                    keyboardType="numeric"
-                    style={styles.priceInput}
-                  />
-                  <TextInput
-                    value={maxPrice}
-                    onChangeText={setMaxPrice}
-                    placeholder="Max ₹"
-                    placeholderTextColor={T.text3}
-                    keyboardType="numeric"
-                    style={styles.priceInput}
-                  />
-                </View>
-              </View>
-
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
-                <Button
-                  label="Reset"
-                  variant="secondary"
-                  onPress={clearAllFilters}
-                  style={{ flex: 1 }}
-                />
-                <Button
-                  label="Apply Filters"
-                  onPress={() => setFilterSheetOpen(false)}
-                  style={{ flex: 1.4 }}
-                />
-              </View>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-    </View>
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+                    <Button
+                      label="Reset"
+                      variant="secondary"
+                      onPress={clearAllFilters}
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      label="Apply Filters"
+                      onPress={() => setFilterSheetOpen(false)}
+                      style={{ flex: 1.4 }}
+                    />
+                  </View>
+                </ScrollView>
+            </View>
+      </KeyboardAvoidingView>
+    </Modal>
+    </View >
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: T.bg },
-  topControls: {
+  container: { flex: 1, backgroundColor: '#F1F5F9' },
+  heroCrest: {
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 6,
-    gap: 8,
-    backgroundColor: T.card,
-    borderBottomWidth: 1,
-    borderBottomColor: T.hairline,
+    paddingBottom: 14,
+    gap: 10,
+    shadowColor: '#0A1D37',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 5,
   },
-  searchRow: { flexDirection: 'row', gap: 8 },
+  heroTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  heroEyebrow: { fontSize: 10, fontWeight: '900', color: '#FCD34D', letterSpacing: 1 },
+  heroTitle: { fontSize: 21, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.3 },
+  countHeroPill: {
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    paddingHorizontal: 11,
+    paddingVertical: 4.5,
+    borderRadius: 999,
+  },
+  countHeroText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   searchBox: {
     flex: 1,
     height: 44,
+    borderRadius: 13,
+    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: T.bg,
-    borderRadius: 10,
     paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: T.cardBorder,
+    gap: 8,
   },
-  searchInput: { flex: 1, fontSize: 13, color: T.text1, paddingVertical: 0 },
-  clearText: { color: T.text3, fontSize: 14, paddingHorizontal: 4 },
+  searchInput: { flex: 1, fontSize: 13.5, fontWeight: '600', color: T.text1, paddingVertical: 0 },
+  clearBtn: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   filterBtn: {
     width: 44,
     height: 44,
-    borderRadius: 10,
-    backgroundColor: T.bg,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: 1,
-    borderColor: T.cardBorder,
+    borderColor: 'rgba(255,255,255,0.28)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -710,22 +760,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
+    paddingTop: 2,
   },
   tradeableToggle: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   checkbox: {
     width: 18,
     height: 18,
-    borderRadius: 5,
+    borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: T.cardBorder,
+    borderColor: 'rgba(255,255,255,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: T.bg,
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  checkboxOn: { backgroundColor: T.navy, borderColor: T.navy },
-  tradeableToggleText: { fontSize: 12, fontWeight: '700', color: T.text1 },
-  countText: { fontSize: 12, color: T.text3, fontWeight: '600' },
+  checkboxOn: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  tradeableToggleText: { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.92)' },
 
   listContent: { padding: 16, gap: 14, paddingBottom: 32 },
   card: {

@@ -161,7 +161,7 @@ export const NotificationsScreen: React.FC = () => {
     if (!item.isRead) {
       setItems(prev => prev.map(n => (n.id === item.id ? { ...n, isRead: true } : n)));
       setUnreadNotificationCount(Math.max(0, items.filter(n => !n.isRead && n.id !== item.id).length));
-      markNotificationRead(token, apiBaseUrl, item.id).catch(() => {});
+      markNotificationRead(token, apiBaseUrl, item.id).catch(() => { });
     }
 
     const refType = String(item.referenceType || '').toLowerCase();

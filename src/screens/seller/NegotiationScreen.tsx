@@ -61,11 +61,11 @@ export const NegotiationScreen: React.FC = () => {
     route.params?.sourceType ?? (selectedRequest && !selectedItem ? 2 : 1);
   const sourceId: string = String(
     route.params?.sourceId ||
-      selectedItem?.bidId ||
-      selectedItem?.id ||
-      selectedRequest?.proposalId ||
-      selectedRequest?.id ||
-      ''
+    selectedItem?.bidId ||
+    selectedItem?.id ||
+    selectedRequest?.proposalId ||
+    selectedRequest?.id ||
+    ''
   );
   const uom: string =
     route.params?.unit || selectedItem?.uom || selectedRequest?.uom || 'kg';
@@ -76,8 +76,8 @@ export const NegotiationScreen: React.FC = () => {
     route.params?.openToCounter !== undefined
       ? Boolean(route.params.openToCounter)
       : selectedRequest?.openToCounter !== undefined
-      ? Boolean(selectedRequest.openToCounter)
-      : true
+        ? Boolean(selectedRequest.openToCounter)
+        : true
   );
   const [messages, setMessages] = useState<NormalizedMessage[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -117,16 +117,16 @@ export const NegotiationScreen: React.FC = () => {
 
         const isMine = Boolean(
           (Boolean(myUserId) && senderId === myUserId) ||
-            (senderRole && senderRole === role)
+          (senderRole && senderRole === role)
         );
 
         const timeLabel = m.createdAt
           ? (() => {
-              const d = new Date(m.createdAt);
-              return isNaN(d.getTime())
-                ? String(m.createdAt)
-                : d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-            })()
+            const d = new Date(m.createdAt);
+            return isNaN(d.getTime())
+              ? String(m.createdAt)
+              : d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+          })()
           : m.time || 'Now';
 
         if (rawType.includes('system')) {
@@ -143,13 +143,13 @@ export const NegotiationScreen: React.FC = () => {
         if (rawType.includes('offer') || rawType.includes('counter') || m.pricePerUnit !== undefined) {
           const numPrice = Number(
             m.pricePerUnit ??
-              (typeof m.price === 'string' ? m.price.replace(/[^0-9.]/g, '') : m.price) ??
-              0
+            (typeof m.price === 'string' ? m.price.replace(/[^0-9.]/g, '') : m.price) ??
+            0
           );
           const numQty = Number(
             m.quantity ??
-              (typeof m.qty === 'string' ? m.qty.replace(/[^0-9.]/g, '') : m.qty) ??
-              0
+            (typeof m.qty === 'string' ? m.qty.replace(/[^0-9.]/g, '') : m.qty) ??
+            0
           );
           return {
             id: msgId,
@@ -425,13 +425,13 @@ export const NegotiationScreen: React.FC = () => {
     (selectedItem
       ? `${selectedItem.name} · ${selectedItem.qty || ''}`
       : selectedRequest
-      ? `${selectedRequest.product} · ${selectedRequest.qty || ''}`
-      : 'Negotiation Thread');
+        ? `${selectedRequest.product} · ${selectedRequest.qty || ''}`
+        : 'Negotiation Thread');
 
   const isThreadAccepted = /accept/i.test(threadStatus);
   const sellerCounterBlocked =
     role === 'seller' && sourceType === 2 && openToCounter === false;
-  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
+  const { effectiveBottomInset, keyboardHeight, onContainerLayout } = useKeyboardInset();
 
   return (
     <View style={styles.container} onLayout={onContainerLayout}>
@@ -738,71 +738,80 @@ export const NegotiationScreen: React.FC = () => {
         animationType="fade"
         onRequestClose={() => setOfferModalMode(null)}
       >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setOfferModalMode(null)}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={[
+            styles.modalOverlay,
+            Platform.OS === 'android' && keyboardHeight > 0
+              ? { paddingBottom: keyboardHeight }
+              : null,
+          ]}
         >
-          <View style={styles.counterBox} onStartShouldSetResponder={() => true}>
-            <View style={styles.counterHeader}>
-              <Text style={styles.counterTitle}>
-                {offerModalMode === 'counter' ? 'Submit Counter-Offer' : 'Send Formal Offer'}
-              </Text>
-              <TouchableOpacity onPress={() => setOfferModalMode(null)}>
-                <Icon name="x" size={18} color={T.text2} />
-              </TouchableOpacity>
-            </View>
-            <View style={{ gap: 10, marginVertical: 12 }}>
-              <View>
-                <Text style={styles.inputLabel}>Price per {uom} (₹) *</Text>
-                <TextInput
-                  style={styles.counterInput}
-                  keyboardType="decimal-pad"
-                  placeholder="e.g. 245"
-                  value={offerPrice}
-                  onChangeText={setOfferPrice}
-                />
-              </View>
-              <View>
-                <Text style={styles.inputLabel}>Quantity ({uom}) *</Text>
-                <TextInput
-                  style={styles.counterInput}
-                  keyboardType="decimal-pad"
-                  placeholder="e.g. 200"
-                  value={offerQty}
-                  onChangeText={setOfferQty}
-                />
-              </View>
-              <View>
-                <Text style={styles.inputLabel}>Note (Optional)</Text>
-                <TextInput
-                  style={styles.counterInput}
-                  placeholder="Add delivery or packing note…"
-                  value={offerNote}
-                  onChangeText={setOfferNote}
-                />
-              </View>
-            </View>
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
-              <TouchableOpacity
-                onPress={() => setOfferModalMode(null)}
-                style={styles.cancelBtn}
-              >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSubmitOfferOrCounter}
-                disabled={submittingOffer}
-                style={styles.submitCounterBtn}
-              >
-                <Icon name="repeat" size={14} color="#fff" />
-                <Text style={styles.submitCounterBtnText}>
-                  {submittingOffer ? 'Sending…' : 'Send Offer'}
+            <TouchableOpacity
+              style={StyleSheet.absoluteFill}
+              activeOpacity={1}
+              onPress={() => setOfferModalMode(null)}
+            />
+            <View style={styles.counterBox}>
+              <View style={styles.counterHeader}>
+                <Text style={styles.counterTitle}>
+                  {offerModalMode === 'counter' ? 'Submit Counter-Offer' : 'Send Formal Offer'}
                 </Text>
-              </TouchableOpacity>
+                <TouchableOpacity onPress={() => setOfferModalMode(null)}>
+                  <Icon name="x" size={18} color={T.text2} />
+                </TouchableOpacity>
+              </View>
+              <View style={{ gap: 10, marginVertical: 12 }}>
+                <View>
+                  <Text style={styles.inputLabel}>Price per {uom} (₹) *</Text>
+                  <TextInput
+                    style={styles.counterInput}
+                    keyboardType="decimal-pad"
+                    placeholder="e.g. 245"
+                    value={offerPrice}
+                    onChangeText={setOfferPrice}
+                  />
+                </View>
+                <View>
+                  <Text style={styles.inputLabel}>Quantity ({uom}) *</Text>
+                  <TextInput
+                    style={styles.counterInput}
+                    keyboardType="decimal-pad"
+                    placeholder="e.g. 200"
+                    value={offerQty}
+                    onChangeText={setOfferQty}
+                  />
+                </View>
+                <View>
+                  <Text style={styles.inputLabel}>Note (Optional)</Text>
+                  <TextInput
+                    style={styles.counterInput}
+                    placeholder="Add delivery or packing note…"
+                    value={offerNote}
+                    onChangeText={setOfferNote}
+                  />
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                <TouchableOpacity
+                  onPress={() => setOfferModalMode(null)}
+                  style={styles.cancelBtn}
+                >
+                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleSubmitOfferOrCounter}
+                  disabled={submittingOffer}
+                  style={styles.submitCounterBtn}
+                >
+                  <Icon name="repeat" size={14} color="#fff" />
+                  <Text style={styles.submitCounterBtnText}>
+                    {submittingOffer ? 'Sending…' : 'Send Offer'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        </TouchableOpacity>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Accept Offer Confirmation Sheet */}

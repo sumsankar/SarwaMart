@@ -21,6 +21,7 @@ import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 
 type Props = NativeStackScreenProps<RootStackParams, 'PersonalDetails'>;
@@ -78,6 +79,7 @@ export const PersonalDetailsScreen: React.FC<Props> = ({ navigation, route }) =>
   const [statesList, setStatesList] = useState<StateItem[]>([]);
   const [loadingStates, setLoadingStates] = useState(false);
   const [stateModalVisible, setStateModalVisible] = useState(false);
+  const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -254,7 +256,7 @@ export const PersonalDetailsScreen: React.FC<Props> = ({ navigation, route }) =>
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} onLayout={onContainerLayout}>
       {/* Top Hero Banner Header */}
       <LinearGradient colors={['#F8FAFC', '#FFFFFF']} style={styles.topHeader}>
         <View style={styles.headerRow}>
@@ -272,8 +274,8 @@ export const PersonalDetailsScreen: React.FC<Props> = ({ navigation, route }) =>
       </LinearGradient>
 
       <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1, paddingBottom: effectiveBottomInset }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
