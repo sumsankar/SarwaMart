@@ -21,6 +21,7 @@ import { APP_VERSION_LABEL } from '../../constants/appVersion';
 import { useAppStore } from '../../store/appStore';
 import { useOfflineStore } from '../../store/offlineStore';
 import { telemetry } from '../../services/telemetryService';
+import { useT } from '../../i18n';
 import { getSellerProductTypeLabel, isSellerAqua } from '../../services/sellerService';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
@@ -54,6 +55,7 @@ const BUYER_ITEMS = [
 ];
 
 export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
+  const t = useT();
   const nav = useNavigation<Nav>();
   const { role, user, logout } = useAppStore();
   const pendingOutboxCount = useOfflineStore(s => s.outbox.length);
@@ -135,18 +137,18 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
           <View style={styles.badges}>
             <View style={[styles.roleBadge, { backgroundColor: isSeller ? `${T.amber}30` : `${T.green}30` }]}>
               <Text style={[styles.roleBadgeText, { color: isSeller ? T.amber : T.green }]}>
-                {isSeller ? 'Seller' : 'Buyer'}
+                {t(isSeller ? 'Seller' : 'Buyer')}
               </Text>
             </View>
             <View style={[styles.ptBadge, { backgroundColor: aqua ? 'rgba(20,184,166,0.25)' : 'rgba(56,189,248,0.25)' }]}>
-              <Text style={styles.ptBadgeText}>{productTypeLabel}</Text>
+              <Text style={styles.ptBadgeText}>{t(productTypeLabel)}</Text>
             </View>
             <View style={styles.indBadge}>
-              <Text style={styles.indBadgeText}>{accountType}</Text>
+              <Text style={styles.indBadgeText}>{t(accountType)}</Text>
             </View>
           </View>
           <TouchableOpacity onPress={() => { onClose(); nav.navigate('Profile'); }}>
-            <Text style={styles.viewProfile}>View profile →</Text>
+            <Text style={styles.viewProfile}>{t('View profile →')}</Text>
           </TouchableOpacity>
         </View>
         <ScrollView style={{ flex: 1 }}>
@@ -160,13 +162,13 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
               style={styles.item}
             >
               <Icon name={item.icon} size={20} color={T.navy} />
-              <Text style={styles.itemLabel}>{item.label}</Text>
+              <Text style={styles.itemLabel}>{t(item.label)}</Text>
               <Icon name="chevronR" size={14} color={T.text3} />
             </TouchableOpacity>
           ))}
           <TouchableOpacity style={styles.item} onPress={handleHelpSupport}>
             <Icon name="help" size={20} color={T.navy} />
-            <Text style={styles.itemLabel}>Help & Support</Text>
+            <Text style={styles.itemLabel}>{t('Help & Support')}</Text>
             <Icon name="chevronR" size={14} color={T.text3} />
           </TouchableOpacity>
         </ScrollView>
@@ -181,7 +183,7 @@ export const AppDrawer: React.FC<Props> = ({ open, onClose }) => {
             style={styles.logoutBtn}
           >
             <Icon name="logout" size={16} color={T.danger} />
-            <Text style={styles.logoutText}>Logout</Text>
+            <Text style={styles.logoutText}>{t('Logout')}</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>

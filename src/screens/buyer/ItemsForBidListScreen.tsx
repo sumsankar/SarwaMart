@@ -32,6 +32,7 @@ import {
 } from '../../components/ui/MarketCard';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import {
@@ -67,6 +68,7 @@ const GRADE_FILTERS: { code: string; label: string }[] = [
 export const ItemsForBidListScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const t = useT();
   const { setSelectedItem, apiBaseUrl, token, role, user } = useAppStore();
   const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
   const isReadOnly = role === 'seller' || Boolean(route.params?.readOnly);
@@ -391,12 +393,12 @@ export const ItemsForBidListScreen: React.FC = () => {
       >
         <View style={styles.heroTopRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.heroEyebrow}>LIVE MARKETPLACE</Text>
-            <Text style={styles.heroTitle}>{productTypeLabel} Market</Text>
+            <Text style={styles.heroEyebrow}>{t('LIVE MARKETPLACE')}</Text>
+            <Text style={styles.heroTitle}>{t(productTypeLabel)} {t('Market')}</Text>
           </View>
           <View style={styles.countHeroPill}>
             <Text style={styles.countHeroText}>
-              {visibleItems.length} {visibleItems.length === 1 ? 'lot' : 'lots'}
+              {visibleItems.length} {t(visibleItems.length === 1 ? 'lot' : 'lots')}
             </Text>
           </View>
         </View>
@@ -407,7 +409,7 @@ export const ItemsForBidListScreen: React.FC = () => {
             <TextInput
               value={search}
               onChangeText={setSearch}
-              placeholder={`Search ${productTypeLabel.toLowerCase()} listings, varieties, ports…`}
+              placeholder={t('Search listings, varieties, ports…')}
               placeholderTextColor="#94A3B8"
               style={styles.searchInput}
               returnKeyType="search"
@@ -445,7 +447,7 @@ export const ItemsForBidListScreen: React.FC = () => {
               <View style={[styles.checkbox, onlyTradeable && styles.checkboxOn]}>
                 {onlyTradeable && <Icon name="check" size={11} color={T.navy} />}
               </View>
-              <Text style={styles.tradeableToggleText}>Only listings I can trade on</Text>
+              <Text style={styles.tradeableToggleText}>{t('Only listings I can trade on')}</Text>
             </TouchableOpacity>
           </View>
         )}
@@ -478,9 +480,9 @@ export const ItemsForBidListScreen: React.FC = () => {
               <View style={styles.emptyIconWrap}>
                 <Icon name="package" size={26} color={T.navy} />
               </View>
-              <Text style={styles.emptyTitle}>No live listings match your filters</Text>
+              <Text style={styles.emptyTitle}>{t('No live listings match your filters')}</Text>
               <Text style={styles.emptySub}>
-                Try clearing your filters or unchecking "Only listings I can trade on".
+                {t('Try clearing your filters or unchecking "Only listings I can trade on".')}
               </Text>
               {activeFilterCount > 0 && (
                 <Button
@@ -513,7 +515,7 @@ export const ItemsForBidListScreen: React.FC = () => {
             />
             <View style={styles.sheetBox}>
               <View style={styles.sheetHeader}>
-                <Text style={styles.sheetTitle}>Filter {productTypeLabel} Market</Text>
+                <Text style={styles.sheetTitle}>{t('Filter')} {t(productTypeLabel)} {t('Market')}</Text>
                 <TouchableOpacity onPress={() => setFilterSheetOpen(false)}>
                   <Icon name="x" size={20} color={T.text2} />
                 </TouchableOpacity>

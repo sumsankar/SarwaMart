@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { T } from '../../constants/tokens';
 import { Icon } from './Icon';
+import { useT } from '../../i18n';
 
 interface Props {
   title?: string;
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export const Header: React.FC<Props> = ({ title, onBack, right, center, dark, noSafeArea }) => {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <View style={[
@@ -30,7 +32,7 @@ export const Header: React.FC<Props> = ({ title, onBack, right, center, dark, no
         {center ? (
           <View style={styles.centerWrap}>{center}</View>
         ) : (
-          <Text style={[styles.title, { color: dark ? '#fff' : T.text1 }]} numberOfLines={1}>{title}</Text>
+          <Text style={[styles.title, { color: dark ? '#fff' : T.text1 }]} numberOfLines={1}>{title ? t(title) : ''}</Text>
         )}
         {right && <View style={styles.right}>{right}</View>}
       </View>

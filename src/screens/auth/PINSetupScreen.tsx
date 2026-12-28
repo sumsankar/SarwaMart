@@ -20,6 +20,7 @@ import { Icon } from '../../components/ui/Icon';
 import { PINDots } from '../../components/ui/PINDots';
 import { Keypad } from '../../components/ui/Keypad';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 
 type Props = NativeStackScreenProps<RootStackParams, 'PINSetup'>;
@@ -44,6 +45,7 @@ const getApiUrl = (endpoint: string, base: string) => {
 };
 
 export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
+  const t = useT();
   const [step, setStep] = useState<'set' | 'confirm'>('set');
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
@@ -287,19 +289,19 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
 
             <View style={styles.stepPill}>
-              <Text style={styles.stepPillText}>Step 3 / 3</Text>
+              <Text style={styles.stepPillText}>{t('Step 3 / 3')}</Text>
             </View>
           </View>
 
           <View style={styles.heroCopy}>
-            <Text style={styles.heroEyebrow}>ACCOUNT SECURITY</Text>
+            <Text style={styles.heroEyebrow}>{t('ACCOUNT SECURITY')}</Text>
             <Text style={styles.heroTitle}>
-              {step === 'set' ? 'Create 6-Digit PIN' : 'Confirm Your PIN'}
+              {t(step === 'set' ? 'Create 6-Digit PIN' : 'Confirm Your PIN')}
             </Text>
             <Text style={styles.heroSub}>
               {step === 'set'
-                ? 'Use this PIN to sign in quickly and securely every time.'
-                : 'Re-enter the same 6 digits to lock in your security PIN.'}
+                ? t('Use this PIN to sign in quickly and securely every time.')
+                : t('Re-enter the same 6 digits to lock in your security PIN.')}
             </Text>
           </View>
 
@@ -309,7 +311,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
               <View style={[styles.journeyCircle, styles.journeyCircleDone]}>
                 <Icon name="check" size={11} color="#FFFFFF" />
               </View>
-              <Text style={styles.journeyLabelDone}>Mobile</Text>
+              <Text style={styles.journeyLabelDone}>{t('Mobile')}</Text>
             </View>
 
             <View style={[styles.journeyLine, styles.journeyLineDone]} />
@@ -318,7 +320,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
               <View style={[styles.journeyCircle, styles.journeyCircleDone]}>
                 <Icon name="check" size={11} color="#FFFFFF" />
               </View>
-              <Text style={styles.journeyLabelDone}>Verify OTP</Text>
+              <Text style={styles.journeyLabelDone}>{t('Verify OTP')}</Text>
             </View>
 
             <View style={[styles.journeyLine, styles.journeyLineDone]} />
@@ -327,7 +329,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
               <View style={[styles.journeyCircle, styles.journeyCircleActive]}>
                 <Text style={styles.journeyNumActive}>3</Text>
               </View>
-              <Text style={styles.journeyLabelActive}>Set PIN</Text>
+              <Text style={styles.journeyLabelActive}>{t('Set PIN')}</Text>
             </View>
           </View>
         </SafeAreaView>
@@ -359,7 +361,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
                     step === 'set' ? styles.subStepTextActive : styles.subStepTextDone,
                   ]}
                 >
-                  1. Create PIN
+                  {t('1. Create PIN')}
                 </Text>
               </View>
 
@@ -377,7 +379,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
                     step === 'confirm' && styles.subStepTextActive,
                   ]}
                 >
-                  2. Confirm PIN
+                  {t('2. Confirm PIN')}
                 </Text>
               </View>
             </View>
@@ -389,7 +391,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
             {loading ? (
               <View style={styles.loadingRow}>
                 <ActivityIndicator size="small" color={T.navy} />
-                <Text style={styles.loadingText}>Securing your account…</Text>
+                <Text style={styles.loadingText}>{t('Securing your account…')}</Text>
               </View>
             ) : error ? (
               <View style={styles.errorBanner} accessibilityRole="alert">
@@ -398,7 +400,7 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
               </View>
             ) : (
               <Text style={styles.hintText}>
-                {current.length} / 6 digits entered
+                {current.length} / 6 {t('digits entered')}
               </Text>
             )}
           </View>
@@ -409,8 +411,8 @@ export const PINSetupScreen: React.FC<Props> = ({ navigation, route }) => {
               <Icon name="shield" size={16} color={T.navy} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.bioLabel}>Quick biometric sign-in</Text>
-              <Text style={styles.bioSub}>Use Fingerprint or Face ID next time</Text>
+              <Text style={styles.bioLabel}>{t('Quick biometric sign-in')}</Text>
+              <Text style={styles.bioSub}>{t('Use Fingerprint or Face ID next time')}</Text>
             </View>
             <Switch
               value={biometric}

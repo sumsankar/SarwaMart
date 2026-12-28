@@ -29,6 +29,7 @@ import {
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   cancelListing,
@@ -67,6 +68,7 @@ function matchesStatusTab(effectiveStatus: string, tabKey: string): boolean {
 export const MyItemsScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const tr = useT();
   const { setSelectedItem, apiBaseUrl, token, showToast } = useAppStore();
 
   const [seg, setSeg] = useState<string>(route.params?.initialTab || 'All');
@@ -408,8 +410,8 @@ export const MyItemsScreen: React.FC = () => {
       >
         <View style={styles.heroTopRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.heroEyebrow}>MY STOCK INVENTORY</Text>
-            <Text style={styles.pageTitle}>My Listings</Text>
+            <Text style={styles.heroEyebrow}>{tr('MY STOCK INVENTORY')}</Text>
+            <Text style={styles.pageTitle}>{tr('My Listings')}</Text>
           </View>
           <TouchableOpacity
             style={styles.newPillWrap}
@@ -423,7 +425,7 @@ export const MyItemsScreen: React.FC = () => {
               style={styles.newPillGrad}
             >
               <Icon name="plus" size={14} color="#FFFFFF" />
-              <Text style={styles.newPillText}>New Listing</Text>
+              <Text style={styles.newPillText}>{tr('New Listing')}</Text>
             </LinearGradient>
           </TouchableOpacity>
         </View>
@@ -433,7 +435,7 @@ export const MyItemsScreen: React.FC = () => {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search product, item #, port or farm…"
+            placeholder={tr('Search product, item #, port or farm…')}
             placeholderTextColor="#94A3B8"
             style={styles.searchInput}
             returnKeyType="search"
@@ -463,7 +465,7 @@ export const MyItemsScreen: React.FC = () => {
                 activeOpacity={0.82}
               >
                 <Text style={[styles.statusTabText, active && styles.statusTabTextActive]}>
-                  {t.label}
+                  {tr(t.label)}
                 </Text>
                 <View style={[styles.tabCountBadge, active && styles.tabCountBadgeActive]}>
                   <Text style={[styles.tabCountText, active && styles.tabCountTextActive]}>
@@ -477,7 +479,7 @@ export const MyItemsScreen: React.FC = () => {
       </LinearGradient>
 
       <Text style={styles.countText}>
-        Showing {filteredItems.length} {filteredItems.length === 1 ? 'listing' : 'listings'}
+        {tr('Showing')} {filteredItems.length} {tr(filteredItems.length === 1 ? 'listing' : 'listings')}
       </Text>
 
       {loading && allListings.length === 0 ? (
@@ -501,10 +503,10 @@ export const MyItemsScreen: React.FC = () => {
                 <Icon name="package" size={26} color={T.navy} />
               </View>
               <Text style={styles.emptyTitle}>
-                No {seg === 'All' ? '' : `${seg.toLowerCase()} `}listings
+                {seg === 'All' ? tr('No listings yet') : `${tr('No')} ${tr(seg)} ${tr('listings')}`}
               </Text>
               <Text style={styles.emptySub}>
-                Create a listing to start receiving bids and direct purchases from verified buyers.
+                {tr('Create a listing to start receiving bids and direct purchases from verified buyers.')}
               </Text>
               <TouchableOpacity
                 style={styles.emptyBtnWrap}
@@ -518,7 +520,7 @@ export const MyItemsScreen: React.FC = () => {
                   style={styles.emptyBtn}
                 >
                   <Icon name="plus" size={15} color="#FFFFFF" />
-                  <Text style={styles.emptyBtnText}>Create Listing</Text>
+                  <Text style={styles.emptyBtnText}>{tr('Create Listing')}</Text>
                 </LinearGradient>
               </TouchableOpacity>
             </View>

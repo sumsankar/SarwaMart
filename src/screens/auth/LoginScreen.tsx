@@ -19,12 +19,14 @@ import { PINDots } from '../../components/ui/PINDots';
 import { Keypad } from '../../components/ui/Keypad';
 import { Avatar } from '../../components/ui/Avatar';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 
 type Props = NativeStackScreenProps<RootStackParams, 'Login'>;
 
 export const LoginScreen: React.FC<Props> = ({ navigation }) => {
+  const t = useT();
   const [step, setStep] = useState<'phone' | 'pin'>('phone');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
@@ -80,7 +82,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
             <View style={styles.pinHeroCenter}>
               <Avatar name="User" size={64} bg={role === 'buyer' ? T.amber : T.green} />
-              <Text style={styles.heroTitle}>Welcome Back</Text>
+              <Text style={styles.heroTitle}>{t('Welcome Back')}</Text>
               <Text style={styles.heroSub}>
                 +91 {phone.replace(/(\d{5})(\d{5})/, '$1 $2')}
               </Text>
@@ -91,7 +93,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   color="#FEF3C7"
                 />
                 <Text style={styles.roleHeroPillText}>
-                  {role === 'buyer' ? 'Buyer Account' : 'Seller Account'}
+                  {t(role === 'buyer' ? 'Buyer Account' : 'Seller Account')}
                 </Text>
               </View>
             </View>
@@ -100,9 +102,9 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
 
         <View style={styles.pinBody}>
           <View style={styles.pinCard}>
-            <Text style={styles.pinPrompt}>ENTER SECURITY PIN</Text>
+            <Text style={styles.pinPrompt}>{t('ENTER SECURITY PIN')}</Text>
             <PINDots value={pin} length={4} />
-            <Text style={styles.biometric}>Face ID / Fingerprint ready</Text>
+            <Text style={styles.biometric}>{t('Face ID / Fingerprint ready')}</Text>
           </View>
 
           <SafeAreaView edges={['bottom']} style={styles.keypadWrap}>
@@ -112,7 +114,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
               style={styles.forgotBtn}
               activeOpacity={0.75}
             >
-              <Text style={styles.forgot}>Forgot PIN? Login with OTP</Text>
+              <Text style={styles.forgot}>{t('Forgot PIN? Login with OTP')}</Text>
             </TouchableOpacity>
           </SafeAreaView>
         </View>
@@ -152,10 +154,10 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
 
                 <View style={styles.heroCopy}>
-                  <Text style={styles.heroEyebrow}>SARWAMART TRADE DESK</Text>
-                  <Text style={styles.heroTitle}>Welcome Back</Text>
+                  <Text style={styles.heroEyebrow}>{t('SARWAMART TRADE DESK')}</Text>
+                  <Text style={styles.heroTitle}>{t('Welcome Back')}</Text>
                   <Text style={styles.heroSub}>
-                    Sign in with your registered mobile number to manage listings and orders.
+                    {t('Sign in with your registered mobile number to manage listings and orders.')}
                   </Text>
                 </View>
               </SafeAreaView>
@@ -164,7 +166,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
             {/* Floating Login Card */}
             <View style={styles.body}>
               <View style={styles.card}>
-                <Text style={styles.sectionLabel}>I AM SIGNING IN AS</Text>
+                <Text style={styles.sectionLabel}>{t('I AM SIGNING IN AS')}</Text>
                 <View style={styles.roleRow}>
                   {(
                     [
@@ -210,8 +212,8 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                                 <Icon name="check" size={11} color={opt.colors[0]} />
                               </View>
                             </View>
-                            <Text style={styles.roleLabelActive}>{opt.label}</Text>
-                            <Text style={styles.roleDescActive}>{opt.desc}</Text>
+                            <Text style={styles.roleLabelActive}>{t(opt.label)}</Text>
+                            <Text style={styles.roleDescActive}>{t(opt.desc)}</Text>
                           </LinearGradient>
                         ) : (
                           <View style={styles.roleCardInner}>
@@ -221,8 +223,8 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                               </View>
                               <View style={styles.radioIdle} />
                             </View>
-                            <Text style={styles.roleLabelIdle}>{opt.label}</Text>
-                            <Text style={styles.roleDescIdle}>{opt.desc}</Text>
+                            <Text style={styles.roleLabelIdle}>{t(opt.label)}</Text>
+                            <Text style={styles.roleDescIdle}>{t(opt.desc)}</Text>
                           </View>
                         )}
                       </TouchableOpacity>
@@ -233,9 +235,9 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 {/* Tactile +91 Phone Capsule */}
                 <View style={styles.phoneSection}>
                   <View style={styles.phoneHeaderRow}>
-                    <Text style={styles.sectionLabel}>MOBILE NUMBER</Text>
+                    <Text style={styles.sectionLabel}>{t('MOBILE NUMBER')}</Text>
                     {isPhoneValid ? (
-                      <Text style={styles.validBadge}>✓ Valid</Text>
+                      <Text style={styles.validBadge}>✓ {t('Valid')}</Text>
                     ) : null}
                   </View>
 
@@ -254,7 +256,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                       onChangeText={v => setPhone(v.replace(/\D/g, '').slice(0, 10))}
                       onFocus={() => setFocused(true)}
                       onBlur={() => setFocused(false)}
-                      placeholder="Enter 10-digit mobile"
+                      placeholder={t('Enter 10-digit mobile')}
                       placeholderTextColor="#94A3B8"
                       keyboardType="number-pad"
                       inputMode="numeric"
@@ -291,7 +293,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                     style={styles.ctaGradient}
                   >
                     <Text style={styles.ctaText}>
-                      Continue as {role === 'buyer' ? 'Buyer' : 'Seller'} →
+                      {t(role === 'buyer' ? 'Continue as Buyer →' : 'Continue as Seller →')}
                     </Text>
                   </LinearGradient>
                 </TouchableOpacity>
@@ -301,7 +303,7 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                   style={styles.otpLinkBtn}
                   activeOpacity={0.75}
                 >
-                  <Text style={styles.otpLinkText}>Sign in with OTP instead</Text>
+                  <Text style={styles.otpLinkText}>{t('Sign in with OTP instead')}</Text>
                 </TouchableOpacity>
               </View>
 
@@ -312,8 +314,8 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
                 activeOpacity={0.8}
               >
                 <Text style={styles.registerFooterText}>
-                  New to SarwaMart?{' '}
-                  <Text style={styles.registerFooterLink}>Register Free →</Text>
+                  {t('New to SarwaMart?')}{' '}
+                  <Text style={styles.registerFooterLink}>{t('Register Free →')}</Text>
                 </Text>
               </TouchableOpacity>
             </View>

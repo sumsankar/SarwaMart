@@ -392,6 +392,9 @@ const BP_PHRASES: Record<'te' | 'hi', Record<string, string>> = {
   },
 };
 
+import { useLanguageStore } from '../stores/languageStore';
+import { t as translatePhrase } from '../i18n';
+
 export type LangKey = keyof typeof TRANSLATIONS;
 type TransKey = keyof typeof TRANSLATIONS['en'];
 
@@ -411,18 +414,40 @@ const formatPlaceholders = (template: string, args: (string | number)[]) => {
 };
 
 export const useI18n = create<I18nStore>((set, get) => ({
-  lang: 'en',
-  setLang: (lang) => set({ lang }),
+  lang: useLanguageStore.getState().language,
+  setLang: (lang) => {
+    if (useLanguageStore.getState().language !== lang) {
+      useLanguageStore.getState().setLanguage(lang);
+    }
+    set({ lang });
+  },
   t: (key) => {
     const { lang } = get();
-    return (TRANSLATIONS[lang] as Record<string, string>)[key] ?? (TRANSLATIONS['en'] as Record<string, string>)[key] ?? key;
+    return (
+      (TRANSLATIONS[lang] as Record<string, string>)[key] ??
+      (TRANSLATIONS['en'] as Record<string, string>)[key] ??
+      key
+    );
   },
   tr: (enText, ...args) => {
     const { lang } = get();
-    const template = lang === 'en' ? enText : (BP_PHRASES[lang]?.[enText] ?? enText);
-    return formatPlaceholders(template, args);
+    if (lang === 'en') return formatPlaceholders(enText, args);
+    const bpHit = BP_PHRASES[lang]?.[enText];
+    if (bpHit) return formatPlaceholders(bpHit, args);
+    const vars: Record<string, string | number> = {};
+    args.forEach((a, i) => {
+      vars[String(i)] = a;
+    });
+    return translatePhrase(enText, vars);
   },
 }));
+
+// Keep legacy useI18n store in sync whenever useLanguageStore changes (e.g. AsyncStorage hydration or LanguageSwitcher)
+useLanguageStore.subscribe((state) => {
+  if (useI18n.getState().lang !== state.language) {
+    useI18n.setState({ lang: state.language });
+  }
+});
 
 export const LANGUAGES = [
   { code: 'en' as LangKey, name: 'English', native: 'English', flag: '🇬🇧' },

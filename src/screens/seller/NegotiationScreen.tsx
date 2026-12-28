@@ -23,6 +23,7 @@ import { NegotiationSkeleton } from '../../components/ui/Skeleton';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   calculateDealMetrics,
@@ -54,6 +55,7 @@ interface NormalizedMessage {
 export const NegotiationScreen: React.FC = () => {
   const nav = useNavigation<any>();
   const route = useRoute<any>();
+  const t = useT();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { role, selectedItem, selectedRequest, token, apiBaseUrl, showToast, user } = useAppStore();
 
@@ -460,7 +462,7 @@ export const NegotiationScreen: React.FC = () => {
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={styles.crestEyebrow}>
-              {sourceType === 2 ? 'PROPOSAL NEGOTIATION' : 'BID NEGOTIATION'}
+              {t(sourceType === 2 ? 'PROPOSAL NEGOTIATION' : 'BID NEGOTIATION')}
             </Text>
             <Text style={styles.crestTitle} numberOfLines={1}>
               {counterparty}
@@ -484,7 +486,7 @@ export const NegotiationScreen: React.FC = () => {
             sellerCounterBlocked ? (
               <View style={[styles.newOfferBtn, { backgroundColor: 'rgba(255,255,255,0.22)' }]}>
                 <Icon name="lock" size={12} color="#FFFFFF" />
-                <Text style={styles.newOfferBtnText}>Locked</Text>
+                <Text style={styles.newOfferBtnText}>{t('Locked')}</Text>
               </View>
             ) : (
               <TouchableOpacity
@@ -502,7 +504,7 @@ export const NegotiationScreen: React.FC = () => {
                   style={styles.newOfferBtn}
                 >
                   <Icon name="repeat" size={13} color="#FFFFFF" />
-                  <Text style={styles.newOfferBtnText}>Send Offer</Text>
+                  <Text style={styles.newOfferBtnText}>{t('Send Offer')}</Text>
                 </LinearGradient>
               </TouchableOpacity>
             )
@@ -515,7 +517,7 @@ export const NegotiationScreen: React.FC = () => {
             >
               <Icon name="checkCircle" size={13} color="#FFFFFF" />
               <Text style={styles.newOfferBtnText}>
-                {confirmingContract ? 'Confirming…' : 'Confirm Contract'}
+                {t(confirmingContract ? 'Confirming…' : 'Confirm Contract')}
               </Text>
             </TouchableOpacity>
           )}

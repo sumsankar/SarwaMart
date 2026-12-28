@@ -29,6 +29,7 @@ import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { purchaseDownpaymentState, purchasePillStatus } from '../../utils/directPurchase';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   AcceptBidResult,
@@ -74,6 +75,7 @@ function computeDownpaymentSecondsLeft(dueAt?: string, acceptedAt?: string): num
 export const ItemDetailSellerScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const tr = useT();
   const { selectedItem, setSelectedItem, showToast, token, apiBaseUrl, user } = useAppStore();
 
   const listingIdParam =
@@ -433,8 +435,8 @@ export const ItemDetailSellerScreen: React.FC = () => {
               <Icon name="back" size={18} color="#FFFFFF" />
             </TouchableOpacity>
             <View style={{ flex: 1 }}>
-              <Text style={styles.crestEyebrow}>BIDS & LOT DESK</Text>
-              <Text style={styles.crestTitle}>Loading Lot…</Text>
+              <Text style={styles.crestEyebrow}>{tr('BIDS & LOT DESK')}</Text>
+              <Text style={styles.crestTitle}>{tr('Loading Lot…')}</Text>
             </View>
           </View>
         </LinearGradient>
@@ -481,10 +483,10 @@ export const ItemDetailSellerScreen: React.FC = () => {
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={styles.crestEyebrow} numberOfLines={1}>
-              {listing?.itemNo ? `${listing.itemNo} · BIDS DESK` : 'INCOMING BIDS & LOT DESK'}
+              {listing?.itemNo ? `${listing.itemNo} · ${tr('BIDS DESK')}` : tr('INCOMING BIDS & LOT DESK')}
             </Text>
             <Text style={styles.crestTitle} numberOfLines={1}>
-              {listing?.name || listing?.productName || 'Listing Bids'}
+              {listing?.name || listing?.productName || tr('Listing Bids')}
             </Text>
           </View>
           <StatusPill status={effectiveStatus} />
@@ -537,7 +539,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
               color={deskTab === 'bids' ? T.navy : 'rgba(255,255,255,0.88)'}
             />
             <Text style={[styles.deskSegText, deskTab === 'bids' && styles.deskSegTextActive]}>
-              {isDirectSale ? 'Orders & Bids' : 'Incoming Bids'}
+              {tr(isDirectSale ? 'Orders & Bids' : 'Incoming Bids')}
             </Text>
             <View
               style={[
@@ -567,7 +569,7 @@ export const ItemDetailSellerScreen: React.FC = () => {
               color={deskTab === 'details' ? T.navy : 'rgba(255,255,255,0.88)'}
             />
             <Text style={[styles.deskSegText, deskTab === 'details' && styles.deskSegTextActive]}>
-              Lot Details & Specs
+              {tr('Lot Details & Specs')}
             </Text>
           </TouchableOpacity>
         </View>

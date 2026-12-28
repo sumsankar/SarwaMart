@@ -5,12 +5,14 @@ import LinearGradient from 'react-native-linear-gradient';
 import { RootStackParams } from '../../navigation/RootNavigator';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
+import { useT } from '../../i18n';
 
 const SPLASH_LOGO = require('../../../assets/splash-logo.png');
 
 type Props = NativeStackScreenProps<RootStackParams, 'Splash'>;
 
 export const SplashScreen: React.FC<Props> = ({ navigation }) => {
+  const t = useT();
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.88)).current;
   const loadApiBaseUrl = useAppStore(state => state.loadApiBaseUrl);
@@ -62,11 +64,11 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
 
         <View style={styles.taglinePill}>
           <View style={styles.amberDot} />
-          <Text style={styles.tagline}>FRESH FROM THE SOURCE</Text>
+          <Text style={styles.tagline}>{t('FRESH FROM THE SOURCE')}</Text>
         </View>
       </Animated.View>
 
-      <Text style={styles.footerText}>Direct Seafood & Aqua Trade Network</Text>
+      <Text style={styles.footerText}>{t('Direct Seafood & Aqua Trade Network')}</Text>
     </LinearGradient>
   );
 };

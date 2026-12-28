@@ -27,6 +27,7 @@ import { StatusPill } from '../../components/ui/StatusPill';
 import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import {
@@ -56,6 +57,7 @@ function proposalSortWeight(statusRaw: string): number {
 export const MyRequestDetailScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const t = useT();
   const { selectedRequest, token, apiBaseUrl, user, showToast, refreshDueDownpaymentsCount } =
     useAppStore();
 
@@ -439,9 +441,9 @@ export const MyRequestDetailScreen: React.FC = () => {
           <Icon name="back" size={18} color="#FFFFFF" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heroEyebrow}>BUYER REQUIREMENT</Text>
+          <Text style={styles.heroEyebrow}>{t('BUYER REQUIREMENT')}</Text>
           <Text style={styles.heroTitle} numberOfLines={1}>
-            {req?.name || 'Requirement Detail'}
+            {req?.name || t('Requirement Detail')}
           </Text>
         </View>
       </LinearGradient>
@@ -452,7 +454,7 @@ export const MyRequestDetailScreen: React.FC = () => {
         </ScrollView>
       ) : !req ? (
         <View style={styles.centerWrap}>
-          <Text style={styles.emptyTitle}>Requirement not found</Text>
+          <Text style={styles.emptyTitle}>{t('Requirement not found')}</Text>
           <Button label="Go Back" variant="secondary" onPress={() => nav.goBack()} />
         </View>
       ) : (
@@ -485,14 +487,14 @@ export const MyRequestDetailScreen: React.FC = () => {
 
             <View style={styles.qtyBanner}>
               <View>
-                <Text style={styles.qtyCaption}>QUANTITY STILL NEEDED</Text>
+                <Text style={styles.qtyCaption}>{t('QUANTITY STILL NEEDED')}</Text>
                 <Text style={styles.qtyHero}>
-                  {remQty} of {totalQty} {uom} still needed
+                  {remQty} / {totalQty} {uom} {t('needed')}
                 </Text>
               </View>
               {(isLive || isPartial) && (
                 <View style={{ alignItems: 'flex-end', gap: 3 }}>
-                  <Text style={styles.qtyCaption}>ENDS IN</Text>
+                  <Text style={styles.qtyCaption}>{t('ENDS IN')}</Text>
                   <CountdownTimer seedSeconds={expSecs} compact />
                 </View>
               )}

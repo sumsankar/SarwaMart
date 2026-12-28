@@ -17,6 +17,7 @@ import { Icon } from '../../components/ui/Icon';
 import { NotificationListSkeleton } from '../../components/ui/Skeleton';
 import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   fetchUserNotifications,
@@ -86,6 +87,7 @@ function computeGroupAndTime(createdAtRaw?: string): {
 }
 
 export const NotificationsScreen: React.FC = () => {
+  const t = useT();
   const nav = useNavigation<Nav>();
   const { token, apiBaseUrl, role, setUnreadNotificationCount, showToast } = useAppStore();
 
@@ -265,7 +267,7 @@ export const NotificationsScreen: React.FC = () => {
         onBack={() => nav.goBack()}
         right={
           <TouchableOpacity onPress={handleMarkAllRead}>
-            <Text style={styles.markRead}>Mark all read</Text>
+            <Text style={styles.markRead}>{t('Mark all read')}</Text>
           </TouchableOpacity>
         }
       />
@@ -276,7 +278,7 @@ export const NotificationsScreen: React.FC = () => {
           onPress={() => setUnreadOnly(false)}
         >
           <Text style={[styles.filterPillText, !unreadOnly && styles.filterPillTextActive]}>
-            All
+            {t('All')}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
@@ -284,7 +286,7 @@ export const NotificationsScreen: React.FC = () => {
           onPress={() => setUnreadOnly(true)}
         >
           <Text style={[styles.filterPillText, unreadOnly && styles.filterPillTextActive]}>
-            Unread Only
+            {t('Unread Only')}
           </Text>
         </TouchableOpacity>
       </View>

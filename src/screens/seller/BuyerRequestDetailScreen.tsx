@@ -29,6 +29,7 @@ import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   createSellerProposal,
@@ -42,6 +43,7 @@ type Nav = NativeStackNavigationProp<RootStackParams>;
 export const BuyerRequestDetailScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const tr = useT();
   const { selectedRequest, setSelectedRequest, token, apiBaseUrl, showToast } = useAppStore();
 
   const requestIdParam =
@@ -307,7 +309,7 @@ export const BuyerRequestDetailScreen: React.FC = () => {
           {/* Buyer's Requirements / Notes */}
           {req.note || req.description ? (
             <View style={styles.noteWrap}>
-              <Text style={styles.sectionLabel}>Buyer’s Requirements & Notes</Text>
+              <Text style={styles.sectionLabel}>{tr('Buyer’s Requirements & Notes')}</Text>
               <View style={styles.noteCard}>
                 <Icon name="info" size={16} color="#D97706" />
                 <Text style={styles.noteText}>{req.note || req.description}</Text>
@@ -319,7 +321,7 @@ export const BuyerRequestDetailScreen: React.FC = () => {
           {existingProposal ? (
             <View style={styles.submittedPropCard}>
               <View style={styles.submittedPropHeader}>
-                <Text style={styles.submittedPropTitle}>YOUR SUBMITTED PROPOSAL</Text>
+                <Text style={styles.submittedPropTitle}>{tr('YOUR SUBMITTED PROPOSAL')}</Text>
                 <StatusPill status={existingProposal.status || 'Pending'} role="seller" />
               </View>
               <View style={styles.submittedPropBody}>
@@ -356,7 +358,7 @@ export const BuyerRequestDetailScreen: React.FC = () => {
                   style={styles.gradBtn}
                 >
                   <Icon name="msgCircle" size={14} color="#FFFFFF" />
-                  <Text style={styles.gradBtnText}>Open Proposal Negotiation →</Text>
+                  <Text style={styles.gradBtnText}>{tr('Open Proposal Negotiation →')}</Text>
                 </LinearGradient>
               </TouchableOpacity>
             </View>
@@ -364,8 +366,7 @@ export const BuyerRequestDetailScreen: React.FC = () => {
             <View style={styles.hint}>
               <Icon name="send" size={14} color={T.navy} />
               <Text style={styles.hintText}>
-                Submit a proposal with your offered price, quantity, and delivery timeline. The
-                buyer will review and may counter or accept.
+                {tr('Submit a proposal with your offered price, quantity, and delivery timeline. The buyer will review and may counter or accept.')}
               </Text>
             </View>
           )}
@@ -375,7 +376,7 @@ export const BuyerRequestDetailScreen: React.FC = () => {
       {/* Sticky Bottom CTA */}
       <View style={styles.cta}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.ctaSub}>REMAINING NEEDED</Text>
+          <Text style={styles.ctaSub}>{tr('REMAINING NEEDED')}</Text>
           <Text style={styles.ctaCat} numberOfLines={1}>
             {remQty} {uom} · {priceDisplay}
           </Text>
@@ -402,7 +403,7 @@ export const BuyerRequestDetailScreen: React.FC = () => {
             style={styles.ctaBtnGrad}
           >
             <Text style={styles.ctaBtnText}>
-              {existingProposal ? 'Negotiate →' : 'Submit Proposal →'}
+              {tr(existingProposal ? 'Negotiate →' : 'Submit Proposal →')}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
@@ -430,7 +431,7 @@ export const BuyerRequestDetailScreen: React.FC = () => {
             <View style={styles.sheetHandle} />
             <View style={styles.sheetHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.sheetTitle}>Submit Proposal</Text>
+                <Text style={styles.sheetTitle}>{tr('Submit Proposal')}</Text>
                 <Text style={styles.sheetSubtitle} numberOfLines={1}>
                   {productTitle} · {buyerLabel}
                 </Text>

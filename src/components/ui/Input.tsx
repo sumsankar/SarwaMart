@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, StyleSheet, ViewStyle } from 'react-native';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 
 interface Props {
   label?: string;
@@ -24,10 +25,11 @@ export const Input: React.FC<Props> = ({
   label, value, onChangeText, placeholder, keyboardType = 'default',
   secureTextEntry, prefix, helper, error, disabled, style, multiline, numberOfLines, maxLength, autoFocus,
 }) => {
+  const t = useT();
   const [focused, setFocused] = useState(false);
   return (
     <View style={[styles.wrapper, style]}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {label && <Text style={styles.label}>{t(label)}</Text>}
       <View style={[
         styles.box,
         focused && styles.focused,
@@ -38,7 +40,7 @@ export const Input: React.FC<Props> = ({
         <TextInput
           value={value}
           onChangeText={onChangeText}
-          placeholder={placeholder}
+          placeholder={placeholder ? t(placeholder) : undefined}
           placeholderTextColor={T.text3}
           keyboardType={keyboardType}
           secureTextEntry={secureTextEntry}
@@ -52,7 +54,7 @@ export const Input: React.FC<Props> = ({
           style={[styles.input, multiline && { textAlignVertical: 'top', flex: 1 }]}
         />
       </View>
-      {(helper || error) && <Text style={[styles.helper, !!error && { color: T.danger }]}>{error || helper}</Text>}
+      {(helper || error) && <Text style={[styles.helper, !!error && { color: T.danger }]}>{t(error || helper)}</Text>}
     </View>
   );
 };

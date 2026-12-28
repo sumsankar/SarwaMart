@@ -7,6 +7,7 @@ import { ErrorBoundary } from './src/components/ui/ErrorBoundary';
 import { Toast } from './src/components/ui/Toast';
 import { useAppStore } from './src/store/appStore';
 import { useOfflineStore } from './src/store/offlineStore';
+import { useLanguageStore } from './src/stores/languageStore';
 import { useI18n } from './src/constants/i18n';
 import { notificationService } from './src/services/notificationService';
 import { telemetry } from './src/services/telemetryService';
@@ -26,6 +27,7 @@ export default function App() {
   const lang = useI18n(s => s.lang);
 
   useEffect(() => {
+    useLanguageStore.getState().hydrateLanguage();
     telemetry.init();
     const unsubscribeOffline = initOfflineEngine();
     const unsubscribePush = notificationService.initPushListeners({

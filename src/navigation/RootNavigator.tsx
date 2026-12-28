@@ -6,6 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { T } from '../constants/tokens';
 import { Icon } from '../components/ui/Icon';
+import { useT } from '../i18n';
 
 // Auth & onboarding
 import { SplashScreen } from '../screens/auth/SplashScreen';
@@ -126,35 +127,40 @@ const Stack = createNativeStackNavigator<RootStackParams>();
 const SellerTab = createBottomTabNavigator();
 const BuyerTab = createBottomTabNavigator();
 
-const SellerTabNavigator = () => (
-  <SellerTab.Navigator
-    screenOptions={({ route }) => ({
-      headerShown: false,
-      tabBarStyle: { height: 64, borderTopColor: T.hairline, backgroundColor: T.card },
-      tabBarActiveTintColor: T.navy,
-      tabBarInactiveTintColor: T.text3,
-      tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
-      tabBarIcon: ({ color }) => {
-        const icons: Record<string, string> = {
-          Home: 'home',
-          'My Listings': 'package',
-          Requests: 'search',
-          Proposals: 'send',
-          Invoices: 'invoice',
-        };
-        return <Icon name={icons[route.name] || 'home'} size={21} color={color} />;
-      },
-    })}
-  >
-    <SellerTab.Screen name="Home" component={SellerHomeScreen} />
-    <SellerTab.Screen name="My Listings" component={MyItemsScreen} />
-    <SellerTab.Screen name="Requests" component={BuyerRequestsListScreen} />
-    <SellerTab.Screen name="Proposals" component={MyProposalsScreen} />
-    <SellerTab.Screen name="Invoices" component={InvoiceListScreen} />
-  </SellerTab.Navigator>
-);
+const SellerTabNavigator = () => {
+  const t = useT();
+  return (
+    <SellerTab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarStyle: { height: 64, borderTopColor: T.hairline, backgroundColor: T.card },
+        tabBarActiveTintColor: T.navy,
+        tabBarInactiveTintColor: T.text3,
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
+        tabBarLabel: t(route.name),
+        tabBarIcon: ({ color }) => {
+          const icons: Record<string, string> = {
+            Home: 'home',
+            'My Listings': 'package',
+            Requests: 'search',
+            Proposals: 'send',
+            Invoices: 'invoice',
+          };
+          return <Icon name={icons[route.name] || 'home'} size={21} color={color} />;
+        },
+      })}
+    >
+      <SellerTab.Screen name="Home" component={SellerHomeScreen} />
+      <SellerTab.Screen name="My Listings" component={MyItemsScreen} />
+      <SellerTab.Screen name="Requests" component={BuyerRequestsListScreen} />
+      <SellerTab.Screen name="Proposals" component={MyProposalsScreen} />
+      <SellerTab.Screen name="Invoices" component={InvoiceListScreen} />
+    </SellerTab.Navigator>
+  );
+};
 
 const BuyerTabNavigator = () => {
+  const t = useT();
   const dueDownpaymentsCount = useAppStore(s => s.dueDownpaymentsCount);
   return (
     <BuyerTab.Navigator
@@ -164,6 +170,7 @@ const BuyerTabNavigator = () => {
         tabBarActiveTintColor: T.navy,
         tabBarInactiveTintColor: T.text3,
         tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
+        tabBarLabel: t(route.name),
         tabBarIcon: ({ color }) => {
           const icons: Record<string, string> = {
             Home: 'home',

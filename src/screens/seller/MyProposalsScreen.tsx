@@ -21,6 +21,7 @@ import { ListCardSkeleton } from '../../components/ui/Skeleton';
 import { getSpeciesPhoto } from '../../components/ui/MarketCard';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import { getMyProposals, withdrawSellerProposal } from '../../services/sellerService';
 
@@ -44,6 +45,7 @@ function matchesProposalTab(status: string, tab: string): boolean {
 export const MyProposalsScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const tr = useT();
   const { token, apiBaseUrl, showToast, setSelectedRequest } = useAppStore();
 
   const [seg, setSeg] = useState(route.params?.initialTab || 'All');
@@ -328,8 +330,8 @@ export const MyProposalsScreen: React.FC = () => {
       >
         <View style={styles.heroTopRow}>
           <View>
-            <Text style={styles.heroEyebrow}>OUTGOING OFFERS</Text>
-            <Text style={styles.heroTitle}>My Proposals</Text>
+            <Text style={styles.heroEyebrow}>{tr('OUTGOING OFFERS')}</Text>
+            <Text style={styles.heroTitle}>{tr('My Proposals')}</Text>
           </View>
           <TouchableOpacity
             style={styles.browsePill}
@@ -337,7 +339,7 @@ export const MyProposalsScreen: React.FC = () => {
             onPress={() => nav.navigate('SellerTabs', { screen: 'Requests' })}
           >
             <Icon name="search" size={12} color="#FFFFFF" />
-            <Text style={styles.browsePillText}>Find Orders</Text>
+            <Text style={styles.browsePillText}>{tr('Find Orders')}</Text>
           </TouchableOpacity>
         </View>
 
@@ -356,7 +358,7 @@ export const MyProposalsScreen: React.FC = () => {
                 activeOpacity={0.82}
               >
                 <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>
-                  {t}
+                  {tr(t)}
                 </Text>
               </TouchableOpacity>
             );
@@ -369,21 +371,21 @@ export const MyProposalsScreen: React.FC = () => {
         <View style={styles.statsCard}>
           <View style={styles.statCell}>
             <Text style={[styles.statVal, { color: '#D97706' }]}>{activeCount}</Text>
-            <Text style={styles.statLabel}>Active</Text>
+            <Text style={styles.statLabel}>{tr('Active')}</Text>
           </View>
           <View style={[styles.statCell, styles.statDivider]}>
             <Text style={[styles.statVal, { color: T.green }]}>{acceptedCount}</Text>
-            <Text style={styles.statLabel}>Accepted</Text>
+            <Text style={styles.statLabel}>{tr('Accepted')}</Text>
           </View>
           <View style={[styles.statCell, styles.statDivider]}>
             <Text style={[styles.statVal, { color: T.navy }]}>{proposals.length}</Text>
-            <Text style={styles.statLabel}>Submitted</Text>
+            <Text style={styles.statLabel}>{tr('Submitted')}</Text>
           </View>
         </View>
       </View>
 
       <Text style={styles.countText}>
-        Showing {filtered.length} {filtered.length === 1 ? 'proposal' : 'proposals'}
+        {tr('Showing')} {filtered.length} {tr(filtered.length === 1 ? 'proposal' : 'proposals')}
       </Text>
 
       {loading && proposals.length === 0 ? (
@@ -407,10 +409,10 @@ export const MyProposalsScreen: React.FC = () => {
                 <Icon name="send" size={24} color="#D97706" />
               </View>
               <Text style={styles.emptyTitle}>
-                No {seg === 'All' ? '' : `${seg.toLowerCase()} `}proposals
+                {seg === 'All' ? tr('No proposals yet') : `${tr('No')} ${tr(seg)} ${tr('proposals')}`}
               </Text>
               <Text style={styles.emptySub}>
-                Browse open buyer requests and submit your first proposal.
+                {tr('Browse open buyer requests and submit your first proposal.')}
               </Text>
               <TouchableOpacity
                 style={styles.emptyBtnWrap}
@@ -423,7 +425,7 @@ export const MyProposalsScreen: React.FC = () => {
                   end={{ x: 1, y: 0 }}
                   style={styles.emptyBtn}
                 >
-                  <Text style={styles.emptyBtnText}>Browse Buyer Requests →</Text>
+                  <Text style={styles.emptyBtnText}>{tr('Browse Buyer Requests →')}</Text>
                 </LinearGradient>
               </TouchableOpacity>
             </View>

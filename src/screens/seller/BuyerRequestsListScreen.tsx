@@ -26,6 +26,7 @@ import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   getOpenBuyerRequests,
@@ -38,6 +39,7 @@ type Nav = NativeStackNavigationProp<RootStackParams>;
 
 export const BuyerRequestsListScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
+  const t = useT();
   const { setSelectedRequest, apiBaseUrl, token, user } = useAppStore();
 
   const [search, setSearch] = useState('');
@@ -206,11 +208,11 @@ export const BuyerRequestsListScreen: React.FC = () => {
       >
         <View style={styles.titleBar}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.heroEyebrow}>OPEN MARKET DEMAND</Text>
-            <Text style={styles.pageTitle}>Buyer Requests</Text>
+            <Text style={styles.heroEyebrow}>{t('OPEN MARKET DEMAND')}</Text>
+            <Text style={styles.pageTitle}>{t('Buyer Requests')}</Text>
           </View>
           <View style={styles.ptChip}>
-            <Text style={styles.ptChipText}>{productTypeLabel}</Text>
+            <Text style={styles.ptChipText}>{t(productTypeLabel)}</Text>
           </View>
         </View>
 
@@ -219,7 +221,7 @@ export const BuyerRequestsListScreen: React.FC = () => {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search product, subcategory, region…"
+            placeholder={t('Search product, subcategory, region…')}
             placeholderTextColor="#94A3B8"
             style={styles.searchInput}
             returnKeyType="search"
@@ -244,7 +246,7 @@ export const BuyerRequestsListScreen: React.FC = () => {
               activeOpacity={0.82}
             >
               <Text style={[styles.catChipText, !selectedCategoryId && styles.catChipTextActive]}>
-                All Categories
+                {t('All Categories')}
               </Text>
             </TouchableOpacity>
             {sellerCategories.map(c => {
@@ -267,7 +269,7 @@ export const BuyerRequestsListScreen: React.FC = () => {
       </LinearGradient>
 
       <Text style={styles.countText}>
-        Showing {filteredItems.length} open {filteredItems.length === 1 ? 'request' : 'requests'}
+        {t('Showing')} {filteredItems.length} {t(filteredItems.length === 1 ? 'request' : 'requests')}
       </Text>
 
       {loading && items.length === 0 ? (
@@ -290,9 +292,9 @@ export const BuyerRequestsListScreen: React.FC = () => {
               <View style={styles.emptyIconWrap}>
                 <Icon name="search" size={26} color={T.amber} />
               </View>
-              <Text style={styles.emptyTitle}>No open buyer requests found</Text>
+              <Text style={styles.emptyTitle}>{t('No open buyer requests found')}</Text>
               <Text style={styles.emptySub}>
-                Pull down to refresh or clear your category/search filters.
+                {t('Pull down to refresh or clear your category/search filters.')}
               </Text>
             </View>
           }

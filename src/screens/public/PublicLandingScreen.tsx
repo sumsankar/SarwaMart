@@ -30,7 +30,9 @@ import {
 } from '../../components/ui/MarketCard';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { APP_VERSION_LABEL } from '../../constants/appVersion';
 import { productIcon } from '../../constants/mockData';
 import { NotificationConsentModal } from '../../components/ui/NotificationConsentModal';
@@ -323,6 +325,7 @@ const RegisterPrompt: React.FC<{
   onLogin: () => void;
   action: PromptAction;
 }> = ({ open, onClose, onRegister, onLogin, action }) => {
+  const t = useT();
   const copy = PROMPT_COPY[action];
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
@@ -343,9 +346,9 @@ const RegisterPrompt: React.FC<{
                 <Icon name={copy.icon} size={22} color="#FCD34D" />
               </View>
               <View style={styles.promptTitleCol}>
-                <Text style={styles.loginEyebrow}>{copy.eyebrow}</Text>
-                <Text style={styles.promptHeroTitle}>{copy.title}</Text>
-                <Text style={styles.promptHeroSub}>{copy.sub}</Text>
+                <Text style={styles.loginEyebrow}>{t(copy.eyebrow)}</Text>
+                <Text style={styles.promptHeroTitle}>{t(copy.title)}</Text>
+                <Text style={styles.promptHeroSub}>{t(copy.sub)}</Text>
               </View>
               <TouchableOpacity
                 onPress={onClose}
@@ -368,10 +371,10 @@ const RegisterPrompt: React.FC<{
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.promptTileTitle} numberOfLines={1}>
-                      {item.title}
+                      {t(item.title)}
                     </Text>
                     <Text style={styles.promptTileSub} numberOfLines={1}>
-                      {item.sub}
+                      {t(item.sub)}
                     </Text>
                   </View>
                 </View>
@@ -389,7 +392,7 @@ const RegisterPrompt: React.FC<{
                 end={{ x: 1, y: 0 }}
                 style={styles.promptPrimaryBtn}
               >
-                <Text style={styles.promptPrimaryText}>{copy.primary}</Text>
+                <Text style={styles.promptPrimaryText}>{t(copy.primary)}</Text>
                 <Icon name="arrowR" size={16} color="#FFFFFF" />
               </LinearGradient>
             </TouchableOpacity>
@@ -400,11 +403,11 @@ const RegisterPrompt: React.FC<{
               style={styles.promptSecondaryBtn}
             >
               <Icon name="user" size={15} color={T.navy} />
-              <Text style={styles.promptSecondaryText}>Already have an account? Sign In</Text>
+              <Text style={styles.promptSecondaryText}>{t('Already have an account? Sign In')}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity onPress={onClose} style={styles.browseBtn} activeOpacity={0.7}>
-              <Text style={styles.browseBtnText}>Continue browsing</Text>
+              <Text style={styles.browseBtnText}>{t('Continue browsing')}</Text>
             </TouchableOpacity>
           </SafeAreaView>
         </View>
@@ -420,6 +423,7 @@ const LoginBottomSheet: React.FC<{
   onPerformPINLogin: (phone: string, pin: string, setLoggingIn: (v: boolean) => void, setError: (msg: string) => void) => void;
   onRegister: () => void;
 }> = ({ open, onClose, onPerformPINLogin, onRegister }) => {
+  const t = useT();
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [phoneFocused, setPhoneFocused] = useState(false);
@@ -458,11 +462,11 @@ const LoginBottomSheet: React.FC<{
   };
 
   const getStatusHelperText = () => {
-    if (!phone) return 'Enter your 10-digit registered mobile number';
+    if (!phone) return t('Enter your 10-digit registered mobile number');
     if (!isValidPhone) return `${10 - phone.length} more mobile digit(s) needed`;
-    if (!pin) return 'Enter your 6-digit security PIN below';
+    if (!pin) return t('Enter your 6-digit security PIN below');
     if (!isValidPin) return `Enter ${6 - pin.length} more PIN digit(s)`;
-    return 'Ready to sign in! Tap Sign In below';
+    return t('Ready to sign in! Tap Sign In below');
   };
 
   return (
@@ -485,10 +489,10 @@ const LoginBottomSheet: React.FC<{
 
           <View style={styles.loginTopRow}>
             <View style={styles.loginTitleBlock}>
-              <Text style={styles.loginEyebrow}>WELCOME BACK</Text>
-              <Text style={styles.loginSheetTitle}>Sign In with 6-Digit PIN</Text>
+              <Text style={styles.loginEyebrow}>{t('WELCOME BACK')}</Text>
+              <Text style={styles.loginSheetTitle}>{t('Sign In with 6-Digit PIN')}</Text>
               <Text style={styles.loginSheetSub}>
-                Access your live listings, bids, orders & invoices
+                {t('Access your live listings, bids, orders & invoices')}
               </Text>
             </View>
             <TouchableOpacity
@@ -519,11 +523,11 @@ const LoginBottomSheet: React.FC<{
           {/* 1. Unified Tactile +91 Mobile Capsule */}
           <View style={styles.inputFieldGroup}>
             <View style={styles.labelWithCheckRow}>
-              <Text style={styles.fieldLabelText}>MOBILE NUMBER</Text>
+              <Text style={styles.fieldLabelText}>{t('MOBILE NUMBER')}</Text>
               {isValidPhone ? (
                 <View style={styles.validMiniPill}>
                   <Icon name="check" size={11} color={T.green} />
-                  <Text style={styles.checkText}>10 Digits</Text>
+                  <Text style={styles.checkText}>{t('10 Digits')}</Text>
                 </View>
               ) : (
                 <Text style={styles.digitCounterText}>{phone.length}/10</Text>
@@ -548,7 +552,7 @@ const LoginBottomSheet: React.FC<{
                 }}
                 onFocus={() => setPhoneFocused(true)}
                 onBlur={() => setPhoneFocused(false)}
-                placeholder="Enter 10-digit mobile"
+                placeholder={t('Enter 10-digit mobile')}
                 placeholderTextColor="#94A3B8"
                 keyboardType="number-pad"
                 inputMode="numeric"
@@ -575,14 +579,14 @@ const LoginBottomSheet: React.FC<{
           {/* 2. 6-Digit PIN Input with Show/Hide Toggle */}
           <View style={styles.inputFieldGroup}>
             <View style={styles.pinLabelRow}>
-              <Text style={styles.fieldLabelText}>6-DIGIT SECURITY PIN</Text>
+              <Text style={styles.fieldLabelText}>{t('6-DIGIT SECURITY PIN')}</Text>
               <View style={styles.pinRightControls}>
                 <TouchableOpacity
                   onPress={() => setShowPin(v => !v)}
                   style={styles.showPinPill}
                   activeOpacity={0.75}
                 >
-                  <Text style={styles.showPinPillText}>{showPin ? 'Hide' : 'Show'}</Text>
+                  <Text style={styles.showPinPillText}>{showPin ? t('Hide') : t('Show')}</Text>
                 </TouchableOpacity>
                 <Text style={[styles.pinCountText, isValidPin ? { color: T.green } : null]}>
                   {isValidPin ? '✓ 6/6' : `${pin.length}/6`}
@@ -636,11 +640,11 @@ const LoginBottomSheet: React.FC<{
               {loggingIn ? (
                 <View style={styles.loginBtnInner}>
                   <ActivityIndicator size="small" color="#FFFFFF" />
-                  <Text style={styles.loginActionBtnTextEnabled}>Signing in…</Text>
+                  <Text style={styles.loginActionBtnTextEnabled}>{t('Signing in…')}</Text>
                 </View>
               ) : (
                 <Text style={styles.loginActionBtnTextEnabled}>
-                  {canSubmit ? 'Sign In →' : 'Enter Mobile & 6-Digit PIN'}
+                  {canSubmit ? t('Sign In →') : t('Enter Mobile & 6-Digit PIN')}
                 </Text>
               )}
             </LinearGradient>
@@ -653,8 +657,8 @@ const LoginBottomSheet: React.FC<{
             activeOpacity={0.75}
           >
             <Text style={styles.createAccountLinkText}>
-              New to SarwaMart?{' '}
-              <Text style={styles.createAccountAccent}>Register Free →</Text>
+              {t('New to SarwaMart?')}{' '}
+              <Text style={styles.createAccountAccent}>{t('Register Free →')}</Text>
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -665,6 +669,7 @@ const LoginBottomSheet: React.FC<{
 };
 
 export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
+  const t = useT();
   const { apiBaseUrl, setToken, setRole, setLoggedIn, setUser, setRegisteredPhone, setRegistrationStatus } = useAppStore();
   const [promptOpen, setPromptOpen] = useState(false);
   const [loginSheetOpen, setLoginSheetOpen] = useState(false);
@@ -1028,8 +1033,8 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
   const listingsSection = (
     <MarketSectionShowcase
       variant="listing"
-      title="🐟 Live Seller Stock"
-      countLabel={`${filteredItems.length} live`}
+      title={`🐟 ${t('Live Seller Stock')}`}
+      countLabel={`${filteredItems.length} ${t('Live')}`}
       actionLabel="Explore ›"
       onActionPress={() => showPrompt('browseItems')}
     >
@@ -1037,8 +1042,8 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
         <View style={{ paddingHorizontal: 12 }}>
           <SectionPlaceholder
             loading={loadingItems}
-            title="No Live Seller Stock Found"
-            sub="Verified farmers post fresh daily harvest lots. Tap reload or register to bid first."
+            title={t('No Live Seller Stock Found')}
+            sub={t('Verified farmers post fresh daily harvest lots. Tap reload or register to bid first.')}
             emoji="🎣"
             themeColor={T.navy}
             onRefresh={fetchListings}
@@ -1088,8 +1093,8 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
   const requestsSection = (
     <MarketSectionShowcase
       variant="request"
-      title="📦 Active Buyer Orders"
-      countLabel={`${filteredRequests.length} open`}
+      title={`📦 ${t('Active Buyer Orders')}`}
+      countLabel={`${filteredRequests.length} ${t('open')}`}
       actionLabel="See all ›"
       onActionPress={() => showPrompt('browseRequests')}
     >
@@ -1097,8 +1102,8 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
         <View style={{ paddingHorizontal: 12 }}>
           <SectionPlaceholder
             loading={loadingRequests}
-            title="No Active Buyer Orders"
-            sub="Verified buying desks post bulk orders daily. Register as a seller to submit proposals."
+            title={t('No Active Buyer Orders')}
+            sub={t('Verified buying desks post bulk orders daily. Register as a seller to submit proposals.')}
             emoji="📦"
             themeColor={T.amber}
             onRefresh={fetchRequests}
@@ -1127,7 +1132,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
                 meta={`${req.targetQuantity} ${req.uom} · ${req.destinationRegion || req.branchName || 'Kakinada Hub'}`}
                 speciesHint={req.subcategory || req.category}
                 imageUrl={coverUrl}
-                topRightBadge="Buying Demand"
+                topRightBadge={t('Buying Demand')}
                 expiresAt={expiryProps.expiresAt}
                 seedSeconds={expiryProps.seedSeconds}
                 expiryLabel={expiryDateText}
@@ -1179,12 +1184,21 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
             <Icon name="sliders" size={14} color={activeFilterCount > 0 ? '#FFFFFF' : T.navy} />
           </TouchableOpacity>
           <TouchableOpacity onPress={handleLoginClick} style={styles.floorLoginBtn} activeOpacity={0.82}>
-            <Text style={styles.floorLoginText}>Login</Text>
+            <Text style={styles.floorLoginText}>{t('Login')}</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={handleRegister} style={styles.floorJoinBtn} activeOpacity={0.85}>
-            <Text style={styles.floorJoinText}>Register</Text>
+            <Text style={styles.floorJoinText}>{t('Register')}</Text>
           </TouchableOpacity>
         </View>
+      </View>
+
+      {/* Compact English / తెలుగు / हिन्दी Language Switcher Bar (matching SarwaMart Web Portal) */}
+      <View style={styles.langBarWrap}>
+        <View style={styles.langBarLeft}>
+          <Icon name="globe" size={13} color={T.text3} />
+          <Text style={styles.langBarLabel}>{t('Language')}</Text>
+        </View>
+        <LanguageSwitcher />
       </View>
 
       {/* Optional Expandable Search Box (Zero-Typing by Default) */}
@@ -1243,19 +1257,19 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.photoBannerOverlay}>
               <View style={styles.photoBannerTagPill}>
                 <Text style={styles.photoBannerTagText}>
-                  {MARKET_BANNERS[bannerIndex].tag}
+                  {t(MARKET_BANNERS[bannerIndex].tag)}
                 </Text>
               </View>
               <Text style={styles.photoBannerTitle} numberOfLines={1}>
-                {MARKET_BANNERS[bannerIndex].title}
+                {t(MARKET_BANNERS[bannerIndex].title)}
               </Text>
               <Text style={styles.photoBannerSub} numberOfLines={1}>
-                {MARKET_BANNERS[bannerIndex].subtitle}
+                {t(MARKET_BANNERS[bannerIndex].subtitle)}
               </Text>
               <View style={styles.photoBannerFooterRow}>
                 <View style={styles.photoBannerCtaPill}>
                   <Text style={styles.photoBannerCtaText}>
-                    {MARKET_BANNERS[bannerIndex].cta}
+                    {t(MARKET_BANNERS[bannerIndex].cta)}
                   </Text>
                 </View>
                 <View style={styles.photoBannerDots}>
@@ -1317,7 +1331,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
                 style={[styles.storyLabel, !selectedCategoryId && styles.storyLabelActive]}
                 numberOfLines={1}
               >
-                All
+                {t('All')}
               </Text>
             </TouchableOpacity>
 
@@ -1420,7 +1434,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
                   activeRoleTile === 'buy' ? styles.roleTileTextLightMuted : { color: T.navy },
                 ]}
               >
-                I'M BUYING
+                {t("I'M BUYING")}
               </Text>
               <View
                 style={[
@@ -1436,7 +1450,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
                     activeRoleTile === 'buy' ? { color: '#FFFFFF' } : { color: T.navy },
                   ]}
                 >
-                  {filteredItems.length} Live
+                  {filteredItems.length} {t('Live')}
                 </Text>
               </View>
             </View>
@@ -1446,7 +1460,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
                 activeRoleTile === 'buy' ? { color: '#FFFFFF' } : { color: T.navy },
               ]}
             >
-              Fresh Catch
+              {t('Fresh Catch')}
             </Text>
           </TouchableOpacity>
 
@@ -1465,7 +1479,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
                   activeRoleTile === 'sell' ? styles.roleTileTextLightMuted : { color: '#B45309' },
                 ]}
               >
-                I'M SELLING
+                {t("I'M SELLING")}
               </Text>
               <View
                 style={[
@@ -1481,7 +1495,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
                     activeRoleTile === 'sell' ? { color: '#FFFFFF' } : { color: '#92400E' },
                   ]}
                 >
-                  {filteredRequests.length} Open
+                  {filteredRequests.length} {t('Open')}
                 </Text>
               </View>
             </View>
@@ -1491,7 +1505,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
                 activeRoleTile === 'sell' ? { color: '#FFFFFF' } : { color: '#92400E' },
               ]}
             >
-              Buyer Orders
+              {t('Buyer Orders')}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1534,7 +1548,7 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
             style={styles.storyBottomCta}
           >
             <Text style={styles.storyBottomCtaText}>
-              Join SarwaMart Free — Start Trading →
+              {t('Join SarwaMart Free — Start Trading →')}
             </Text>
           </LinearGradient>
         </TouchableOpacity>
@@ -1556,9 +1570,9 @@ export const PublicLandingScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.filterSheetPanel}>
           <View style={styles.handle} />
           <View style={styles.filterSheetHeader}>
-            <Text style={styles.filterSheetTitle}>Filter Marketplace</Text>
+            <Text style={styles.filterSheetTitle}>{t('Filter Marketplace')}</Text>
             <TouchableOpacity onPress={resetAllFilters} hitSlop={8}>
-              <Text style={styles.filterSheetReset}>Reset All</Text>
+              <Text style={styles.filterSheetReset}>{t('Reset All')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -1674,6 +1688,26 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
+  },
+  langBarWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  langBarLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  langBarLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: T.text3,
   },
   headerRightGroup: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   headerIconBtn: {

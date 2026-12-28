@@ -32,6 +32,7 @@ import { Icon } from '../../components/ui/Icon';
 import { ChipRowSkeleton, PickerListSkeleton } from '../../components/ui/Skeleton';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import { useOfflineStore } from '../../store/offlineStore';
 import {
@@ -111,6 +112,7 @@ interface PhotoEntry {
 export const CreateItemScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const tr = useT();
   const { showToast, apiBaseUrl, token, user, fetchUserProfile } = useAppStore();
 
   const mode: 'create' | 'edit' | 'duplicate' = route.params?.mode || 'create';
@@ -1040,10 +1042,10 @@ export const CreateItemScreen: React.FC = () => {
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
             <Text style={styles.crestEyebrow}>
-              STEP {step + 1} OF 4 · {STEP_TITLES[step].toUpperCase()}
+              {tr('STEP')} {step + 1} / 4 · {tr(STEP_TITLES[step]).toUpperCase()}
             </Text>
             <Text style={styles.crestTitle} numberOfLines={1}>
-              {screenTitle}
+              {tr(screenTitle)}
             </Text>
           </View>
           {keyboardVisible ? (
@@ -1052,11 +1054,11 @@ export const CreateItemScreen: React.FC = () => {
               style={styles.doneKbPill}
               activeOpacity={0.85}
             >
-              <Text style={styles.doneKbPillText}>Done ✓</Text>
+              <Text style={styles.doneKbPillText}>{tr('Done')} ✓</Text>
             </TouchableOpacity>
           ) : savedListingId ? (
             <View style={styles.draftSavedBadge}>
-              <Text style={styles.draftSavedBadgeText}>Draft linked</Text>
+              <Text style={styles.draftSavedBadgeText}>{tr('Draft linked')}</Text>
             </View>
           ) : (
             <View style={styles.stepPill}>

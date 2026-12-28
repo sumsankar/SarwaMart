@@ -10,11 +10,13 @@ import { PINDots } from '../../components/ui/PINDots';
 import { Keypad } from '../../components/ui/Keypad';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 
 type Props = NativeStackScreenProps<RootStackParams, 'PINLogin'>;
 
 export const PINLoginScreen: React.FC<Props> = ({ navigation }) => {
+  const t = useT();
   const [pin, setPin] = useState('');
   const { role, user, registeredPhone, setLoggedIn } = useAppStore();
 
@@ -56,7 +58,7 @@ export const PINLoginScreen: React.FC<Props> = ({ navigation }) => {
             </View>
             <View style={styles.securePill}>
               <Icon name="shield" size={12} color="#FEF3C7" />
-              <Text style={styles.securePillText}>Quick PIN</Text>
+              <Text style={styles.securePillText}>{t('Quick PIN')}</Text>
             </View>
           </View>
 
@@ -73,9 +75,9 @@ export const PINLoginScreen: React.FC<Props> = ({ navigation }) => {
       {/* PIN Card + Keypad */}
       <View style={styles.body}>
         <View style={styles.pinCard}>
-          <Text style={styles.pinLabel}>ENTER YOUR 6-DIGIT PIN</Text>
+          <Text style={styles.pinLabel}>{t('ENTER YOUR 6-DIGIT PIN')}</Text>
           <PINDots value={pin} length={6} />
-          <Text style={styles.bio}>Face ID / Fingerprint available</Text>
+          <Text style={styles.bio}>{t('Face ID / Fingerprint available')}</Text>
         </View>
 
         <SafeAreaView edges={['bottom']} style={styles.bottom}>
@@ -85,13 +87,13 @@ export const PINLoginScreen: React.FC<Props> = ({ navigation }) => {
               onPress={() => navigation.navigate('MobileEntry', { mode: 'login' })}
               activeOpacity={0.75}
             >
-              <Text style={styles.link}>Forgot PIN? Use OTP</Text>
+              <Text style={styles.link}>{t('Forgot PIN? Use OTP')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => navigation.navigate('MobileEntry', { mode: 'login' })}
               activeOpacity={0.75}
             >
-              <Text style={styles.link}>Switch Account</Text>
+              <Text style={styles.link}>{t('Switch Account')}</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>

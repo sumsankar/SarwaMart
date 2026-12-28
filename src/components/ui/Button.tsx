@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { TouchableOpacity, Text, StyleSheet, ViewStyle, TextStyle } from 'react-native';
 import { T } from '../../constants/tokens';
 import { Icon } from './Icon';
+import { useT } from '../../i18n';
 
 type Variant = 'primary' | 'secondary' | 'success' | 'ghost' | 'danger' | 'navy';
 type Size = 'sm' | 'md';
@@ -30,6 +31,7 @@ const VARIANTS: Record<Variant, { bg: string; text: string; border?: string }> =
 export const Button: React.FC<Props> = ({
   label, onPress, variant = 'primary', disabled, fullWidth, size = 'md', icon, style, textStyle,
 }) => {
+  const t = useT();
   const [pressed, setPressed] = useState(false);
   const v = VARIANTS[variant];
   const height = size === 'sm' ? 36 : 48;
@@ -57,7 +59,7 @@ export const Button: React.FC<Props> = ({
       ]}
     >
       {icon && <Icon name={icon} size={16} color={v.text} />}
-      <Text style={[styles.label, { fontSize, color: v.text }, textStyle]}>{label}</Text>
+      <Text style={[styles.label, { fontSize, color: v.text }, textStyle]}>{t(label)}</Text>
     </TouchableOpacity>
   );
 };

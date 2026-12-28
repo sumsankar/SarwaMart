@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { STATUS_PILL } from '../../constants/tokens';
+import { useT } from '../../i18n';
 
 interface Props {
   status?: any;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export const StatusPill: React.FC<Props> = ({ status, role = 'seller' }) => {
+  const t = useT();
   const rawStr = String(status ?? '').trim();
   const lowerStr = rawStr.toLowerCase();
   const cleanStr = lowerStr.replace(/[\s_-]/g, '');
@@ -104,7 +106,7 @@ export const StatusPill: React.FC<Props> = ({ status, role = 'seller' }) => {
   return (
     <View style={[styles.pill, { backgroundColor: theme.bg }]}>
       <View style={[styles.dot, { backgroundColor: theme.dot }]} />
-      <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
+      <Text style={[styles.label, { color: theme.text }]}>{t(label)}</Text>
     </View>
   );
 };

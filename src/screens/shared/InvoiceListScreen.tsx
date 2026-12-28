@@ -21,6 +21,7 @@ import { Icon } from '../../components/ui/Icon';
 import { ListCardSkeleton } from '../../components/ui/Skeleton';
 import { T } from '../../constants/tokens';
 import { Invoice } from '../../constants/mockData';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import { downloadInvoicePdf, fetchInvoices, fetchInvoiceStatusCounts } from '../../services/invoiceService';
 import { MyDownpaymentItem, getMyDownpayments } from '../../services/buyerService';
@@ -48,6 +49,7 @@ export interface StatusCountItem {
 export const InvoiceListScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const tr = useT();
   const { role, token, apiBaseUrl, setDueDownpaymentsCount } = useAppStore();
   const showToast = useAppStore(s => s.showToast);
   // The invoice whose PDF is being fetched, so its button shows a loading state
@@ -627,7 +629,7 @@ export const InvoiceListScreen: React.FC = () => {
 
               <View style={styles.sourceChipInline}>
                 <Icon name={sourceIcon(inv)} size={10} color={T.text3} />
-                <Text style={styles.sourceTextInline}>{sourceText}</Text>
+                <Text style={styles.sourceTextInline}>{tr(sourceText)}</Text>
               </View>
 
               <TouchableOpacity
@@ -645,7 +647,7 @@ export const InvoiceListScreen: React.FC = () => {
               </TouchableOpacity>
 
               <View style={styles.viewRow}>
-                <Text style={styles.viewText}>View</Text>
+                <Text style={styles.viewText}>{tr('View')}</Text>
                 <Icon name="chevronR" size={12} color={T.navy} />
               </View>
             </View>
@@ -670,15 +672,15 @@ export const InvoiceListScreen: React.FC = () => {
         <View style={styles.heroTopRow}>
           <View>
             <Text style={styles.heroEyebrow}>
-              {isBuyer ? 'PAYMENTS & INVOICES' : 'SETTLEMENTS & PAYOUTS'}
+              {tr(isBuyer ? 'PAYMENTS & INVOICES' : 'SETTLEMENTS & PAYOUTS')}
             </Text>
             <Text style={styles.heroTitle}>
-              {isBuyer ? 'Payments' : 'My Invoices'}
+              {tr(isBuyer ? 'Payments' : 'My Invoices')}
             </Text>
           </View>
           <View style={styles.roleHeroPill}>
             <Text style={styles.roleHeroPillText}>
-              {isBuyer ? 'Buyer Desk' : 'Seller Desk'}
+              {tr(isBuyer ? 'Buyer Desk' : 'Seller Desk')}
             </Text>
           </View>
         </View>
@@ -700,7 +702,7 @@ export const InvoiceListScreen: React.FC = () => {
                   paymentSegment === 'Downpayments' && styles.buyerSegTextActive,
                 ]}
               >
-                Downpayments
+                {tr('Downpayments')}
               </Text>
               {dueDownpaymentsCount > 0 && (
                 <View style={styles.dueRedBadge}>
@@ -723,7 +725,7 @@ export const InvoiceListScreen: React.FC = () => {
                   paymentSegment === 'Invoices' && styles.buyerSegTextActive,
                 ]}
               >
-                Invoices
+                {tr('Invoices')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -810,12 +812,12 @@ export const InvoiceListScreen: React.FC = () => {
 
                       <View style={styles.amountRow}>
                         <View>
-                          <Text style={styles.amountLabel}>DOWNPAYMENT DUE</Text>
+                          <Text style={styles.amountLabel}>{tr('DOWNPAYMENT DUE')}</Text>
                           <Text style={[styles.amount, { color: T.navy }]}>
                             ₹{Number(dp.downpaymentAmount || 0).toLocaleString('en-IN')}
                           </Text>
                           <Text style={styles.dateText}>
-                            Total payable: ₹{Number(dp.buyerPayable || dp.subtotal || 0).toLocaleString('en-IN')}
+                            {tr('Total payable')}: ₹{Number(dp.buyerPayable || dp.subtotal || 0).toLocaleString('en-IN')}
                           </Text>
                         </View>
                         {isPending && expSecs > 0 ? (
@@ -848,12 +850,12 @@ export const InvoiceListScreen: React.FC = () => {
           <View style={[styles.totals, { backgroundColor: accentColor }]}>
             <View style={styles.totalCell}>
               <Text style={styles.totalLabel}>
-                {isBuyer ? 'Total Due' : 'Total Receivable (Pending)'}
+                {tr(isBuyer ? 'Total Due' : 'Total Receivable (Pending)')}
               </Text>
               <Text style={styles.totalVal}>{fmtINR(totalOpen)}</Text>
             </View>
             <View style={[styles.totalCell, styles.totalCellBorder]}>
-              <Text style={styles.totalLabel}>{isBuyer ? 'Paid' : 'Settled Revenue'}</Text>
+              <Text style={styles.totalLabel}>{tr(isBuyer ? 'Paid' : 'Settled Revenue')}</Text>
               <Text style={styles.totalVal}>{fmtINR(totalSettled)}</Text>
             </View>
           </View>
@@ -865,7 +867,7 @@ export const InvoiceListScreen: React.FC = () => {
               <TextInput
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Search invoice # or product…"
+                placeholder={tr('Search invoice # or product…')}
                 placeholderTextColor={T.text3}
                 style={styles.searchInput}
                 returnKeyType="search"
@@ -886,7 +888,7 @@ export const InvoiceListScreen: React.FC = () => {
                   onPress={() => setDateFilter(df)}
                 >
                   <Text style={[styles.dateChipText, active && styles.dateChipTextActive]}>
-                    {df === 'All' ? 'All' : df === '30d' ? '30d' : 'Month'}
+                    {tr(df)}
                   </Text>
                 </TouchableOpacity>
               );

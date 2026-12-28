@@ -19,6 +19,7 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { Logo } from '../../components/ui/Logo';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 
@@ -82,6 +83,7 @@ const getErrorMessage = async (response: Response, defaultMsg: string): Promise<
 
 export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
   const mode = route.params?.mode ?? 'login';
+  const t = useT();
   const { apiBaseUrl, setRegisteredPhone } = useAppStore();
 
   const [phone, setPhone] = useState('');
@@ -96,10 +98,10 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
   const isValid = /^[6-9]\d{9}$/.test(phone);
   const canSubmit = isValid && acceptedTerms;
 
-  const title = isRegister ? 'Register Account' : 'Sign In with OTP';
+  const title = isRegister ? t('Register Account') : t('Sign In with OTP');
   const sub = isRegister
-    ? 'Join farmers, coastal sellers & bulk buyers in under a minute.'
-    : 'Enter your registered mobile number to receive a 6-digit OTP.';
+    ? t('Join farmers, coastal sellers & bulk buyers in under a minute.')
+    : t('Enter your registered mobile number to receive a 6-digit OTP.');
 
   const handlePhoneChange = (val: string) => {
     const digits = val.replace(/\D/g, '').slice(0, 10);
@@ -226,7 +228,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
                 <View style={styles.heroEyebrowPill}>
                   <View style={styles.heroPulseDot} />
                   <Text style={styles.heroEyebrowText}>
-                    {isRegister ? 'FREE B2B TRADE ACCOUNT' : 'SECURE OTP SIGN IN'}
+                    {t(isRegister ? 'FREE B2B TRADE ACCOUNT' : 'SECURE OTP SIGN IN')}
                   </Text>
                 </View>
                 <Text style={styles.heroTitle}>{title}</Text>
@@ -246,7 +248,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
                       <Text style={styles.journeyNumActiveText}>1</Text>
                     </View>
                     <Text style={[styles.journeyLabel, styles.journeyLabelActive]}>
-                      Mobile OTP
+                      {t('Mobile OTP')}
                     </Text>
                   </View>
                   <View style={styles.journeyConnector} />
@@ -254,14 +256,14 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
                     <View style={styles.journeyNum}>
                       <Text style={styles.journeyNumText}>2</Text>
                     </View>
-                    <Text style={styles.journeyLabel}>6-Digit PIN</Text>
+                    <Text style={styles.journeyLabel}>{t('6-Digit PIN')}</Text>
                   </View>
                   <View style={styles.journeyConnector} />
                   <View style={styles.journeyStep}>
                     <View style={styles.journeyNum}>
                       <Text style={styles.journeyNumText}>3</Text>
                     </View>
-                    <Text style={styles.journeyLabel}>Profile</Text>
+                    <Text style={styles.journeyLabel}>{t('Profile')}</Text>
                   </View>
                 </View>
               )}
@@ -269,7 +271,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
               {/* Tactile Modern Mobile Number Input */}
               <View style={styles.fieldGroup}>
                 <View style={styles.fieldLabelRow}>
-                  <Text style={styles.fieldLabel}>MOBILE NUMBER</Text>
+                  <Text style={styles.fieldLabel}>{t('MOBILE NUMBER')}</Text>
                   <View
                     style={[
                       styles.digitStatusPill,
@@ -282,7 +284,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
                         isValid && styles.digitStatusTextValid,
                       ]}
                     >
-                      {isValid ? '✓ Valid' : `${phone.length}/10 digits`}
+                      {isValid ? `✓ ${t('Valid')}` : `${phone.length}/10 ${t('digits')}`}
                     </Text>
                   </View>
                 </View>
@@ -310,7 +312,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
                     onChangeText={handlePhoneChange}
                     onFocus={() => setFocused(true)}
                     onBlur={() => setFocused(false)}
-                    placeholder="Enter 10-digit number"
+                    placeholder={t('Enter 10-digit number')}
                     placeholderTextColor={T.text3}
                     keyboardType="number-pad"
                     inputMode="numeric"
@@ -338,7 +340,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
 
                 {phone.length > 0 && !isValid && !error && (
                   <Text style={styles.helperHint}>
-                    Enter a valid 10-digit Indian mobile number starting with 6–9.
+                    {t('Enter a valid 10-digit Indian mobile number starting with 6–9.')}
                   </Text>
                 )}
               </View>
@@ -362,8 +364,8 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
                   {acceptedTerms && <Icon name="check" size={12} color="#FFFFFF" />}
                 </View>
                 <Text style={styles.termsText}>
-                  I agree to the <Text style={styles.termsLink}>Terms of Service</Text> and{' '}
-                  <Text style={styles.termsLink}>Privacy Policy</Text>
+                  {t('I agree to the')} <Text style={styles.termsLink}>{t('Terms of Service')}</Text> {t('and')}{' '}
+                  <Text style={styles.termsLink}>{t('Privacy Policy')}</Text>
                 </Text>
               </TouchableOpacity>
 
@@ -387,7 +389,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
                   {loading ? (
                     <View style={styles.ctaInner}>
                       <ActivityIndicator size="small" color="#FFFFFF" />
-                      <Text style={styles.ctaText}>Sending OTP...</Text>
+                      <Text style={styles.ctaText}>{t('Sending OTP...')}</Text>
                     </View>
                   ) : (
                     <View style={styles.ctaInner}>
@@ -397,7 +399,7 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
                           !canSubmit && styles.ctaTextDisabled,
                         ]}
                       >
-                        {canSubmit ? 'Send Verification OTP' : 'Enter Mobile Number'}
+                        {t(canSubmit ? 'Send Verification OTP' : 'Enter Mobile Number')}
                       </Text>
                       {canSubmit && <Icon name="chevronR" size={16} color="#FFFFFF" />}
                     </View>
@@ -411,16 +413,16 @@ export const MobileEntryScreen: React.FC<Props> = ({ navigation, route }) => {
                   <View style={[styles.highlightIconBox, { backgroundColor: '#EFF6FF' }]}>
                     <Icon name="anchor" size={16} color={T.navy} />
                   </View>
-                  <Text style={styles.highlightTitle}>Sea & Aqua Trade</Text>
-                  <Text style={styles.highlightDesc}>Direct bids & bulk buyer orders</Text>
+                  <Text style={styles.highlightTitle}>{t('Sea & Aqua Trade')}</Text>
+                  <Text style={styles.highlightDesc}>{t('Direct bids & bulk buyer orders')}</Text>
                 </View>
 
                 <View style={styles.highlightTile}>
                   <View style={[styles.highlightIconBox, { backgroundColor: '#FFFBEB' }]}>
                     <Icon name="shield" size={16} color="#D97706" />
                   </View>
-                  <Text style={styles.highlightTitle}>Fast OTP + PIN</Text>
-                  <Text style={styles.highlightDesc}>Simple, password-free sign in</Text>
+                  <Text style={styles.highlightTitle}>{t('Fast OTP + PIN')}</Text>
+                  <Text style={styles.highlightDesc}>{t('Simple, password-free sign in')}</Text>
                 </View>
               </View>
             </View>

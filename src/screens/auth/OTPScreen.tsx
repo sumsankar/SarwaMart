@@ -19,6 +19,7 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { Logo } from '../../components/ui/Logo';
 import { Icon } from '../../components/ui/Icon';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 
@@ -88,6 +89,7 @@ const formatPhoneDisplay = (raw: string) => {
 
 export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
   const { phone, mode } = route.params ?? { phone: '', mode: 'login' };
+  const t = useT();
   const { apiBaseUrl, setToken, setRegisteredPhone } = useAppStore();
 
   const [otp, setOtp] = useState('');
@@ -373,16 +375,16 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
                 </View>
 
                 <View style={styles.stepPill}>
-                  <Text style={styles.stepPillText}>Step 2 / 3</Text>
+                  <Text style={styles.stepPillText}>{t('Step 2 / 3')}</Text>
                 </View>
               </View>
 
               {/* Headline */}
               <View style={styles.heroCopy}>
-                <Text style={styles.heroEyebrow}>MOBILE VERIFICATION</Text>
-                <Text style={styles.heroTitle}>Enter 6-Digit OTP</Text>
+                <Text style={styles.heroEyebrow}>{t('MOBILE VERIFICATION')}</Text>
+                <Text style={styles.heroTitle}>{t('Enter 6-Digit OTP')}</Text>
                 <Text style={styles.heroSub}>
-                  We sent a verification code to your mobile number.
+                  {t('We sent a verification code to your mobile number.')}
                 </Text>
               </View>
 
@@ -392,7 +394,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
                   <View style={[styles.journeyCircle, styles.journeyCircleDone]}>
                     <Icon name="check" size={11} color="#FFFFFF" />
                   </View>
-                  <Text style={styles.journeyLabelDone}>Mobile</Text>
+                  <Text style={styles.journeyLabelDone}>{t('Mobile')}</Text>
                 </View>
 
                 <View style={[styles.journeyLine, styles.journeyLineDone]} />
@@ -401,7 +403,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
                   <View style={[styles.journeyCircle, styles.journeyCircleActive]}>
                     <Text style={styles.journeyNumActive}>2</Text>
                   </View>
-                  <Text style={styles.journeyLabelActive}>Verify OTP</Text>
+                  <Text style={styles.journeyLabelActive}>{t('Verify OTP')}</Text>
                 </View>
 
                 <View style={styles.journeyLine} />
@@ -410,7 +412,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
                   <View style={styles.journeyCircle}>
                     <Text style={styles.journeyNum}>3</Text>
                   </View>
-                  <Text style={styles.journeyLabel}>Set PIN</Text>
+                  <Text style={styles.journeyLabel}>{t('Set PIN')}</Text>
                 </View>
               </View>
             </SafeAreaView>
@@ -426,7 +428,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
                     <Icon name="msgCircle" size={16} color={T.navy} />
                   </View>
                   <View>
-                    <Text style={styles.phoneSentLabel}>OTP SENT VIA SMS</Text>
+                    <Text style={styles.phoneSentLabel}>{t('OTP SENT VIA SMS')}</Text>
                     <Text style={styles.phoneNumberText}>
                       +91 {formatPhoneDisplay(phone)}
                     </Text>
@@ -439,7 +441,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
                   style={styles.changePill}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.changePillText}>Change</Text>
+                  <Text style={styles.changePillText}>{t('Change')}</Text>
                 </TouchableOpacity>
               </View>
 
@@ -464,8 +466,8 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
 
               {/* 6-Digit OTP Input Boxes */}
               <View style={styles.otpHeaderRow}>
-                <Text style={styles.otpLabel}>VERIFICATION CODE</Text>
-                <Text style={styles.otpCounter}>{otp.length} / 6 digits</Text>
+                <Text style={styles.otpLabel}>{t('VERIFICATION CODE')}</Text>
+                <Text style={styles.otpCounter}>{otp.length} / 6 {t('digits')}</Text>
               </View>
 
               <View style={styles.boxesRow}>
@@ -538,11 +540,11 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
                   {loading ? (
                     <>
                       <ActivityIndicator size="small" color="#FFFFFF" />
-                      <Text style={styles.ctaText}>Verifying OTP…</Text>
+                      <Text style={styles.ctaText}>{t('Verifying OTP…')}</Text>
                     </>
                   ) : (
                     <>
-                      <Text style={styles.ctaText}>Verify & Continue →</Text>
+                      <Text style={styles.ctaText}>{t('Verify & Continue →')}</Text>
                     </>
                   )}
                 </LinearGradient>
@@ -550,11 +552,11 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
 
               {/* Resend Row */}
               <View style={styles.resendRow}>
-                <Text style={styles.resendPrompt}>Didn't receive the code?</Text>
+                <Text style={styles.resendPrompt}>{t("Didn't receive the code?")}</Text>
                 {resendTimer > 0 ? (
                   <View style={styles.timerPill}>
                     <Icon name="clock" size={12} color={T.text3} />
-                    <Text style={styles.timerText}>Resend in {resendTimer}s</Text>
+                    <Text style={styles.timerText}>{t('Resend in')} {resendTimer}s</Text>
                   </View>
                 ) : (
                   <TouchableOpacity
@@ -566,7 +568,7 @@ export const OTPScreen: React.FC<Props> = ({ navigation, route }) => {
                     {resending ? (
                       <ActivityIndicator size="small" color={T.navy} />
                     ) : (
-                      <Text style={styles.resendBtnText}>Resend OTP</Text>
+                      <Text style={styles.resendBtnText}>{t('Resend OTP')}</Text>
                     )}
                   </TouchableOpacity>
                 )}

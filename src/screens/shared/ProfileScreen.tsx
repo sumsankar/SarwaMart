@@ -29,6 +29,7 @@ import { APP_VERSION_LABEL } from '../../constants/appVersion';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import { useI18n, LANGUAGES, LangKey } from '../../constants/i18n';
+import { useT } from '../../i18n';
 import {
   isSellerAqua,
   getSellerProductTypeLabel,
@@ -74,6 +75,7 @@ export const ProfileScreen: React.FC = () => {
   const nav = useNavigation<any>();
   const { role, user, token, apiBaseUrl, setUser, showToast, fetchUserProfile } = useAppStore();
   const { lang, setLang } = useI18n();
+  const t = useT();
   const { effectiveBottomInset, onContainerLayout } = useKeyboardInset();
   const isSeller = role === 'seller';
 
@@ -397,7 +399,7 @@ export const ProfileScreen: React.FC = () => {
             >
               <Icon name="chevronL" size={18} color="#FFFFFF" />
             </TouchableOpacity>
-            <Text style={styles.heroNavTitle}>My Profile</Text>
+            <Text style={styles.heroNavTitle}>{t('My Profile')}</Text>
             <View style={{ width: 36 }} />
           </View>
 
@@ -417,20 +419,20 @@ export const ProfileScreen: React.FC = () => {
               {userPhone ? <Text style={styles.heroSubText}>📱 {userPhone}</Text> : null}
               <View style={styles.heroBadges}>
                 <View style={isSeller ? styles.badgeSeller : styles.badgeType}>
-                  <Text style={styles.badgeSellerText}>{isSeller ? 'Seller' : 'Buyer'}</Text>
+                  <Text style={styles.badgeSellerText}>{t(isSeller ? 'Seller' : 'Buyer')}</Text>
                 </View>
                 {isSeller && (
                   <View style={[styles.badgeProductType, isAqua ? styles.badgeAqua : styles.badgeSea]}>
                     <Text style={styles.badgeProductTypeText}>
-                      {isAqua ? '🦐 Aqua Food' : '🐟 Sea Food'}
+                      {isAqua ? `🦐 ${t('Aqua Food')}` : `🐟 ${t('Sea Food')}`}
                     </Text>
                   </View>
                 )}
                 <View style={styles.badgeType}>
-                  <Text style={styles.badgeTypeText}>{accountType}</Text>
+                  <Text style={styles.badgeTypeText}>{t(accountType)}</Text>
                 </View>
                 <View style={styles.badgeKyc}>
-                  <Text style={styles.badgeKycText}>✓ {kycStatus}</Text>
+                  <Text style={styles.badgeKycText}>✓ {t(kycStatus)}</Text>
                 </View>
               </View>
             </View>
@@ -449,7 +451,7 @@ export const ProfileScreen: React.FC = () => {
                 <Text style={styles.statVal} numberOfLines={1}>
                   {v}
                 </Text>
-                <Text style={styles.statLabel}>{l}</Text>
+                <Text style={styles.statLabel}>{t(l)}</Text>
               </View>
             ))}
           </View>
@@ -459,9 +461,9 @@ export const ProfileScreen: React.FC = () => {
                       {isSeller && (
                         <View style={styles.sellerNoticeBanner}>
                           <View style={{ flex: 1 }}>
-                            <Text style={styles.sellerNoticeTitle}>Verified Seller Business Profile</Text>
+                            <Text style={styles.sellerNoticeTitle}>{t('Verified Seller Business Profile')}</Text>
                             <Text style={styles.sellerNoticeSub}>
-                              Trading configurations are verified by {branchName}. Need to update ports, farms, categories, or bank details?
+                              {t('Trading configurations are verified by your assigned branch.')}
                             </Text>
                           </View>
                           <TouchableOpacity
@@ -470,7 +472,7 @@ export const ProfileScreen: React.FC = () => {
                             activeOpacity={0.85}
                           >
                             <Icon name="phone" size={13} color="#fff" />
-                            <Text style={styles.requestChangeBtnText}>Call Branch</Text>
+                            <Text style={styles.requestChangeBtnText}>{t('Call Branch')}</Text>
                           </TouchableOpacity>
                         </View>
                       )}
@@ -491,7 +493,7 @@ export const ProfileScreen: React.FC = () => {
                                     <Icon name={s.icon as any} size={18} color={isExpanded ? '#FFFFFF' : T.navy} />
                                   </View>
                                   <Text style={[styles.sectionTitle, isExpanded && styles.sectionTitleActive]}>
-                                    {s.title}
+                                    {t(s.title)}
                                   </Text>
                                 </View>
                                 <View style={[styles.chevronBadge, isExpanded && styles.chevronBadgeActive]}>

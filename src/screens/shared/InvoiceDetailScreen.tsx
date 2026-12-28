@@ -20,6 +20,7 @@ import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import { downloadInvoicePdf, fetchInvoiceById } from '../../services/invoiceService';
 
@@ -80,6 +81,7 @@ const getItemSubText = (item: any, primaryTitle: string): string | null => {
 export const InvoiceDetailScreen: React.FC = () => {
   const nav = useNavigation<any>();
   const route = useRoute<any>();
+  const t = useT();
   const { role, token, apiBaseUrl, user, showToast } = useAppStore();
 
   const routeInvoiceId = route.params?.invoiceId;
@@ -251,7 +253,7 @@ export const InvoiceDetailScreen: React.FC = () => {
           <Icon name="chevronL" size={18} color="#FFFFFF" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heroEyebrow}>INVOICE STATEMENT</Text>
+          <Text style={styles.heroEyebrow}>{t('INVOICE STATEMENT')}</Text>
           <Text style={styles.heroTitle} numberOfLines={1}>
             {String(invoiceNumberDisplay)}
           </Text>
@@ -304,7 +306,7 @@ export const InvoiceDetailScreen: React.FC = () => {
                       { color: isSettled ? T.green : T.amber },
                     ]}
                   >
-                    {statusStr.toUpperCase()}
+                    {t(statusStr).toUpperCase()}
                   </Text>
                   <StatusPill status={statusStr} />
                 </View>

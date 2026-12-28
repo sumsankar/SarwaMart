@@ -7,6 +7,7 @@ import { RootStackParams } from '../../navigation/RootNavigator';
 import { Icon } from './Icon';
 import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
+import { useT } from '../../i18n';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
 
@@ -31,6 +32,7 @@ const SELLER_TABS = [
 ] as const;
 
 export const RoleBottomBar: React.FC<Props> = ({ activeTab }) => {
+  const t = useT();
   const nav = useNavigation<Nav>();
   const role = useAppStore(s => s.role);
   const token = useAppStore(s => s.token);
@@ -70,7 +72,7 @@ export const RoleBottomBar: React.FC<Props> = ({ activeTab }) => {
                 ) : null}
               </View>
               <Text style={[styles.label, { color }]} numberOfLines={1}>
-                {tab.name}
+                {t(tab.name)}
               </Text>
             </TouchableOpacity>
           );

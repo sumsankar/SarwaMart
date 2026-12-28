@@ -29,6 +29,7 @@ import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { PlaceBidModal } from '../../components/ui/PlaceBidModal';
 import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import {
@@ -49,6 +50,7 @@ type Nav = NativeStackNavigationProp<RootStackParams>;
 export const ItemDetailBuyerScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const t = useT();
   const { selectedItem, token, apiBaseUrl, role, user, showToast } = useAppStore();
 
   const isReadOnly = role === 'seller' || Boolean(route.params?.readOnly);
@@ -374,8 +376,8 @@ export const ItemDetailBuyerScreen: React.FC = () => {
             <Icon name="back" size={18} color="#FFFFFF" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.heroEyebrow}>ACCESS RESTRICTED</Text>
-            <Text style={styles.heroTitle} numberOfLines={1}>Listing Blocked</Text>
+            <Text style={styles.heroEyebrow}>{t('ACCESS RESTRICTED')}</Text>
+            <Text style={styles.heroTitle} numberOfLines={1}>{t('Listing Blocked')}</Text>
           </View>
         </LinearGradient>
         <View style={styles.forbiddenWrap}>
@@ -383,7 +385,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
             <View style={styles.forbiddenIconCircle}>
               <Icon name="lock" size={28} color={T.danger} />
             </View>
-            <Text style={styles.forbiddenTitle}>Product Type Mismatch</Text>
+            <Text style={styles.forbiddenTitle}>{t('Product Type Mismatch')}</Text>
             <Text style={styles.forbiddenBody}>{forbiddenMessage}</Text>
             <Button label="← Back to Market" onPress={() => nav.goBack()} fullWidth />
           </Card>
@@ -409,9 +411,9 @@ export const ItemDetailBuyerScreen: React.FC = () => {
           <Icon name="back" size={18} color="#FFFFFF" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heroEyebrow}>{productTypeLabel.toUpperCase()} · MARKET LOT</Text>
+          <Text style={styles.heroEyebrow}>{t(productTypeLabel).toUpperCase()} · {t('MARKET LOT')}</Text>
           <Text style={styles.heroTitle} numberOfLines={1}>
-            {listing?.name || 'Listing Detail'}
+            {listing?.name || t('Listing Detail')}
           </Text>
         </View>
       </LinearGradient>
@@ -422,7 +424,7 @@ export const ItemDetailBuyerScreen: React.FC = () => {
         </ScrollView>
       ) : !listing ? (
         <View style={styles.centerWrap}>
-          <Text style={styles.emptyTitle}>Listing not found</Text>
+          <Text style={styles.emptyTitle}>{t('Listing not found')}</Text>
           <Button label="Go Back" variant="secondary" onPress={() => nav.goBack()} />
         </View>
       ) : (

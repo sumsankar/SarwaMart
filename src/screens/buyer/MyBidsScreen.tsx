@@ -23,6 +23,7 @@ import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { purchaseDownpaymentState, purchasePillStatus, secondsUntil } from '../../utils/directPurchase';
 import { PlaceBidModal } from '../../components/ui/PlaceBidModal';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   MyDownpaymentItem,
@@ -37,6 +38,7 @@ type Nav = NativeStackNavigationProp<RootStackParams>;
 type TabKey = 'Active' | 'Won' | 'Closed';
 
 export const MyBidsScreen: React.FC = () => {
+  const t = useT();
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
   const { token, apiBaseUrl, showToast, setSelectedItem } = useAppStore();
@@ -554,8 +556,8 @@ export const MyBidsScreen: React.FC = () => {
       >
         <View style={styles.heroTopRow}>
           <View>
-            <Text style={styles.heroEyebrow}>MY BIDDING DESK</Text>
-            <Text style={styles.heroTitle}>My Bids & Deals</Text>
+            <Text style={styles.heroEyebrow}>{t('MY BIDDING DESK')}</Text>
+            <Text style={styles.heroTitle}>{t('My Bids & Deals')}</Text>
           </View>
           <TouchableOpacity
             style={styles.marketPill}
@@ -563,22 +565,22 @@ export const MyBidsScreen: React.FC = () => {
             onPress={() => nav.navigate('BuyerTabs', { screen: 'Market' })}
           >
             <Icon name="package" size={12} color="#FFFFFF" />
-            <Text style={styles.marketPillText}>Market</Text>
+            <Text style={styles.marketPillText}>{t('Market')}</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.segRow}>
-          {(['Active', 'Won', 'Closed'] as TabKey[]).map(t => {
-            const active = tab === t;
+          {(['Active', 'Won', 'Closed'] as TabKey[]).map(tabKey => {
+            const active = tab === tabKey;
             return (
               <TouchableOpacity
-                key={t}
-                onPress={() => setTab(t)}
+                key={tabKey}
+                onPress={() => setTab(tabKey)}
                 style={[styles.segChip, active && styles.segChipActive]}
                 activeOpacity={0.82}
               >
                 <Text style={[styles.segChipText, active && styles.segChipTextActive]}>
-                  {t}
+                  {t(tabKey)}
                 </Text>
               </TouchableOpacity>
             );

@@ -11,6 +11,7 @@ import { T } from '../../constants/tokens';
 import { useAppStore } from '../../store/appStore';
 import { useOfflineStore } from '../../store/offlineStore';
 import { useI18n, LangKey } from '../../constants/i18n';
+import { useT } from '../../i18n';
 import { AppDrawer } from './AppDrawer';
 import { SyncQueueModal } from './SyncQueueModal';
 
@@ -33,6 +34,7 @@ export const AppBar: React.FC<AppBarProps> = ({
     useAppStore();
   const { isOnline, syncing, outbox, activeUserKey } = useOfflineStore();
   const { lang, setLang } = useI18n();
+  const t = useT();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
 
@@ -119,14 +121,14 @@ export const AppBar: React.FC<AppBarProps> = ({
                 ]}
               >
                 {syncing
-                  ? 'Sync'
+                  ? t('Sync')
                   : !isOnline
                   ? pendingCount > 0
-                    ? `Off · ${pendingCount}`
-                    : 'Offline'
+                    ? `${t('Offline')} · ${pendingCount}`
+                    : t('Offline')
                   : pendingCount > 0
                   ? `${pendingCount}`
-                  : 'Live'}
+                  : t('Live')}
               </Text>
             </TouchableOpacity>
 
@@ -202,12 +204,12 @@ export const AppBar: React.FC<AppBarProps> = ({
               numberOfLines={1}
             >
               {syncing
-                ? 'Syncing offline records to SarwaMart…'
+                ? t('Syncing offline records to SarwaMart…')
                 : !isOnline
                 ? pendingCount > 0
-                  ? `Offline · ${pendingCount} saved item(s) queued — tap to view`
-                  : 'Offline mode · Viewing cached trade data'
-                : `${pendingCount} item(s) waiting to sync — tap to retry`}
+                  ? `${t('Offline')} · ${pendingCount}`
+                  : t('Offline mode · Viewing cached trade data')
+                : `${pendingCount} ${t('Pending')}`}
             </Text>
             <Icon
               name="chevronR"

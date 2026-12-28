@@ -29,6 +29,7 @@ import {
 import { StatusPill } from '../../components/ui/StatusPill';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   BuyerDashboardMetricKey,
@@ -77,6 +78,7 @@ function computeDateRange(preset: DatePreset): { from: string; to: string } {
 }
 
 export const BuyerHomeScreen: React.FC = () => {
+  const t = useT();
   const nav = useNavigation<Nav>();
   const {
     user,
@@ -479,16 +481,16 @@ export const BuyerHomeScreen: React.FC = () => {
             onPress={() => nav.navigate('Profile')}
           >
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={styles.heroEyebrow}>BUYER PROCUREMENT DESK</Text>
+              <Text style={styles.heroEyebrow}>{t('BUYER PROCUREMENT DESK')}</Text>
               <Text style={styles.heroName} numberOfLines={1}>
-                Hello, {userName}
+                {t('Hello')}, {userName}
               </Text>
             </View>
             <View style={styles.heroBadgeCol}>
               <View style={[styles.ptChip, aqua && styles.ptChipAqua]}>
                 <Text style={styles.ptChipText}>
                   {aqua ? '🦐 ' : '🐟 '}
-                  {productTypeLabel}
+                  {t(productTypeLabel)}
                 </Text>
               </View>
               <View style={styles.branchChip}>
@@ -514,7 +516,7 @@ export const BuyerHomeScreen: React.FC = () => {
                 style={styles.quickPrimaryBtn}
               >
                 <Icon name="plus" size={16} color="#FFFFFF" />
-                <Text style={styles.quickPrimaryText}>Post Requirement</Text>
+                <Text style={styles.quickPrimaryText}>{t('Post Request')}</Text>
               </LinearGradient>
             </TouchableOpacity>
 
@@ -524,7 +526,7 @@ export const BuyerHomeScreen: React.FC = () => {
               onPress={() => nav.navigate('BuyerTabs', { screen: 'Market' })}
             >
               <Icon name="package" size={14} color="#FFFFFF" />
-              <Text style={styles.quickSecondaryText}>Browse Market</Text>
+              <Text style={styles.quickSecondaryText}>{t('Browse Market')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -544,7 +546,7 @@ export const BuyerHomeScreen: React.FC = () => {
                   activeOpacity={0.82}
                 >
                   <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
-                    {p.label}
+                    {t(p.label)}
                   </Text>
                 </TouchableOpacity>
               );
@@ -565,7 +567,7 @@ export const BuyerHomeScreen: React.FC = () => {
                       !selectedCategoryId && styles.filterChipTextActive,
                     ]}
                   >
-                    All Categories
+                    {t('All Categories')}
                   </Text>
                 </TouchableOpacity>
                 {buyerCategories.map(cat => {
@@ -616,7 +618,7 @@ export const BuyerHomeScreen: React.FC = () => {
                       <Icon name="chevronR" size={12} color="#CBD5E1" />
                     </View>
                     <Text style={styles.kpiLabel} numberOfLines={1}>
-                      Active bids
+                      {t('Active bids')}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -637,7 +639,7 @@ export const BuyerHomeScreen: React.FC = () => {
                       <Icon name="chevronR" size={12} color="#CBD5E1" />
                     </View>
                     <Text style={styles.kpiLabel} numberOfLines={1}>
-                      Open requests
+                      {t('Open requests')}
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -671,7 +673,7 @@ export const BuyerHomeScreen: React.FC = () => {
                       <Icon name="chevronR" size={12} color="#CBD5E1" />
                     </View>
                     <Text style={styles.kpiLabel} numberOfLines={1}>
-                      Due ({kpis.downpaymentsDueCount})
+                      {t('Due')} ({kpis.downpaymentsDueCount})
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -697,7 +699,7 @@ export const BuyerHomeScreen: React.FC = () => {
                       <Icon name="chevronR" size={12} color="#CBD5E1" />
                     </View>
                     <Text style={styles.kpiLabel} numberOfLines={1}>
-                      Invoices ({kpis.outstandingInvoicesCount})
+                      {t('Invoices')} ({kpis.outstandingInvoicesCount})
                     </Text>
                   </View>
                 </TouchableOpacity>
@@ -843,7 +845,7 @@ export const BuyerHomeScreen: React.FC = () => {
 
         {/* 6. Purchase Pipeline (§4) */}
         <Card style={styles.pipelineCard}>
-          <Text style={styles.sectionTitle}>Purchase Pipeline</Text>
+          <Text style={styles.sectionTitle}>{t('Purchase Pipeline')}</Text>
           <View style={styles.pipelineRow}>
             {[
               {

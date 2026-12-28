@@ -30,6 +30,7 @@ import { DetailScreenSkeleton } from '../../components/ui/Skeleton';
 import { StatusPill } from '../../components/ui/StatusPill';
 import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { useAppStore } from '../../store/appStore';
 import { useOfflineStore } from '../../store/offlineStore';
@@ -55,6 +56,7 @@ const PAYMENT_METHODS: { key: DownpaymentMethod; label: string }[] = [
 export const DownpaymentDetailScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
+  const t = useT();
   const { token, apiBaseUrl, user, showToast, refreshDueDownpaymentsCount } = useAppStore();
 
   const dealIdParam: string | undefined = route.params?.dealId;
@@ -379,9 +381,9 @@ export const DownpaymentDetailScreen: React.FC = () => {
           <Icon name="back" size={18} color="#FFFFFF" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.heroEyebrow}>ESCROW SETTLEMENT</Text>
+          <Text style={styles.heroEyebrow}>{t('ESCROW SETTLEMENT')}</Text>
           <Text style={styles.heroTitle} numberOfLines={1}>
-            Downpayment Detail
+            {t('Downpayment Detail')}
           </Text>
         </View>
       </LinearGradient>
@@ -393,7 +395,7 @@ export const DownpaymentDetailScreen: React.FC = () => {
       ) : !deal ? (
         <View style={styles.centerWrap}>
           <Icon name="alert" size={28} color={T.text3} />
-          <Text style={styles.emptyTitle}>Downpayment Not Found</Text>
+          <Text style={styles.emptyTitle}>{t('Downpayment Not Found')}</Text>
           <Button label="Go Back" variant="secondary" onPress={() => nav.goBack()} />
         </View>
       ) : (
@@ -414,19 +416,19 @@ export const DownpaymentDetailScreen: React.FC = () => {
             {/* Amounts Breakdown (§11) */}
             <View style={styles.amountsBox}>
               <View style={styles.amountRow}>
-                <Text style={styles.amountLabel}>Deal value</Text>
+                <Text style={styles.amountLabel}>{t('Deal value')}</Text>
                 <Text style={styles.amountVal}>
                   ₹{Number(deal.subtotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </Text>
               </View>
               <View style={styles.amountRow}>
-                <Text style={styles.amountLabel}>You pay (incl. service charges)</Text>
+                <Text style={styles.amountLabel}>{t('You pay (incl. service charges)')}</Text>
                 <Text style={styles.amountVal}>
                   ₹{Number(deal.buyerPayable || deal.subtotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </Text>
               </View>
               <View style={[styles.amountRow, styles.amountRowHighlight]}>
-                <Text style={styles.dpLabel}>Downpayment ({dpPercent}%)</Text>
+                <Text style={styles.dpLabel}>{t('Downpayment')} ({dpPercent}%)</Text>
                 <Text style={styles.dpVal}>
                   ₹{Number(deal.downpaymentAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                 </Text>
@@ -454,7 +456,7 @@ export const DownpaymentDetailScreen: React.FC = () => {
                     isUnderTenMinutes && { color: T.danger },
                   ]}
                 >
-                  {isWindowOpen ? '60-Minute Downpayment Window' : 'Downpayment Window Closed'}
+                  {t(isWindowOpen ? '60-Minute Downpayment Window' : 'Downpayment Window Closed')}
                 </Text>
               </View>
               {isWindowOpen ? (

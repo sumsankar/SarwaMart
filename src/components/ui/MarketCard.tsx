@@ -13,6 +13,7 @@ import { StatusPill } from './StatusPill';
 import { Icon } from './Icon';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
+import { useT } from '../../i18n';
 
 const SPECIES_PHOTOS = {
   prawns: require('../../../assets/species/prawns.jpg'),
@@ -206,6 +207,7 @@ export const MarketCard: React.FC<MarketCardProps> = ({
   onPress,
   style,
 }) => {
+  const t = useT();
   const [imgFailed, setImgFailed] = useState(false);
   const isRequest = variant === 'request';
   const isList = layout === 'list';
@@ -334,7 +336,7 @@ export const MarketCard: React.FC<MarketCardProps> = ({
           <View style={styles.expiryRow}>
             <Icon name="clock" size={11} color="#B45309" />
             <Text style={styles.expiryText} numberOfLines={1}>
-              Expires: {expiryLabel}
+              {t('Expires')}: {expiryLabel}
             </Text>
           </View>
         ) : null}
@@ -410,11 +412,11 @@ export const MarketCard: React.FC<MarketCardProps> = ({
               ]}
               numberOfLines={1}
             >
-              {priceLabel}
+              {t(priceLabel)}
             </Text>
             {priceSubLabel ? (
               <Text style={styles.priceSubText} numberOfLines={1}>
-                {priceSubLabel}
+                {t(priceSubLabel)}
               </Text>
             ) : null}
           </View>
@@ -425,7 +427,7 @@ export const MarketCard: React.FC<MarketCardProps> = ({
               style={[styles.ctaBtn, { backgroundColor: ctaBg }]}
               activeOpacity={0.85}
             >
-              <Text style={[styles.ctaText, { color: ctaTextColor }]}>{ctaLabel}</Text>
+              <Text style={[styles.ctaText, { color: ctaTextColor }]}>{t(ctaLabel)}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -459,6 +461,7 @@ export const MarketSectionShowcase: React.FC<MarketSectionShowcaseProps> = ({
   children,
   style,
 }) => {
+  const t = useT();
   const isRequest = variant === 'request';
   return (
     <LinearGradient
@@ -483,7 +486,7 @@ export const MarketSectionShowcase: React.FC<MarketSectionShowcaseProps> = ({
               { color: isRequest ? '#92400E' : T.navy },
             ]}
           >
-            {title}
+            {t(title)}
           </Text>
           <View
             style={[
@@ -517,7 +520,7 @@ export const MarketSectionShowcase: React.FC<MarketSectionShowcaseProps> = ({
                 { color: isRequest ? '#B45309' : T.navy },
               ]}
             >
-              {actionLabel}
+              {t(actionLabel)}
             </Text>
           </TouchableOpacity>
         ) : null}

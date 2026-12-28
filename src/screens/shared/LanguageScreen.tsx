@@ -7,10 +7,12 @@ import { Icon } from '../../components/ui/Icon';
 import { RoleBottomBar } from '../../components/ui/RoleBottomBar';
 import { T } from '../../constants/tokens';
 import { useI18n } from '../../constants/i18n';
+import { useT } from '../../i18n';
 
 export const LanguageScreen: React.FC = () => {
   const nav = useNavigation<any>();
   const { lang, setLang } = useI18n();
+  const t = useT();
 
   const languages = [
     { code: 'en', label: 'English', native: 'English', region: 'All India', badge: 'EN' },
@@ -38,15 +40,15 @@ export const LanguageScreen: React.FC = () => {
             <Icon name="chevronL" size={18} color="#FFFFFF" />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={styles.crestEyebrow}>APP PREFERENCES</Text>
-            <Text style={styles.crestTitle}>Choose Language</Text>
+            <Text style={styles.crestEyebrow}>{t('APP PREFERENCES')}</Text>
+            <Text style={styles.crestTitle}>{t('Choose Language')}</Text>
           </View>
           <View style={styles.globePill}>
             <Icon name="globe" size={16} color="#FCD34D" />
           </View>
         </View>
         <Text style={styles.crestSub}>
-          Switch the app interface into the language most comfortable for your trade desk.
+          {t('Switch between English, Telugu and Hindi anytime.')}
         </Text>
       </LinearGradient>
 
@@ -103,7 +105,7 @@ export const LanguageScreen: React.FC = () => {
         <View style={styles.footerCard}>
           <Icon name="info" size={15} color={T.navy} />
           <Text style={styles.footer}>
-            More regional coastal languages (Tamil, Malayalam, Kannada, Odia) coming soon.
+            {t('More regional coastal languages (Tamil, Malayalam, Kannada, Odia) coming soon.')}
           </Text>
         </View>
       </ScrollView>

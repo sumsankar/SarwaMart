@@ -33,6 +33,7 @@ import { Button } from '../../components/ui/Button';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
 import { productIcon } from '../../constants/mockData';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   DashboardMetricKey,
@@ -94,6 +95,7 @@ const getTimeGreeting = () => {
 
 export const SellerHomeScreen: React.FC = () => {
   const nav = useNavigation<Nav>();
+  const t = useT();
   const { setSelectedItem, setSelectedRequest, apiBaseUrl, token, user, fetchUserProfile } =
     useAppStore();
 
@@ -602,9 +604,9 @@ export const SellerHomeScreen: React.FC = () => {
           {/* Greeting + Product Line + Branch */}
           <View style={styles.heroTopRow}>
             <View style={styles.heroGreetingCol}>
-              <Text style={styles.heroEyebrow}>{getTimeGreeting().toUpperCase()}</Text>
+              <Text style={styles.heroEyebrow}>{t(getTimeGreeting()).toUpperCase()}</Text>
               <Text style={styles.heroName} numberOfLines={1}>
-                Hello, {firstName}
+                {t('Hello')}, {firstName}
               </Text>
             </View>
 
@@ -612,7 +614,7 @@ export const SellerHomeScreen: React.FC = () => {
               <View style={[styles.productLinePill, aqua && styles.productLinePillAqua]}>
                 <Text style={styles.productLinePillText}>
                   {aqua ? '🦐 ' : '🐟 '}
-                  {productTypeLabel}
+                  {t(productTypeLabel)}
                 </Text>
               </View>
               <View style={styles.branchGlassPill}>
@@ -638,7 +640,7 @@ export const SellerHomeScreen: React.FC = () => {
                 style={styles.quickPrimaryBtn}
               >
                 <Icon name="plus" size={16} color="#FFFFFF" />
-                <Text style={styles.quickPrimaryText}>Post Fresh Catch</Text>
+                <Text style={styles.quickPrimaryText}>{t('Post Fresh Catch')}</Text>
               </LinearGradient>
             </TouchableOpacity>
 
@@ -648,7 +650,7 @@ export const SellerHomeScreen: React.FC = () => {
               onPress={() => nav.navigate('SellerTabs', { screen: 'Requests' })}
             >
               <Icon name="search" size={14} color="#FFFFFF" />
-              <Text style={styles.quickSecondaryText}>Buyer Orders</Text>
+              <Text style={styles.quickSecondaryText}>{t('Buyer Orders')}</Text>
               {buyerRequests.length > 0 && (
                 <View style={styles.quickCountDot}>
                   <Text style={styles.quickCountText}>{buyerRequests.length}</Text>
@@ -680,7 +682,7 @@ export const SellerHomeScreen: React.FC = () => {
                   activeOpacity={0.82}
                 >
                   <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
-                    {preset}
+                    {t(preset)}
                   </Text>
                 </TouchableOpacity>
               );
@@ -704,7 +706,7 @@ export const SellerHomeScreen: React.FC = () => {
                   Boolean(selectedCategoryId) && styles.filterChipTextActive,
                 ]}
               >
-                {selectedCategoryName}
+                {t(selectedCategoryName)}
               </Text>
               <Icon
                 name="chevronD"
@@ -747,7 +749,7 @@ export const SellerHomeScreen: React.FC = () => {
                         <Icon name="chevronR" size={12} color="#CBD5E1" />
                       </View>
                       <Text style={styles.kpiLabel} numberOfLines={1}>
-                        {tile.label}
+                        {t(tile.label)}
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -776,7 +778,7 @@ export const SellerHomeScreen: React.FC = () => {
                         <Icon name="chevronR" size={12} color="#CBD5E1" />
                       </View>
                       <Text style={styles.kpiLabel} numberOfLines={1}>
-                        {tile.label}
+                        {t(tile.label)}
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -799,17 +801,17 @@ export const SellerHomeScreen: React.FC = () => {
                 <Icon name="checkCircle" size={15} color={T.green} />
               </View>
               <Text style={styles.caughtUpInlineText} numberOfLines={1}>
-                <Text style={styles.caughtUpInlineBold}>All caught up</Text>
-                {'  ·  '}No pending bids, counters, or disputes
+                <Text style={styles.caughtUpInlineBold}>{t('All caught up')}</Text>
+                {'  ·  '}{t('No pending bids, counters, or disputes')}
               </Text>
             </LinearGradient>
           ) : (
             <View style={{ gap: 8 }}>
               <View style={styles.sectionHeaderRow}>
                 <View style={styles.sectionTitleGroup}>
-                  <Text style={styles.sectionTitle}>Needs Attention</Text>
+                  <Text style={styles.sectionTitle}>{t('Needs Attention')}</Text>
                   <View style={styles.attentionCountPill}>
-                    <Text style={styles.attentionCountText}>{totalAttentionCount} action</Text>
+                    <Text style={styles.attentionCountText}>{totalAttentionCount} {t('action')}</Text>
                   </View>
                 </View>
               </View>
@@ -917,8 +919,8 @@ export const SellerHomeScreen: React.FC = () => {
         {/* 4. My Live Listings — Reusable Editorial Carousel (§4.5) */}
         <MarketSectionShowcase
           variant="listing"
-          title="🐟 My Live Listings"
-          countLabel={`${liveListings.length} live`}
+          title={`🐟 ${t('My Live Listings')}`}
+          countLabel={`${liveListings.length} ${t('live')}`}
           actionLabel="View all →"
           onActionPress={() => nav.navigate('SellerTabs', { screen: 'My Listings' })}
           style={{ marginTop: 14 }}
@@ -930,10 +932,9 @@ export const SellerHomeScreen: React.FC = () => {
               <View style={styles.emptyIconCircleNavy}>
                 <Icon name="package" size={24} color={T.navy} />
               </View>
-              <Text style={styles.emptyCardTitle}>You have no live listings</Text>
+              <Text style={styles.emptyCardTitle}>{t('You have no live listings')}</Text>
               <Text style={styles.emptyCardSub}>
-                List your {productTypeLabel.toLowerCase()} harvest to start receiving bids and
-                direct orders.
+                {t('Create a listing to start receiving bids and direct purchases from verified buyers.')}
               </Text>
               <TouchableOpacity
                 activeOpacity={0.88}
@@ -947,7 +948,7 @@ export const SellerHomeScreen: React.FC = () => {
                   style={styles.emptyCtaGrad}
                 >
                   <Icon name="plus" size={15} color="#FFFFFF" />
-                  <Text style={styles.emptyCtaText}>Create your first listing</Text>
+                  <Text style={styles.emptyCtaText}>{t('Create your first listing')}</Text>
                 </LinearGradient>
               </TouchableOpacity>
             </View>
@@ -1006,8 +1007,8 @@ export const SellerHomeScreen: React.FC = () => {
         {/* 5. New Buyer Requests — Reusable Editorial Carousel (§4.6) */}
         <MarketSectionShowcase
           variant="request"
-          title="📦 New Buyer Requests"
-          countLabel={`${buyerRequests.length} open`}
+          title={`📦 ${t('New Buyer Requests')}`}
+          countLabel={`${buyerRequests.length} ${t('open')}`}
           actionLabel="See all →"
           onActionPress={() => nav.navigate('SellerTabs', { screen: 'Requests' })}
           style={{ marginTop: 14 }}
@@ -1019,10 +1020,9 @@ export const SellerHomeScreen: React.FC = () => {
               <View style={styles.emptyIconCircleAmber}>
                 <Icon name="search" size={22} color="#D97706" />
               </View>
-              <Text style={styles.emptyCardTitle}>No open buyer requests right now</Text>
+              <Text style={styles.emptyCardTitle}>{t('No open buyer requests right now')}</Text>
               <Text style={styles.emptyCardSub}>
-                We will notify you when verified buyers post new {productTypeLabel.toLowerCase()}{' '}
-                orders.
+                {t('Verified buying desks post bulk orders daily. Register as a seller to submit proposals.')}
               </Text>
             </View>
           ) : (

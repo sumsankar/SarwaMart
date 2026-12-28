@@ -27,6 +27,7 @@ import {
 } from '../../components/ui/MarketCard';
 import { CountdownTimer } from '../../components/ui/CountdownTimer';
 import { T } from '../../constants/tokens';
+import { useT } from '../../i18n';
 import { useAppStore } from '../../store/appStore';
 import {
   cancelBuyerRequest,
@@ -68,6 +69,7 @@ function shortenDistricts(rawDistricts: any, fallbackLoc?: string): string {
 }
 
 export const MyRequestsScreen: React.FC = () => {
+  const t = useT();
   const nav = useNavigation<Nav>();
   const route = useRoute<any>();
   const { setSelectedRequest, apiBaseUrl, token, user, showToast } = useAppStore();
@@ -409,8 +411,8 @@ export const MyRequestsScreen: React.FC = () => {
       >
         <View style={styles.heroTopRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.heroEyebrow}>PROCUREMENT ORDERS</Text>
-            <Text style={styles.heroTitle}>My Requests</Text>
+            <Text style={styles.heroEyebrow}>{t('PROCUREMENT ORDERS')}</Text>
+            <Text style={styles.heroTitle}>{t('My Requests')}</Text>
           </View>
           <TouchableOpacity
             style={styles.newPillWrap}
@@ -424,7 +426,7 @@ export const MyRequestsScreen: React.FC = () => {
               style={styles.newPillGrad}
             >
               <Icon name="plus" size={14} color="#FFFFFF" />
-              <Text style={styles.newPillText}>Post Order</Text>
+              <Text style={styles.newPillText}>{t('Post Request')}</Text>
             </LinearGradient>
           </TouchableOpacity>
         </View>
@@ -434,18 +436,18 @@ export const MyRequestsScreen: React.FC = () => {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.tabsRow}
         >
-          {STATUS_TABS.map(t => {
-            const active = activeTab === t.key;
-            const count = tabCounts[t.key] ?? 0;
+          {STATUS_TABS.map(tabItem => {
+            const active = activeTab === tabItem.key;
+            const count = tabCounts[tabItem.key] ?? 0;
             return (
               <TouchableOpacity
-                key={t.key}
+                key={tabItem.key}
                 style={[styles.tabChip, active && styles.tabChipActive]}
-                onPress={() => setActiveTab(t.key)}
+                onPress={() => setActiveTab(tabItem.key)}
                 activeOpacity={0.82}
               >
                 <Text style={[styles.tabChipText, active && styles.tabChipTextActive]}>
-                  {t.label}
+                  {t(tabItem.label)}
                 </Text>
                 <View style={[styles.tabCountBadge, active && styles.tabCountBadgeActive]}>
                   <Text style={[styles.tabCountText, active && styles.tabCountTextActive]}>
